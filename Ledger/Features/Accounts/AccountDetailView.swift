@@ -14,6 +14,7 @@ struct AccountDetailView: View {
     @State private var showStatementEntry = false
     @State private var repayingStatement: Statement?
     @State private var reconcileMessage: String?
+    @State private var reconcileFailed = false
 
     @Query private var statements: [Statement]
 
@@ -73,7 +74,7 @@ struct AccountDetailView: View {
                 if let reconcileMessage {
                     Text(reconcileMessage)
                         .font(.caption)
-                        .foregroundStyle(Theme.income)
+                        .foregroundStyle(reconcileFailed ? Theme.danger : Theme.income)
                 }
             } header: {
                 Text("余额校准")
@@ -93,6 +94,9 @@ struct AccountDetailView: View {
                     } label: {
                         HStack {
                             Text(categories.first { $0.id == txn.categoryId }?.iconEmoji ?? "📦")
+                                .font(.system(size: 16))
+                                .frame(width: 28, height: 28)
+                                .background(Theme.subtleBackground, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(txn.note?.isEmpty == false ? (txn.note ?? "") : (categories.first { $0.id == txn.categoryId }?.name ?? txn.type.displayName))
                                     .font(.subheadline)
@@ -103,13 +107,16 @@ struct AccountDetailView: View {
                             }
                             Spacer()
                             Text(Money.format(Money.absMinor(txn.amountMinor)))
-                                .font(.subheadline)
+                                .font(Theme.Fonts.amountM)
                                 .monospacedDigit()
+                                .foregroundStyle(txn.type == .income ? Theme.income : .primary)
                         }
                     }
                 }
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(Theme.pageBackground)
         .ledgerTabBarClearance()
         .navigationTitle(account.name)
         .navigationBarTitleDisplayMode(.inline)
@@ -208,6 +215,7 @@ struct AccountDetailView: View {
                             "最低还款未还",
                             value: Money.format(max(0, statement.minimumPaymentMinor - statement.paidAmountMinor))
                         )
+                        .foregroundStyle(statement.minimumPaymentMinor > statement.paidAmountMinor ? Theme.warning : .primary)
                     }
                     if statement.outstandingMinor > 0 {
                         Button("记还款") { repayingStatement = statement }
@@ -275,6 +283,7 @@ struct AccountDetailView: View {
 
         guard PersistenceGuard.save(context, "保存对账调整") else {
             reconcileMessage = "保存失败，已撤销本次改动"
+            reconcileFailed = true
             Haptics.warning()
             return
         }
@@ -283,9 +292,11 @@ struct AccountDetailView: View {
         BalanceService.refreshAll(accounts: accounts, transactions: all)
         guard PersistenceGuard.save(context, "保存对账调整") else {
             reconcileMessage = "保存失败，已撤销本次改动"
+            reconcileFailed = true
             Haptics.warning()
             return
         }
+        reconcileFailed = false
         actualBalanceText = ""
         reconcileMessage = delta == 0
             ? "账面与实际一致，已更新对账时间"

@@ -37,18 +37,18 @@ struct SettingsView: View {
                             .font(.system(size: 21, weight: .semibold))
                             .foregroundStyle(.white)
                             .frame(width: 46, height: 46)
-                            .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
-                            .shadow(color: Theme.accent.opacity(0.16), radius: 10, y: 4)
+                            .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
+                            .shadow(color: .black.opacity(0.08), radius: 8, y: 3)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("轻账")
                                 .font(.system(size: 20, weight: .bold, design: .rounded))
                             Text("把每一笔记成确定性")
-                                .font(.system(size: 11))
+                                .font(.system(size: 12, weight: .medium))
                                 .foregroundStyle(.secondary)
                         }
                         Spacer()
                         Label("本机私密", systemImage: "lock.shield")
-                            .font(.system(size: 10, weight: .medium))
+                            .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(Theme.accent)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 5)
@@ -79,6 +79,7 @@ struct SettingsView: View {
                 Section("数据") {
                     HStack(spacing: Theme.Spacing.xl) {
                         settingsMetric(title: "有效流水", value: "\(liveTxns.count)", unit: "笔")
+                        Divider().frame(height: 26)
                         settingsMetric(title: "当前账户", value: "\(liveAccounts.count)", unit: "个")
                     }
                     .padding(.vertical, Theme.Spacing.xs)
@@ -158,7 +159,7 @@ struct SettingsView: View {
             .scrollContentBackground(.hidden)
             .background(Theme.pageBackground)
             .contentMargins(.top, 0, for: .scrollContent)
-            .listSectionSpacing(14)
+            .listSectionSpacing(Theme.Layout.sectionSpacing)
             .ledgerTabBarClearance()
             .navigationTitle("我的")
             .navigationBarTitleDisplayMode(.inline)
@@ -176,7 +177,7 @@ struct SettingsView: View {
                 Text(title)
                     .font(.subheadline.weight(.medium))
             }
-            .padding(.vertical, 3)
+            .padding(.vertical, 5)
         }
     }
 
@@ -187,7 +188,7 @@ struct SettingsView: View {
                 .foregroundStyle(.secondary)
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(value)
-                    .font(Theme.Fonts.amountL)
+                    .font(Theme.Fonts.amountM)
                     .monospacedDigit()
                 Text(unit)
                     .font(.caption)
@@ -214,10 +215,11 @@ struct SettingsView: View {
                     Image(systemName: "checkmark")
                         .font(.system(size: 10, weight: .bold))
                         .foregroundStyle(.white)
+                        .shadow(color: .black.opacity(0.28), radius: 1)
                         .opacity(selected ? 1 : 0)
                 )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SoftPressButtonStyle())
         .accessibilityLabel(preset.name)
     }
 }

@@ -136,14 +136,14 @@ struct AssetsHomeView: View {
             }
         }
         .padding(Theme.Spacing.xl)
-        .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
         .overlay(alignment: .topTrailing) {
             Circle()
                 .fill(.white.opacity(0.07))
-                .frame(width: 170, height: 170)
-                .offset(x: 58, y: -74)
+                .frame(width: 150, height: 150)
+                .offset(x: 54, y: -64)
         }
-        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
     }
 
     private func heroStat(title: String, value: String) -> some View {
@@ -152,7 +152,7 @@ struct AssetsHomeView: View {
                 .font(.caption2)
                 .foregroundStyle(.white.opacity(0.68))
             Text(value)
-                .font(.subheadline.weight(.semibold))
+                .font(Theme.Fonts.amountS)
                 .monospacedDigit()
                 .foregroundStyle(.white)
                 .lineLimit(1)
@@ -166,7 +166,7 @@ struct AssetsHomeView: View {
     private var investmentCard: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s) {
             HStack {
-                Text("投资理财").font(.headline)
+                Text("投资理财").font(.system(size: 17, weight: .semibold, design: .rounded))
                 Spacer()
                 if let rate = portfolio.ratePercent {
                     Text(String(format: "%+.2f%%", rate))
@@ -211,7 +211,7 @@ struct AssetsHomeView: View {
     private var accountsCard: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s) {
             HStack {
-                Text("账户").font(.headline)
+                Text("账户").font(.system(size: 17, weight: .semibold, design: .rounded))
                 Spacer()
                 NavigationLink("管理") { AccountsView() }
                     .font(.caption)
@@ -282,7 +282,7 @@ struct AssetsHomeView: View {
 
     private var liabilitiesCard: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-            Text("负债与往来").font(.headline)
+            Text("负债与往来").font(.system(size: 17, weight: .semibold, design: .rounded))
 
             NavigationLink {
                 LoanListView()
@@ -334,7 +334,7 @@ struct AssetsHomeView: View {
                     }
                     Spacer()
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 10, weight: .semibold))
+                        .font(.caption2.weight(.semibold))
                         .foregroundStyle(.tertiary)
                 }
             }
@@ -354,9 +354,9 @@ struct AssetsHomeView: View {
             }
             Spacer()
             Text(Money.format(amount))
-                .font(.subheadline)
+                .font(Theme.Fonts.amountM)
                 .monospacedDigit()
-                .foregroundStyle(amount > 0 ? Theme.danger : .secondary)
+                .foregroundStyle(amount > 0 ? .primary : .secondary)
             Image(systemName: "chevron.right")
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(.tertiary)
@@ -378,16 +378,18 @@ struct AssetsHomeView: View {
         NavigationLink {
             destination
         } label: {
-            VStack(spacing: 6) {
+            VStack(spacing: Theme.Spacing.s) {
                 Image(systemName: icon)
-                    .font(.system(size: 18, weight: .medium))
+                    .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(Theme.accent)
+                    .frame(width: 34, height: 34)
+                    .background(Theme.accent.opacity(0.11), in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
                 Text(title)
-                    .font(.caption2)
+                    .font(.caption.weight(.medium))
                     .foregroundStyle(.primary)
             }
             .frame(maxWidth: .infinity)
-            .cardStyle(radius: 18, padding: Theme.Spacing.m)
+            .cardStyle(radius: Theme.Radius.button, padding: Theme.Spacing.m)
         }
         .buttonStyle(.plain)
     }

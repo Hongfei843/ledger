@@ -34,11 +34,27 @@ enum Theme {
 
     static var heroGradient: LinearGradient {
         let base = UIColor(hexString: accentHex)
+        // 两端都比旧版更压暗：浅色预设（柠檬/樱粉/奶咖）下白字对比仍然足够，卡片不发灰
         return LinearGradient(
-            colors: [Color(uiColor: base), Color(uiColor: base.darkened(by: 0.16))],
+            colors: [Color(uiColor: base.darkened(by: 0.08)), Color(uiColor: base.darkened(by: 0.30))],
             startPoint: .topLeading,
             endPoint: .bottomTrailing
         )
+    }
+
+    /// 实心品牌色（保存按钮 / FAB / 品牌徽标底）。
+    /// 刻意不用 `Theme.accent`：暗色模式下 accent 会提亮 0.28，白字会糊；这里始终取原始色再压暗一点。
+    static var accentSolid: Color {
+        Color(uiColor: UIColor(hexString: accentHex).darkened(by: 0.12))
+    }
+
+    /// 悬浮 Tab 栏的玻璃底色：浅色更透（保留材质感），深色更实（保证文字对比）
+    static var tabBarFill: Color {
+        Color(uiColor: UIColor { traits in
+            let hex: UInt32 = traits.userInterfaceStyle == .dark ? 0x101312 : 0xF4F5F2
+            let alpha: CGFloat = traits.userInterfaceStyle == .dark ? 0.62 : 0.34
+            return UIColor(hex: hex).withAlphaComponent(alpha)
+        })
     }
 
     // 间距
@@ -57,6 +73,10 @@ enum Theme {
         static let button: CGFloat = 16
         static let sheet: CGFloat = 28
         static let icon: CGFloat = 14
+        /// 四张主卡（明细/统计/报销/资产）统一圆角
+        static let hero: CGFloat = 28
+        /// 悬浮 Tab 栏容器
+        static let tabBar: CGFloat = 26
     }
 
     /// 底部自定义 Tab 栏、顶部工具栏与悬浮按钮共用布局常量，避免各处零散取值。
@@ -75,6 +95,12 @@ enum Theme {
         /// `safeAreaInset` 只压缩滚动安全区，页面本身仍铺到屏幕底部，列表最后一行会贴在玻璃栏下沿，
         /// 看起来就是「被 Tab 栏挡住」。所有列表页统一补这段，不要在单页里各写一个数字。
         static let tabBarClearance: CGFloat = tabBarHeight + 12
+        /// 自定义顶部工具栏高度（明细页/统计页共用）
+        static let topBarHeight: CGFloat = 56
+        /// 分组间距（List sectionSpacing 统一值）
+        static let sectionSpacing: CGFloat = 14
+        /// 周期切换左右箭头按钮
+        static let chevronButtonSize: CGFloat = 36
     }
 
     /// 字号规范：金额三档（26 / 17 / 13），统一圆体；等宽数字在调用处加 .monospacedDigit()
@@ -92,6 +118,17 @@ enum Theme {
         static func amount(_ size: CGFloat, weight: Font.Weight = .semibold) -> Font {
             .system(size: size, weight: weight, design: .rounded)
         }
+
+        /// 输入区超大金额（记一笔）
+        static let amountInput = Font.system(size: 48, weight: .semibold, design: .rounded)
+        /// 数字键盘按键
+        static let keypad = Font.system(size: 22, weight: .medium, design: .rounded)
+        /// 页面级标题（品牌区等）
+        static let title = Font.system(size: 20, weight: .bold, design: .rounded)
+        /// 分组小标题（非金额场景）
+        static let groupTitle = Font.system(size: 13, weight: .medium)
+        /// 正文
+        static let body = Font.system(size: 15)
     }
 
     // 预设主题（只换强调色）
@@ -241,6 +278,7 @@ private struct CardStyleModifier: ViewModifier {
 private struct ToolbarCapsuleStyle: ViewModifier {
     func body(content: Content) -> some View {
         content
+            .padding(.horizontal, 6)
             .frame(height: Theme.Layout.toolbarControlHeight)
             .background(Theme.cardBackground.opacity(0.92), in: Capsule())
             .overlay(
@@ -306,6 +344,21 @@ struct PremiumEmptyState: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, Theme.Spacing.xxl + Theme.Spacing.m)
         .padding(.horizontal, Theme.Spacing.xl)
+    }
+}
+
+/// 状态徽标：全 App 统一的胶囊小标签（草稿 / 已结清 / 退款 / 口径等）。
+struct LedgerBadge: View {
+    let text: String
+    var tint: Color = .secondary
+
+    var body: some View {
+        Text(text)
+            .font(.caption2.weight(.medium))
+            .foregroundStyle(tint)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background(tint.opacity(0.12), in: Capsule())
     }
 }
 

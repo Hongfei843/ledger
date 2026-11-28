@@ -340,7 +340,7 @@ struct EntrySheet: View {
                     .font(Theme.Fonts.amount(26, weight: .medium))
                     .foregroundStyle(.secondary)
                 Text(amountText)
-                    .font(Theme.Fonts.amount(52, weight: .semibold))
+                    .font(Theme.Fonts.amountInput)
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.45)
@@ -369,7 +369,7 @@ struct EntrySheet: View {
                 Text("识别到付款方式：\(detected.displayName)")
                     .font(.caption)
                 Text("账户里还没有这张卡，先添加账户或选择其他账户")
-                    .font(.system(size: 10))
+                    .font(.caption2)
                     .foregroundStyle(.secondary)
             }
             Spacer()
@@ -377,8 +377,15 @@ struct EntrySheet: View {
                 showAddDetectedAccount = true
             }
             .font(.caption.weight(.semibold))
-            .buttonStyle(.bordered)
+            .foregroundStyle(Theme.accent)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(Theme.accent.opacity(0.11), in: Capsule())
+            .buttonStyle(.plain)
         }
+        .padding(.horizontal, Theme.Spacing.l)
+        .padding(.vertical, Theme.Spacing.s)
+        .background(Theme.subtleBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
         .padding(.horizontal, Theme.Spacing.l)
         .padding(.bottom, Theme.Spacing.xs)
     }
@@ -445,7 +452,7 @@ struct EntrySheet: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 6)
-            .background(selected ? Theme.accent.opacity(0.11) : Color.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(selected ? Theme.accent.opacity(0.11) : Color.clear, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
         }
         .buttonStyle(SoftPressButtonStyle())
     }
@@ -504,11 +511,11 @@ struct EntrySheet: View {
                     HStack(spacing: 4) {
                         Text(account.displayName).font(.caption).lineLimit(1)
                         if account.type.isLiability {
-                            Text("负债").font(.system(size: 8)).foregroundStyle(.secondary)
+                            Text("负债").font(.caption2).foregroundStyle(.secondary)
                         }
                     }
                     Text(AccountUsageService.subtitle(account: account, balanceMinor: balance))
-                        .font(.system(size: 9))
+                        .font(.caption2)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
@@ -554,7 +561,9 @@ struct EntrySheet: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 TextField("可选", text: $note)
-                    .textFieldStyle(.roundedBorder)
+                    .padding(.horizontal, Theme.Spacing.m)
+                    .padding(.vertical, 7)
+                    .background(Theme.subtleBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
             }
         }
         .padding(.horizontal, Theme.Spacing.l)
@@ -590,10 +599,10 @@ struct EntrySheet: View {
             }
             Button(action: save) {
                 Text(canSave ? "保存 \(Money.format(amountMinor))" : "输入金额后保存")
-                    .font(.headline)
+                    .font(.system(size: 17, weight: .semibold, design: .rounded))
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 15)
-                    .background(canSave ? Theme.accent : Theme.subtleBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+                    .padding(.vertical, 14)
+                    .background(canSave ? Theme.accentSolid : Theme.subtleBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
                     .foregroundStyle(canSave ? .white : .secondary)
             }
             .buttonStyle(SoftPressButtonStyle())
@@ -921,10 +930,10 @@ struct NumberPad: View {
                             onKey(key)
                         } label: {
                             Text(key)
-                                .font(Theme.Fonts.amount(22, weight: .medium))
+                                .font(Theme.Fonts.keypad)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 50)
-                                .background(Theme.subtleBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                .background(Theme.subtleBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
                                 .foregroundStyle(.primary)
                         }
                         .buttonStyle(SoftPressButtonStyle())

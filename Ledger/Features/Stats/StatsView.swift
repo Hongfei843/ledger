@@ -96,22 +96,23 @@ struct StatsView: View {
         HStack(spacing: Theme.Spacing.m) {
             Button { shiftMonth(-1) } label: {
                 Image(systemName: "chevron.left")
-                    .frame(width: 34, height: 34)
+                    .frame(width: Theme.Layout.chevronButtonSize, height: Theme.Layout.chevronButtonSize)
                     .background(Theme.subtleBackground, in: Circle())
             }
             Spacer()
             Text(monthTitle)
-                .font(.system(size: 18, weight: .semibold, design: .rounded))
+                .font(.system(size: 17, weight: .semibold, design: .rounded))
             Spacer()
             Button { shiftMonth(1) } label: {
                 Image(systemName: "chevron.right")
-                    .frame(width: 34, height: 34)
+                    .frame(width: Theme.Layout.chevronButtonSize, height: Theme.Layout.chevronButtonSize)
                     .background(Theme.subtleBackground, in: Circle())
             }
             .disabled(isCurrentMonth)
             .opacity(isCurrentMonth ? 0.35 : 1)
         }
         .buttonStyle(.plain)
+        .toolbarCapsuleStyle()
         .padding(.horizontal, Theme.Spacing.xs)
         .padding(.top, Theme.Spacing.s)
     }
@@ -174,11 +175,7 @@ struct StatsView: View {
                 Text(caliber == .advance ? "本期垫付" : "本期支出")
                     .font(.subheadline.weight(.medium))
                 Spacer()
-                Text(caliber.displayName)
-                    .font(.caption.weight(.medium))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(.white.opacity(0.14), in: Capsule())
+                LedgerBadge(text: caliber.displayName, tint: .white)
             }
             .foregroundStyle(.white.opacity(0.80))
 
@@ -198,14 +195,14 @@ struct StatsView: View {
             }
         }
         .padding(Theme.Spacing.xl)
-        .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
         .overlay(alignment: .topTrailing) {
             Circle()
                 .fill(.white.opacity(0.07))
                 .frame(width: 150, height: 150)
                 .offset(x: 54, y: -64)
         }
-        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
     }
 
     private func heroStat(title: String, value: Int64) -> some View {
@@ -214,7 +211,7 @@ struct StatsView: View {
                 .font(.caption2)
                 .foregroundStyle(.white.opacity(0.68))
             Text(Money.format(value))
-                .font(.subheadline.weight(.semibold))
+                .font(Theme.Fonts.amountS)
                 .monospacedDigit()
                 .foregroundStyle(.white)
                 .lineLimit(1)
@@ -260,10 +257,8 @@ struct StatsView: View {
                         .padding(.vertical, 3)
                     }
                 }
-                .padding(Theme.Spacing.l)
+                .cardStyle(padding: Theme.Spacing.l)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5))
             }
         }
     }
@@ -334,10 +329,8 @@ struct StatsView: View {
                 }
             }
         }
-        .padding(Theme.Spacing.l)
+        .cardStyle(padding: Theme.Spacing.l)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5))
     }
 
     /// 环形图图例：颜色 + 分类名 + 占比
@@ -388,10 +381,8 @@ struct StatsView: View {
                 }
             }
         }
-        .padding(Theme.Spacing.l)
+        .cardStyle(padding: Theme.Spacing.l)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5))
     }
 
     private func rankRow(_ slice: CategorySlice, color: Color) -> some View {
@@ -409,11 +400,11 @@ struct StatsView: View {
                 HStack {
                     Text(slice.name).font(.subheadline)
                     Spacer()
-                    Text(Money.format(slice.amountMinor)).font(.subheadline).monospacedDigit()
+                    Text(Money.format(slice.amountMinor)).font(Theme.Fonts.amountM).monospacedDigit()
                 }
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
-                        Capsule().fill(Color(.secondarySystemBackground))
+                        Capsule().fill(Theme.subtleBackground)
                         Capsule()
                             .fill(color)
                             .frame(width: max(2, geo.size.width * ratio))
@@ -446,18 +437,16 @@ struct StatsView: View {
             }
             .frame(height: 160)
         }
-        .padding(Theme.Spacing.l)
+        .cardStyle(padding: Theme.Spacing.l)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5))
     }
 
     private var emptyHint: some View {
-        Text(caliber == .advance ? "本月还没有垫付记录" : "本月还没有支出记录")
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, Theme.Spacing.l)
+        PremiumEmptyState(
+            systemImage: "chart.pie",
+            title: caliber == .advance ? "本月还没有垫付记录" : "本月还没有支出记录",
+            message: "记几笔之后，这里会出现支出构成、分类排行和趋势。"
+        )
     }
 
     private var monthTitle: String {

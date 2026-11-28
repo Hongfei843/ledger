@@ -40,13 +40,17 @@ struct ClaimListView: View {
             List {
                 Section {
                     summaryCard
-                        .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                        .listRowInsets(EdgeInsets(top: Theme.Spacing.m, leading: Theme.Spacing.l, bottom: Theme.Spacing.s, trailing: Theme.Spacing.l))
                         .listRowBackground(Color.clear)
                 }
 
                 Section("进行中") {
                     if openClaims.isEmpty {
-                        Text("暂无").foregroundStyle(.secondary)
+                        PremiumEmptyState(
+                            systemImage: "doc.badge.plus",
+                            title: "还没有进行中的报销单",
+                            message: "记一笔时勾选「可报销」，垫付就会自动挂到当月草稿单。"
+                        )
                     }
                     ForEach(openClaims, id: \.id) { claim in
                         NavigationLink {
@@ -59,7 +63,7 @@ struct ClaimListView: View {
 
                 Section("已完成") {
                     if closedClaims.isEmpty {
-                        Text("暂无").foregroundStyle(.secondary)
+                        Text("暂无").font(.caption).foregroundStyle(.secondary)
                     }
                     ForEach(closedClaims, id: \.id) { claim in
                         NavigationLink {
@@ -73,7 +77,7 @@ struct ClaimListView: View {
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
             .background(Theme.pageBackground)
-            .listSectionSpacing(16)
+            .listSectionSpacing(Theme.Layout.sectionSpacing)
             .ledgerTabBarClearance()
             .navigationTitle("报销")
             .navigationBarTitleDisplayMode(.inline)
@@ -105,11 +109,7 @@ struct ClaimListView: View {
                 Label("本月待报销", systemImage: "doc.text")
                     .font(.subheadline.weight(.medium))
                 Spacer()
-                Text("\(openClaims.count) 单进行中")
-                    .font(.caption.weight(.medium))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(.white.opacity(0.14), in: Capsule())
+                LedgerBadge(text: "\(openClaims.count) 单进行中", tint: .white)
             }
             .foregroundStyle(.white.opacity(0.80))
 
@@ -129,33 +129,28 @@ struct ClaimListView: View {
             .foregroundStyle(.white.opacity(0.72))
         }
         .padding(Theme.Spacing.xl)
-        .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
         .overlay(alignment: .topTrailing) {
             Circle()
                 .fill(.white.opacity(0.07))
                 .frame(width: 150, height: 150)
                 .offset(x: 54, y: -64)
         }
-        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
     }
 
     private func claimRow(_ claim: Claim) -> some View {
         let items = liveTxns.filter { $0.claimId == claim.id && $0.type == .expense && $0.isReimbursable }
         let total = items.reduce(Int64(0)) { $0 + $1.amountMinor }
         return HStack(spacing: Theme.Spacing.m) {
-            LedgerIconBadge(systemImage: claimIcon(claim.status), tint: badgeColor(claim.status), size: 44)
+            LedgerIconBadge(systemImage: claimIcon(claim.status), tint: badgeColor(claim.status), size: 42)
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     Text(claim.title)
                         .font(.subheadline.weight(.semibold))
                         .lineLimit(1)
                     Spacer()
-                    Text(claim.status.displayName)
-                        .font(.caption2.weight(.medium))
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(badgeColor(claim.status).opacity(0.12), in: Capsule())
-                        .foregroundStyle(badgeColor(claim.status))
+                    LedgerBadge(text: claim.status.displayName, tint: badgeColor(claim.status))
                 }
                 HStack {
                     Text("\(items.count) 笔 · \(claim.periodMonth)")
@@ -182,7 +177,7 @@ struct ClaimListView: View {
 
     private func badgeColor(_ status: ClaimStatus) -> Color {
         switch status {
-        case .draft: return .secondary
+        case .draft: return Theme.accent
         case .submitted: return Theme.warning
         case .reimbursed: return Theme.income
         case .closed: return .secondary

@@ -47,7 +47,7 @@ final class ScreenshotRendererTests: XCTestCase {
         credit.openingBalanceMinor = -3_204_50
         cash.openingBalanceMinor = 1_250_00
 
-        let categories = (try? context.fetch(FetchDescriptor<Category>())) ?? []
+        let categories = (try? context.fetch(FetchDescriptor<Ledger.Category>())) ?? []
         func cat(_ name: String) -> UUID? {
             categories.first { $0.name == name }?.id
         }

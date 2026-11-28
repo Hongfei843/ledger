@@ -354,6 +354,7 @@ struct TransactionListView: View {
                             Spacer()
                             if group.expenseMinor > 0 {
                                 Text("支出 \(Money.format(group.expenseMinor))")
+                                    .monospacedDigit()
                             }
                         }
                         .font(.caption.weight(.medium))
@@ -365,7 +366,7 @@ struct TransactionListView: View {
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
         .background(Theme.pageBackground)
-        .listSectionSpacing(14)
+        .listSectionSpacing(Theme.Layout.sectionSpacing)
         .contentMargins(.top, 0, for: .scrollContent)
         // 悬浮按钮浮在内容之上，列表底部要留出「按钮底边 + 按钮高度 + 呼吸」的总高度。
         .contentMargins(.bottom, Theme.Layout.fabClearance, for: .scrollContent)
@@ -379,13 +380,13 @@ struct TransactionListView: View {
                 Image(systemName: "plus")
                     .font(.system(size: 17, weight: .bold))
                 Text("记一笔")
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: 16, weight: .semibold, design: .rounded))
             }
             .foregroundStyle(.white)
             .padding(.horizontal, 22)
             .frame(height: 56)
-            .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: 19, style: .continuous))
-            .shadow(color: Theme.accent.opacity(0.20), radius: 14, y: 6)
+            .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+            .shadow(color: .black.opacity(0.12), radius: 12, y: 5)
         }
         .buttonStyle(SoftPressButtonStyle())
         // 与 Tab 栏外缘对齐，避免悬浮按钮比底栏更靠里、看起来没对齐。
@@ -403,7 +404,7 @@ struct TransactionListView: View {
             trailingToolbar
         }
         .padding(.horizontal, Theme.Spacing.m)
-        .frame(height: 56)
+        .frame(height: Theme.Layout.topBarHeight)
         .background(Theme.pageBackground)
         .overlay {
             // 自定义区间时左侧胶囊会变宽，居中的「明细」会和它叠在一起，这种状态只保留区间标题。
@@ -418,7 +419,7 @@ struct TransactionListView: View {
     }
 
     private var trailingToolbar: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: Theme.Spacing.s) {
             PhotosPicker(selection: $screenshotItem, matching: .images, photoLibrary: .shared()) {
                 if isScreenshotBusy {
                     ProgressView()
@@ -427,7 +428,7 @@ struct TransactionListView: View {
                         .font(.system(size: 15, weight: .semibold))
                 }
             }
-            .frame(width: 34, height: Theme.Layout.toolbarControlHeight)
+            .frame(width: 40, height: Theme.Layout.toolbarControlHeight)
             .contentShape(Rectangle())
             .disabled(isScreenshotBusy)
             .accessibilityLabel("截图识别记账")
@@ -437,7 +438,7 @@ struct TransactionListView: View {
             } label: {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 15, weight: .semibold))
-                    .frame(width: 34, height: Theme.Layout.toolbarControlHeight)
+                    .frame(width: 40, height: Theme.Layout.toolbarControlHeight)
                     .contentShape(Rectangle())
             }
             .accessibilityLabel("搜索")
@@ -482,7 +483,7 @@ struct TransactionListView: View {
             Image(systemName: systemName)
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(isEnabled ? Color.secondary : Color.secondary.opacity(0.38))
-                .frame(width: 28, height: Theme.Layout.toolbarControlHeight)
+                .frame(width: Theme.Layout.chevronButtonSize, height: Theme.Layout.toolbarControlHeight)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -529,7 +530,7 @@ struct TransactionListView: View {
         } label: {
             HStack(spacing: 5) {
                 Text(period.compactTitle)
-                    .font(.system(size: 18, weight: .semibold, design: .rounded))
+                    .font(.system(size: 17, weight: .semibold, design: .rounded))
                     .lineLimit(1)
                     .minimumScaleFactor(0.78)
                     .foregroundStyle(.primary)
@@ -592,11 +593,10 @@ struct TransactionListView: View {
                     .font(.subheadline.weight(.medium))
                 Spacer()
                 if let change = monthOverMonth {
-                    Text("\(change >= 0 ? "较上期 +" : "较上期 ")\(String(format: "%.0f%%", change * 100))")
-                        .font(.caption.weight(.medium))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(.white.opacity(0.14), in: Capsule())
+                    LedgerBadge(
+                        text: change >= 0 ? String(format: "较上期 +%.0f%%", change * 100) : String(format: "较上期 %.0f%%", change * 100),
+                        tint: .white
+                    )
                 }
             }
             .foregroundStyle(.white.opacity(0.82))
@@ -623,7 +623,7 @@ struct TransactionListView: View {
                         .font(.caption)
                     Spacer()
                     Text(Money.format(netWorth))
-                        .font(.subheadline.weight(.semibold))
+                        .font(Theme.Fonts.amountS)
                         .monospacedDigit()
                     Image(systemName: "arrow.right")
                         .font(.caption.weight(.semibold))
@@ -637,7 +637,7 @@ struct TransactionListView: View {
             .buttonStyle(.plain)
         }
         .padding(Theme.Spacing.xl)
-        .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
         // 右上角圆弧是各页主卡的统一装饰（统计 / 报销 / 资产同款），保持同一形状与透明度。
         .overlay(alignment: .topTrailing) {
             Circle()
@@ -645,7 +645,7 @@ struct TransactionListView: View {
                 .frame(width: 150, height: 150)
                 .offset(x: 54, y: -64)
         }
-        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
         // 明细卡片下面是大片留白，任何投影都会变成一条「灰带」；统计/资产/报销的卡片下面紧跟白卡，
         // 投影被遮住才不显。这里保持卡片平贴页面底色，不再加阴影。
     }
@@ -656,7 +656,7 @@ struct TransactionListView: View {
                 .font(.caption2)
                 .foregroundStyle(.white.opacity(0.68))
             Text(value)
-                .font(.subheadline.weight(.semibold))
+                .font(Theme.Fonts.amountS)
                 .monospacedDigit()
                 .foregroundStyle(.white)
                 .lineLimit(1)

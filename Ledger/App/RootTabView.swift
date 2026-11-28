@@ -47,22 +47,21 @@ struct LedgerFloatingTabBar: View {
                     VStack(spacing: 4) {
                         Image(systemName: tab.systemImage)
                             .font(.system(size: 17, weight: selection == tab ? .semibold : .regular))
-                            .scaleEffect(selection == tab ? 1.06 : 1)
                             .frame(height: 20)
                         Text(tab.title)
-                            .font(.system(size: 10, weight: selection == tab ? .semibold : .medium))
+                            .font(.system(size: 11, weight: selection == tab ? .semibold : .medium, design: .rounded))
                     }
                     .foregroundStyle(selection == tab ? Theme.accent : Color.secondary)
                     .frame(maxWidth: .infinity)
                     .frame(height: Theme.Layout.tabBarHeight - 16)
                     .background {
                         if selection == tab {
-                            RoundedRectangle(cornerRadius: 17, style: .continuous)
+                            RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
                                 .fill(Theme.accent.opacity(0.13))
                                 .matchedGeometryEffect(id: "tabPill", in: pill)
                         }
                     }
-                    .contentShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
+                    .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(tab.title)
@@ -70,25 +69,25 @@ struct LedgerFloatingTabBar: View {
             }
         }
         .padding(6)
-        // 玻璃底：材质负责模糊，叠一层页面底色保证浅色模式下文字对比度，不再「透到看不清」。
+        // 玻璃底：材质负责模糊；浅色叠更透的页面底色保留材质感，深色更实保证文字对比。
         .background {
             ZStack {
-                RoundedRectangle(cornerRadius: 26, style: .continuous)
+                RoundedRectangle(cornerRadius: Theme.Radius.tabBar, style: .continuous)
                     .fill(.regularMaterial)
-                RoundedRectangle(cornerRadius: 26, style: .continuous)
-                    .fill(Theme.pageBackground.opacity(0.55))
+                RoundedRectangle(cornerRadius: Theme.Radius.tabBar, style: .continuous)
+                    .fill(Theme.tabBarFill)
             }
         }
         .overlay(
-            RoundedRectangle(cornerRadius: 26, style: .continuous)
+            RoundedRectangle(cornerRadius: Theme.Radius.tabBar, style: .continuous)
                 .strokeBorder(Color.primary.opacity(0.055), lineWidth: 0.5)
         )
         // 顶部一线高光，深色下能看出「一片玻璃」而不是一块灰矩形。
         .overlay(alignment: .top) {
-            RoundedRectangle(cornerRadius: 26, style: .continuous)
+            RoundedRectangle(cornerRadius: Theme.Radius.tabBar, style: .continuous)
                 .strokeBorder(
                     LinearGradient(
-                        colors: [.white.opacity(0.16), .clear],
+                        colors: [.white.opacity(0.14), .clear],
                         startPoint: .top,
                         endPoint: .bottom
                     ),

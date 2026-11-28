@@ -125,6 +125,8 @@ struct TxnDetailView: View {
                 }
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(Theme.pageBackground)
         .ledgerTabBarClearance()
         .navigationTitle("记录详情")
         .navigationBarTitleDisplayMode(.inline)
@@ -161,12 +163,7 @@ struct TxnDetailView: View {
                         Text(category?.name ?? "未分类")
                             .font(.subheadline.weight(.medium))
                         if txn.isRefund {
-                            Text("退款")
-                                .font(.system(size: 9, weight: .semibold))
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(Theme.income.opacity(0.14), in: Capsule())
-                                .foregroundStyle(Theme.income)
+                            LedgerBadge(text: "退款", tint: Theme.income)
                         }
                     }
                     Text(accountLine)
@@ -261,17 +258,15 @@ struct TxnDetailView: View {
     private var refundActionSection: some View {
         Section {
             if refundedMinor > 0 {
-                HStack {
-                    Text("已退款")
-                    Spacer()
+                LabeledContent("已退款") {
                     Text(Money.format(refundedMinor))
+                        .font(Theme.Fonts.amountS)
                         .monospacedDigit()
                         .foregroundStyle(Theme.income)
                 }
-                HStack {
-                    Text("可退剩余")
-                    Spacer()
+                LabeledContent("可退剩余") {
                     Text(Money.format(remainingRefundableMinor))
+                        .font(Theme.Fonts.amountS)
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
                 }
@@ -355,14 +350,12 @@ struct TxnDetailView: View {
     private func siblingRow(_ item: Txn) -> some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text(DateFormatter.ledgerShort.string(from: item.occurredAt))
+                Text(item.note?.isEmpty == false ? item.note! : "（无备注）")
                     .font(.subheadline)
-                if let note = item.note, !note.isEmpty {
-                    Text(note)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
+                    .lineLimit(1)
+                Text(DateFormatter.ledgerShort.string(from: item.occurredAt))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
             }
             Spacer()
             Text(Money.format(item.amountMinor))
