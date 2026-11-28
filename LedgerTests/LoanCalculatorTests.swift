@@ -124,4 +124,35 @@ final class LoanCalculatorTests: XCTestCase {
         XCTAssertGreaterThan(LoanCalculator.savedInterest(original: remaining, updated: updated), 0)
         XCTAssertEqual(updated.reduce(Int64(0)) { $0 + $1.principalMinor }, outstanding)
     }
+
+
+    /// 零利率 + 缩短期限：新期数 = ceil(剩余本金 / 原月供)，不再写死「期数折半」。
+    func testRescheduleZeroRateShortenTerm() {
+        let items = LoanCalculator.reschedule(
+            outstandingMinor: 300_000,
+            annualRateBp: 0,
+            remainingMonths: 12,
+            originalMonthlyPaymentMinor: 100_000,
+            method: .equalInstallment,
+            firstDueDate: Date(),
+            strategy: .shortenTerm
+        )
+        XCTAssertEqual(items.count, 3, "剩余 3000 / 月供 1000 = 3 期")
+        XCTAssertEqual(items.reduce(Int64(0)) { $0 + $1.principalMinor }, 300_000, "本金必须全部摊销")
+        XCTAssertEqual(items.reduce(Int64(0)) { $0 + $1.interestMinor }, 0, "零利率无利息")
+    }
+
+    func testRescheduleZeroRateNeverLengthens() {
+        let items = LoanCalculator.reschedule(
+            outstandingMinor: 300_000,
+            annualRateBp: 0,
+            remainingMonths: 6,
+            originalMonthlyPaymentMinor: 100_000,
+            method: .equalInstallment,
+            firstDueDate: Date(),
+            strategy: .shortenTerm
+        )
+        XCTAssertEqual(items.count, 3, "不应超过原剩余期数")
+    }
+
 }

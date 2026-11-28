@@ -129,7 +129,7 @@ enum StatsEngine {
         claims: [Claim]
     ) -> StatsSummary {
         let open = openClaimIds(claims: claims)
-        let claimsById = Dictionary(uniqueKeysWithValues: claims.map { ($0.id, $0) })
+        let claimsById = Dictionary(claims.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var income: Int64 = 0
         var expense: Int64 = 0
         var refunded: Int64 = 0
@@ -191,7 +191,7 @@ enum StatsEngine {
         categories: [Category]
     ) -> CategoryBreakdown {
         let open = openClaimIds(claims: claims)
-        let claimsById = Dictionary(uniqueKeysWithValues: claims.map { ($0.id, $0) })
+        let claimsById = Dictionary(claims.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let knownCategoryIds = Set(categories.map { $0.id })
 
         func originalCategoryId(of refund: Txn) -> UUID {

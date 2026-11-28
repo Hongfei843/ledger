@@ -297,10 +297,21 @@ enum LoanCalculator {
         // 缩短期限：按期供不变反推期数
         let i = monthlyRate(annualRateBp)
         if originalMonthlyPaymentMinor <= 0 || i == 0 {
+            // 零利率：每期月供 = 本金 / 期数，新期数 = ceil(剩余本金 / 原月供)。
+            // 旧实现写死 remainingMonths/2，先息后本会被错缩成 2 期甚至 1 期。
+            let months: Int
+            if originalMonthlyPaymentMinor > 0 {
+                months = min(
+                    remainingMonths,
+                    Int((outstandingMinor + originalMonthlyPaymentMinor - 1) / originalMonthlyPaymentMinor)
+                )
+            } else {
+                months = max(1, remainingMonths / 2)
+            }
             return schedule(
                 principalMinor: outstandingMinor,
                 annualRateBp: annualRateBp,
-                termMonths: max(1, remainingMonths / 2),
+                termMonths: max(1, months),
                 method: method,
                 firstDueDate: firstDueDate
             )

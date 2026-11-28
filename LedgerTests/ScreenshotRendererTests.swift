@@ -69,7 +69,6 @@ final class ScreenshotRendererTests: XCTestCase {
             return t
         }
 
-        // 近 40 天流水：收入 + 各分类支出 + 转账 + 退款 + 待报销
         _ = txn(.income, 18_500_00, debit, -38, category: "工资", note: "月度工资")
         _ = txn(.income, 2_300_00, debit, -8, category: "兼职", note: "外快")
         _ = txn(.expense, 45_50, debit, -2, category: "餐饮", note: "午餐 · 兰州拉面")
@@ -96,7 +95,6 @@ final class ScreenshotRendererTests: XCTestCase {
         reimbursable2.isReimbursable = true
         reimbursable2.claimId = claim.id
 
-        // 信用卡账单
         let statement = Statement(
             accountId: credit.id,
             periodMonth: AppCalendar.monthKey(now),
@@ -109,7 +107,6 @@ final class ScreenshotRendererTests: XCTestCase {
         credit.dueDay = 20
         credit.creditLimitMinor = 30_000_00
 
-        // 贷款 + 3 期
         let loan = Loan(
             bookId: book.id,
             name: "装修贷",
@@ -137,7 +134,6 @@ final class ScreenshotRendererTests: XCTestCase {
             context.insert(item)
         }
 
-        // 周期规则（房租）
         let recurring = RecurringRule(
             bookId: book.id,
             title: "房租",
@@ -167,9 +163,9 @@ final class ScreenshotRendererTests: XCTestCase {
             Theme.pageBackground
             content
         }
-        .preferredColorScheme(scheme)
-        .frame(width: 390, height: 844)
+        .environment(\.colorScheme, scheme)
         .environment(\.locale, Locale(identifier: "zh_CN"))
+        .frame(width: 390, height: 844)
 
         let renderer = ImageRenderer(content: view)
         renderer.scale = 2
@@ -201,21 +197,60 @@ final class ScreenshotRendererTests: XCTestCase {
             AnyView(content.modelContainer(container))
         }
 
+        // —— 诊断组：纯色与纯文本，用于定位渲染管线问题（黄色 #FFCC00 之谜）——
         for scheme in [ColorScheme.light, ColorScheme.dark] {
             let suffix = scheme == .dark ? "dark" : "light"
-            let pages: [(String, LedgerTab, AnyView)] = [
-                ("01-transactions-\(suffix)", .transactions, withContainer(tabPage(.transactions, AnyView(TransactionListView())))),
-                ("02-stats-\(suffix)", .stats, withContainer(tabPage(.stats, AnyView(StatsView())))),
-                ("03-assets-\(suffix)", .assets, withContainer(tabPage(.assets, AnyView(AssetsHomeView())))),
-                ("04-claims-\(suffix)", .claims, withContainer(tabPage(.claims, AnyView(ClaimListView())))),
-                ("05-settings-\(suffix)", .settings, withContainer(tabPage(.settings, AnyView(SettingsView())))),
+            let diags: [(String, AnyView)] = [
+                ("diag-1-solid-blue-\(suffix)", AnyView(
+                    ZStack {
+                        Color(red: 0.16, green: 0.32, blue: 0.60)
+                        Text("诊断 OK 123").font(.largeTitle).foregroundStyle(.white)
+                    }
+                )),
+                ("diag-2-pagebg-\(suffix)", AnyView(
+                    ZStack {
+                        Theme.pageBackground
+                        Text("背景色").font(.largeTitle).foregroundStyle(.primary)
+                    }
+                )),
+                ("diag-3-accent-\(suffix)", AnyView(
+                    ZStack {
+                        Theme.accent
+                        Text("强调色").font(.largeTitle).foregroundStyle(.white)
+                    }
+                )),
+                ("diag-4-hero-\(suffix)", AnyView(
+                    ZStack {
+                        Theme.heroGradient
+                        Text("主卡渐变").font(.largeTitle).foregroundStyle(.white)
+                    }
+                )),
+                ("diag-5-plain-list-\(suffix)", AnyView(
+                    List {
+                        Text("第一行").font(.subheadline)
+                        Text("第二行").font(.subheadline)
+                        Text("第三行").font(.subheadline)
+                    }
+                    .listStyle(.insetGrouped)
+                )),
             ]
-            for (name, _, view) in pages {
+            for (name, view) in diags {
                 results.append((name, render(name, scheme: scheme, content: view)))
             }
-            results.append(("06-entry-\(suffix)", render("06-entry-\(suffix)", scheme: scheme, content: withContainer(AnyView(EntrySheet())))))
-            results.append(("07-account-\(suffix)", render("07-account-\(suffix)", scheme: scheme, content: withContainer(AnyView(AccountDetailView(account: creditAccount))))))
-            results.append(("08-txn-\(suffix)", render("08-txn-\(suffix)", scheme: scheme, content: withContainer(AnyView(TxnDetailView(txn: sampleTxn))))))
+
+            let pages: [(String, AnyView)] = [
+                ("01-transactions-\(suffix)", withContainer(tabPage(.transactions, AnyView(TransactionListView())))),
+                ("02-stats-\(suffix)", withContainer(tabPage(.stats, AnyView(StatsView())))),
+                ("03-assets-\(suffix)", withContainer(tabPage(.assets, AnyView(AssetsHomeView())))),
+                ("04-claims-\(suffix)", withContainer(tabPage(.claims, AnyView(ClaimListView())))),
+                ("05-settings-\(suffix)", withContainer(tabPage(.settings, AnyView(SettingsView())))),
+                ("06-entry-\(suffix)", withContainer(AnyView(EntrySheet()))),
+                ("07-account-\(suffix)", withContainer(AnyView(AccountDetailView(account: creditAccount)))),
+                ("08-txn-\(suffix)", withContainer(AnyView(TxnDetailView(txn: sampleTxn)))),
+            ]
+            for (name, view) in pages {
+                results.append((name, render(name, scheme: scheme, content: view)))
+            }
         }
 
         var manifest = "screenshot-renderer manifest (\(Date()))\n"
