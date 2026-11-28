@@ -158,24 +158,31 @@ final class ScreenshotRendererTests: XCTestCase {
     // MARK: - 渲染
 
     /// ImageRenderer 无法渲染 List/Form（UIKit 支撑，产出黄色占位图）。
-    /// 改用标准方案：UIHostingController + UIWindow + drawHierarchy 快照。
+    /// 方案：把 SwiftUI 视图放进 UIHostingController，挂到真实 UIWindowScene 上再 drawHierarchy 快照。
     @MainActor
     private func render(_ name: String, scheme: ColorScheme, content: AnyView) -> Bool {
-        let hosting = UIHostingController(
-            rootView: ZStack {
-                Theme.pageBackground
-                content
-            }
-            .environment(\.colorScheme, scheme)
-            .environment(\.locale, Locale(identifier: "zh_CN"))
-        )
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        let root = ZStack {
+            Theme.pageBackground
+            content
+        }
+        .environment(\.colorScheme, scheme)
+        .environment(\.locale, Locale(identifier: "zh_CN"))
+
+        let hosting = UIHostingController(rootView: root)
+        hosting.overrideUserInterfaceStyle = scheme == .dark ? .dark : .light
+
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let window: UIWindow
+        if let scene = scenes.first(where: { $0.activationState != .background }) ?? scenes.first {
+            window = UIWindow(windowScene: scene)
+        } else {
+            window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        }
+        window.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
         window.rootViewController = hosting
-        window.overrideUserInterfaceStyle = scheme == .dark ? .dark : .light
         window.makeKeyAndVisible()
-        hosting.view.frame = window.bounds
         // 等布局与 @Query 数据就绪
-        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.7))
         hosting.view.setNeedsLayout()
         hosting.view.layoutIfNeeded()
 
@@ -185,20 +192,15 @@ final class ScreenshotRendererTests: XCTestCase {
         let image = renderer.image { _ in
             window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
         }
-        guard let data = image.pngData() else {
-            window.isHidden = true
-            window.rootViewController = nil
-            return false
-        }
+        window.isHidden = true
+        window.rootViewController = nil
+
+        guard let data = image.pngData() else { return false }
         do {
             try FileManager.default.createDirectory(at: Self.outputRoot, withIntermediateDirectories: true)
             try data.write(to: Self.outputRoot.appendingPathComponent("\(name).png"))
-            window.isHidden = true
-            window.rootViewController = nil
             return true
         } catch {
-            window.isHidden = true
-            window.rootViewController = nil
             return false
         }
     }
