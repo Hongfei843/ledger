@@ -120,6 +120,17 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY=""
 
+      - name: Upload preview screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          # 单测里的 ScreenshotRendererTests 会把 8 个页面渲染成 PNG 写到 preview-shots/，
+          # 这里上传成 artifact，供视觉迭代时下载肉眼检查（不参与构建成败）。
+          name: preview-screenshots
+          path: preview-shots/
+          if-no-files-found: warn
+          retention-days: 7
+
       - name: Verify artifact
         shell: bash
         run: |
