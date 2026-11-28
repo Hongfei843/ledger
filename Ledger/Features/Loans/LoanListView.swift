@@ -322,7 +322,10 @@ struct NewLoanSheet: View {
         }
 
         PersistenceGuard.save(context, "保存贷款")
-        NotificationService.reschedule(loans: loans, items: items, accounts: accounts)
+        // NewLoanSheet 没有 @Query 贷款全集，保存后即时抓取再重排提醒
+        let allLoans = (try? context.fetch(FetchDescriptor<Loan>())) ?? []
+        let allItems = (try? context.fetch(FetchDescriptor<LoanScheduleItem>())) ?? []
+        NotificationService.reschedule(loans: allLoans, items: allItems, accounts: accounts)
         Haptics.success()
         dismiss()
     }

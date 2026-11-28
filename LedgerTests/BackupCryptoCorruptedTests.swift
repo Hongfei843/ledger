@@ -13,6 +13,7 @@ final class BackupCryptoCorruptedTests: XCTestCase {
             exportedAt: Date(),
             summary: "测试",
             counts: BackupCounts(backup: LedgerBackup(
+                formatVersion: 2, exportedAt: Date(),
                 books: [], accounts: [], categories: [], txns: [], claims: [],
                 loans: [], scheduleItems: [], statements: [], reconciliationRuns: [],
                 debts: [], merchantRules: [], captureRecords: [], recurringRules: [],
