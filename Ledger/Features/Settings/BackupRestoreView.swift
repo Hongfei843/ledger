@@ -16,6 +16,7 @@ struct BackupRestoreView: View {
     @Query private var accounts: [Account]
     @Query private var txns: [Txn]
     @Query private var loans: [Loan]
+    @Query private var loanItems: [LoanScheduleItem]
 
     @AppStorage(BackupService.lastBackupKey) private var lastBackupTimestamp: Double = 0
     @AppStorage(BackupService.lastRestoreKey) private var lastRestoreTimestamp: Double = 0
@@ -520,6 +521,8 @@ struct BackupRestoreView: View {
             errorMessage = nil
             Haptics.success()
             clearReceived()
+            // 恢复回来的贷款与信用卡账单日不同，提醒必须重建，否则通知中心还挂着旧数据的提醒。
+            NotificationService.reschedule(loans: loans, items: loanItems, accounts: accounts)
             if let pendingSourceURL {
                 FileInbox.consume(pendingSourceURL)
                 self.pendingSourceURL = nil

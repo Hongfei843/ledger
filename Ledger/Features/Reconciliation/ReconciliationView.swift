@@ -213,7 +213,7 @@ struct ReconciliationView: View {
                 )
                 context.insert(txn)
                 adjusted += 1
-                diffTotal += abs(delta)
+                diffTotal += Money.absMinor(delta)
             }
             account.lastReconciledAt = now
             account.updatedAt = now

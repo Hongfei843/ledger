@@ -224,15 +224,17 @@ struct ClaimDetailView: View {
             return
         }
 
-        do {
-            try context.save()
-            let all = try context.fetch(FetchDescriptor<Txn>())
-            BalanceService.refreshAll(accounts: accounts, transactions: all)
-            try context.save()
-            Haptics.success()
-            showReceive = false
-        } catch {
-            saveError = error.localizedDescription
+        guard PersistenceGuard.save(context, "报销到账") else {
+            saveError = "保存失败，已撤销本次改动"
+            return
         }
+        let all = (try? context.fetch(FetchDescriptor<Txn>())) ?? []
+        BalanceService.refreshAll(accounts: accounts, transactions: all)
+        guard PersistenceGuard.save(context, "报销到账") else {
+            saveError = "保存失败，已撤销本次改动"
+            return
+        }
+        Haptics.success()
+        showReceive = false
     }
 }

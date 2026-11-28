@@ -926,7 +926,7 @@ struct TxnRow: View {
 
             Spacer()
 
-            Text(amountPrefix + Money.format(abs(txn.amountMinor)))
+            Text(amountPrefix + Money.format(Money.absMinor(txn.amountMinor)))
                 .font(Theme.Fonts.amountM)
                 .monospacedDigit()
                 .foregroundStyle(amountColor)

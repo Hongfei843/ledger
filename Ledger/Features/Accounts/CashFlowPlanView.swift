@@ -141,7 +141,7 @@ struct CashFlowPlanView: View {
 
     private func amountText(_ amount: Int64) -> String {
         let prefix = amount >= 0 ? "+" : "-"
-        return prefix + Money.format(abs(amount))
+        return prefix + Money.format(Money.absMinor(amount))
     }
 
     private func dayTotal(_ events: [CashFlowEvent]) -> String {

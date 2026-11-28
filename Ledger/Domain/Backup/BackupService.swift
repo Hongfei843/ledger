@@ -315,6 +315,8 @@ enum BackupService {
             try context.save()
             return nil
         } catch {
+            // 写回失败也把半插入的脏对象撤掉，避免它们被下一次保存带下去。
+            context.rollback()
             return error
         }
     }

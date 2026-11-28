@@ -65,7 +65,12 @@ enum RecurringService {
             }
 
             if let last = dates.last,
-               let next = RecurringEngine.nextDate(after: last, frequency: rule.frequency, interval: rule.interval) {
+               let next = RecurringEngine.nextDate(
+                   after: last,
+                   frequency: rule.frequency,
+                   interval: rule.interval,
+                   anchor: rule.startDate
+               ) {
                 rule.nextDate = next
             }
             rule.updatedAt = Date()

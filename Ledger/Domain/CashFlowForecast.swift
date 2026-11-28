@@ -252,7 +252,8 @@ enum CashFlowForecast {
                 after: cursor,
                 frequency: rule.frequency,
                 interval: rule.interval,
-                calendar: calendar
+                calendar: calendar,
+                anchor: rule.startDate
             ) else {
                 break
             }

@@ -322,6 +322,7 @@ struct NewLoanSheet: View {
         }
 
         PersistenceGuard.save(context, "保存贷款")
+        NotificationService.reschedule(loans: loans, items: items, accounts: accounts)
         Haptics.success()
         dismiss()
     }

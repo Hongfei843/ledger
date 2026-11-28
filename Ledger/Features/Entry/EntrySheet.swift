@@ -813,13 +813,11 @@ struct EntrySheet: View {
             )
         }
 
-        do {
-            try context.save()
-            refreshBalances()
-        } catch {
-            saveError = error.localizedDescription
+        guard PersistenceGuard.save(context, "保存记账改动") else {
+            saveError = "保存失败，已撤销本次改动"
             return
         }
+        refreshBalances()
 
         Haptics.success()
         if let categoryId = selectedCategoryId {

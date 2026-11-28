@@ -16,6 +16,8 @@ struct AccountEditView: View {
     @Query private var books: [Book]
     @Query private var allAccounts: [Account]
     @Query private var allTxns: [Txn]
+    @Query private var loans: [Loan]
+    @Query private var loanItems: [LoanScheduleItem]
 
     @State private var name = ""
     @State private var bankId: String?
@@ -184,7 +186,11 @@ struct AccountEditView: View {
         bankId = account.bankId
         cardTail = account.cardTail ?? ""
         type = account.type
-        balanceText = Money.rawText(account.openingBalanceMinor)
+        // 负债账户与引导/对账保持同一口径：显示「实际欠款」正数，保存时再转回内部带符号余额。
+        let shownOpening = account.type.isLiability
+            ? BalanceService.displayBalance(account.openingBalanceMinor, accountType: account.type)
+            : account.openingBalanceMinor
+        balanceText = Money.rawText(shownOpening)
         includeInNetWorth = account.includeInNetWorth
         costText = account.positionCostMinor.map { Money.rawText($0) } ?? ""
     }
@@ -192,7 +198,12 @@ struct AccountEditView: View {
     private func save() {
         let trimmedName = name.trimmingCharacters(in: .whitespaces)
         let tail = String(cardTail.filter { $0.isNumber }.prefix(4))
-        let opening = Money.parse(balanceText) ?? 0
+        // 负债账户的期初余额按「实际欠款为正数」录入，落库前转回内部带符号余额，
+        // 与引导页 / 对账页口径一致（否则欠 5000 会存成 +5000，净资产凭空多 1 万）。
+        let parsed = Money.parse(balanceText) ?? 0
+        let opening = type.isLiability
+            ? BalanceService.signedBalance(fromActualInput: parsed, accountType: type)
+            : parsed
         let cost = Money.parse(costText)
         let preset = BankPreset.find(bankId)
 
@@ -231,6 +242,8 @@ struct AccountEditView: View {
         let accounts = (try? context.fetch(FetchDescriptor<Account>())) ?? []
         BalanceService.refreshAll(accounts: accounts, transactions: all)
         PersistenceGuard.save(context, "账户编辑")
+        // 账单日/还款日、账户删除归档都会影响信用卡提醒，立即重排。
+        NotificationService.reschedule(loans: loans, items: loanItems, accounts: allAccounts)
 
         Haptics.success()
         dismiss()

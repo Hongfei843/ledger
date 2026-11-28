@@ -10,6 +10,7 @@ struct ResetDataView: View {
     @State private var countdown: Int?
     @State private var done = false
     @State private var showFinalConfirm = false
+    @State private var resetError: String?
 
     private var armed: Bool { countdown == nil && !done }
 
@@ -65,6 +66,14 @@ struct ResetDataView: View {
         } message: {
             Text("此操作不可撤销。如果没有备份，数据将永久丢失。")
         }
+        .alert("清空失败", isPresented: Binding(
+            get: { resetError != nil },
+            set: { if !$0 { resetError = nil } }
+        )) {
+            Button("好", role: .cancel) {}
+        } message: {
+            Text(resetError ?? "")
+        }
     }
 
     private func startCountdown() {
@@ -96,15 +105,24 @@ struct ResetDataView: View {
             try context.delete(model: Book.self)
             try context.delete(model: MerchantRule.self)
             try context.delete(model: CaptureRecord.self)
-            try context.save()
         } catch {
-            // 清空失败也继续走重建流程，避免卡在中间态
+            // 删除本身失败说明容器异常，继续重建没有意义：中止并提示。
+            resetError = "清空数据失败：\(error.localizedDescription)"
+            Haptics.warning()
+            return
+        }
+        guard PersistenceGuard.save(context, "初始化数据") else {
+            resetError = "清空数据保存失败，已撤销本次清空"
+            Haptics.warning()
+            return
         }
 
         UserDefaults.standard.removeObject(forKey: "seed.categories.version")
         UserDefaults.standard.removeObject(forKey: "onboarding.completed")
         BookScope.setCurrent(nil)
         SeedData.bootstrapIfNeeded(context: context)
+        // 清掉全部贷款/信用卡提醒，避免旧数据（已删除）的提醒残留到通知中心。
+        NotificationService.reschedule(loans: [], items: [], accounts: [])
 
         countdown = nil
         done = true

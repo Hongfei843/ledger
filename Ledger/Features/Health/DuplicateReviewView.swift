@@ -52,7 +52,7 @@ struct DuplicateReviewView: View {
                                         .foregroundStyle(.secondary)
                                 }
                                 Spacer()
-                                Text(Money.format(abs(txn.amountMinor)))
+                                Text(Money.format(Money.absMinor(txn.amountMinor)))
                                     .font(.subheadline)
                                     .monospacedDigit()
                             }

@@ -102,7 +102,7 @@ struct AccountDetailView: View {
                                     .foregroundStyle(.secondary)
                             }
                             Spacer()
-                            Text(Money.format(abs(txn.amountMinor)))
+                            Text(Money.format(Money.absMinor(txn.amountMinor)))
                                 .font(.subheadline)
                                 .monospacedDigit()
                         }
@@ -230,6 +230,16 @@ struct AccountDetailView: View {
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
+
+            // 还款超出未结清账单时，多余部分留在卡上（正余额）而不是丢进账单核销。
+            // 这里显式提示「溢缴」，避免用户按「仍需还全额」重复还款。
+            if balance > 0 {
+                LabeledContent("当前溢缴") {
+                    Text(Money.format(balance))
+                        .monospacedDigit()
+                        .foregroundStyle(Theme.income)
+                }
+            }
         }
     }
 
@@ -240,7 +250,7 @@ struct AccountDetailView: View {
 
     private func signedDelta(_ delta: Int64) -> String {
         let prefix = delta >= 0 ? "+" : "-"
-        return prefix + Money.format(abs(delta))
+        return prefix + Money.format(Money.absMinor(delta))
     }
 
     private func reconcile() {
@@ -263,21 +273,24 @@ struct AccountDetailView: View {
             context.insert(txn)
         }
 
-        do {
-            try context.save()
-            let all = try context.fetch(FetchDescriptor<Txn>())
-            let accounts = try context.fetch(FetchDescriptor<Account>())
-            BalanceService.refreshAll(accounts: accounts, transactions: all)
-            try context.save()
-            actualBalanceText = ""
-            reconcileMessage = delta == 0
-                ? "账面与实际一致，已更新对账时间"
-                : "已调整 \(Money.format(BalanceService.displayBalance(delta, accountType: account.type), showSign: true))"
-            Haptics.success()
-        } catch {
-            reconcileMessage = "保存失败：\(error.localizedDescription)"
+        guard PersistenceGuard.save(context, "保存对账调整") else {
+            reconcileMessage = "保存失败，已撤销本次改动"
             Haptics.warning()
+            return
         }
+        let all = (try? context.fetch(FetchDescriptor<Txn>())) ?? []
+        let accounts = (try? context.fetch(FetchDescriptor<Account>())) ?? []
+        BalanceService.refreshAll(accounts: accounts, transactions: all)
+        guard PersistenceGuard.save(context, "保存对账调整") else {
+            reconcileMessage = "保存失败，已撤销本次改动"
+            Haptics.warning()
+            return
+        }
+        actualBalanceText = ""
+        reconcileMessage = delta == 0
+            ? "账面与实际一致，已更新对账时间"
+            : "已调整 \(Money.format(BalanceService.displayBalance(delta, accountType: account.type), showSign: true))"
+        Haptics.success()
     }
 }
 
@@ -285,6 +298,10 @@ struct CreditCardSettingsSheet: View {    let account: Account
 
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
+
+    @Query private var loans: [Loan]
+    @Query private var loanItems: [LoanScheduleItem]
+    @Query private var accounts: [Account]
 
     @State private var limitText = ""
     @State private var billDay = 1
@@ -328,6 +345,8 @@ struct CreditCardSettingsSheet: View {    let account: Account
         account.dueDay = dueDay
         account.updatedAt = Date()
         PersistenceGuard.save(context, "账户操作")
+        // 账单日/还款日直接影响还款提醒与账单已出提醒。
+        NotificationService.reschedule(loans: loans, items: loanItems, accounts: accounts)
         Haptics.success()
         dismiss()
     }

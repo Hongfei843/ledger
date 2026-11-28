@@ -123,6 +123,12 @@ enum BackupCrypto {
         guard envelope.kdf.alg == kdfAlgorithm, envelope.cipher.alg == cipherAlgorithm else {
             throw BackupCryptoError.unsupportedEnvelope(envelope.envelopeVersion)
         }
+        // 损坏/恶意信封防护：轮数与盐长度必须在可执行范围内，
+        // 否则下方的 UInt32(rounds) 转换与空盐解引用会导致崩溃而不是报错。
+        guard (1...10_000_000).contains(envelope.kdf.rounds),
+              envelope.kdf.salt.count >= 8 else {
+            throw BackupCryptoError.wrongPassphraseOrCorrupted
+        }
         let trimmed = passphrase.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             throw BackupCryptoError.passphraseTooShort(minimum: minimumPassphraseLength)

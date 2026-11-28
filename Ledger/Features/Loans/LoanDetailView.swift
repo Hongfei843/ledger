@@ -6,6 +6,7 @@ struct LoanDetailView: View {
 
     @Environment(\.modelContext) private var context
     @Query private var allItems: [LoanScheduleItem]
+    @Query private var allLoans: [Loan]
     @Query private var accounts: [Account]
     @Query private var categories: [Category]
 
@@ -218,6 +219,7 @@ struct LoanDetailView: View {
         }
 
         PersistenceGuard.save(context, "更新贷款")
+        NotificationService.reschedule(loans: allLoans, items: allItems, accounts: accounts)
         refreshBalances()
         Haptics.success()
     }
@@ -371,6 +373,7 @@ struct LoanDetailView: View {
         }
 
         PersistenceGuard.save(context, "更新贷款")
+        NotificationService.reschedule(loans: allLoans, items: allItems, accounts: accounts)
         refreshBalances()
         Haptics.success()
         showPrepay = false

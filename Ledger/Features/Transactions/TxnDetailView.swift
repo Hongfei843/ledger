@@ -176,7 +176,7 @@ struct TxnDetailView: View {
 
                 Spacer()
 
-                Text(signPrefix + Money.format(abs(txn.amountMinor)))
+                Text(signPrefix + Money.format(Money.absMinor(txn.amountMinor)))
                     .font(Theme.Fonts.amountL)
                     .monospacedDigit()
                     .foregroundStyle(txn.type == .income ? Theme.income : .primary)

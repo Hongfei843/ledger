@@ -142,7 +142,7 @@ enum BillCSVParser {
             rows.append(
                 BillRow(
                     occurredAt: date,
-                    amountMinor: amount == Int64.min ? Int64.max : abs(amount),
+                    amountMinor: Money.absMinor(amount),
                     isIncome: isIncome,
                     counterparty: value("counterparty"),
                     subject: value("subject"),

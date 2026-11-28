@@ -224,7 +224,14 @@ enum LoanCalculator {
         var low = -0.9
         var high = 1.0
         var fLow = npv(low)
-        let fHigh = npv(high)
+        var fHigh = npv(high)
+        // 月 IRR 可能超过 100%（高息短分期）：扩大上界直到净现值变号。
+        var expansion = 0
+        while fLow * fHigh >= 0 && expansion < 6 {
+            high *= 10
+            fHigh = npv(high)
+            expansion += 1
+        }
         guard fLow * fHigh < 0 else { return nil }
 
         for _ in 0..<120 {

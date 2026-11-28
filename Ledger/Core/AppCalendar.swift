@@ -24,10 +24,6 @@ enum AppCalendar {
         gregorian.date(byAdding: .month, value: 1, to: startOfMonth(date)) ?? date
     }
 
-    static func endOfMonth(_ date: Date) -> Date {
-        startOfNextMonth(date).addingTimeInterval(-0.001)
-    }
-
     /// "2026-11"
     static func monthKey(_ date: Date) -> String {
         let comps = gregorian.dateComponents([.year, .month], from: date)

@@ -63,7 +63,7 @@ struct MonthlyReport {
 
 enum MonthlyReportBuilder {
     /// 未分类流水归到这个固定 ID，展示为「未分类」
-    static let unclassifiedId = UUID(uuidString: "00000000-0000-0000-0000-000000000000")!
+    static let unclassifiedId = UUID(uuidString: "00000000-0000-0000-0000-000000000000") ?? UUID()
 
     static func build(
         monthAnchor: Date,

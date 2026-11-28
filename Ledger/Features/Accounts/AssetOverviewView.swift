@@ -176,7 +176,7 @@ struct AssetOverviewView: View {
     }
 
     private func row(_ account: Account, ratioBase: Int64) -> some View {
-        let value = abs(balance(account))
+        let value = Money.absMinor(balance(account))
         let ratio = ratioBase > 0 ? Double(value) / Double(ratioBase) : 0
 
         return VStack(spacing: 5) {

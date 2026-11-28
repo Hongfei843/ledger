@@ -154,11 +154,8 @@ enum ImportService {
             summary.inserted += 1
         }
 
-        do {
-            try context.save()
-        } catch {
-            context.rollback()
-            throw ImportError.saveFailed(error.localizedDescription)
+        guard PersistenceGuard.save(context, "导入账单") else {
+            throw ImportError.saveFailed("保存失败，已回滚")
         }
 
         let allTxns = (try? context.fetch(FetchDescriptor<Txn>())) ?? []
@@ -167,6 +164,7 @@ enum ImportService {
         do {
             try context.save()
         } catch {
+            context.rollback()
             throw ImportError.balanceRefreshFailed(error.localizedDescription)
         }
 
@@ -224,11 +222,8 @@ enum ImportService {
             inserted += 1
         }
 
-        do {
-            try context.save()
-        } catch {
-            context.rollback()
-            throw ImportError.saveFailed(error.localizedDescription)
+        guard PersistenceGuard.save(context, "导入账单") else {
+            throw ImportError.saveFailed("保存失败，已回滚")
         }
 
         let allTxns = (try? context.fetch(FetchDescriptor<Txn>())) ?? []
@@ -236,6 +231,7 @@ enum ImportService {
         do {
             try context.save()
         } catch {
+            context.rollback()
             throw ImportError.balanceRefreshFailed(error.localizedDescription)
         }
 

@@ -270,6 +270,10 @@ struct RootTabView: View {
                 )
             }
             PersistenceGuard.save(context, "启动自检重建账单")
+            // 启动兜底：跨天后过期提醒滚动，以及历史上 CRUD 后未重排的提醒在这里统一重建。
+            let loans = (try? context.fetch(FetchDescriptor<Loan>())) ?? []
+            let loanItems = (try? context.fetch(FetchDescriptor<LoanScheduleItem>())) ?? []
+            NotificationService.reschedule(loans: loans, items: loanItems, accounts: accounts)
             let books = (try? context.fetch(FetchDescriptor<Book>())) ?? []
             let liveBooks = books.filter { $0.deletedAt == nil }
             if let current = BookScope.currentId, liveBooks.contains(where: { $0.id == current }) {

@@ -238,7 +238,7 @@ struct SearchView: View {
                     .lineLimit(1)
             }
             Spacer()
-            Text(sign + Money.format(abs(txn.amountMinor)))
+            Text(sign + Money.format(Money.absMinor(txn.amountMinor)))
                 .font(Theme.Fonts.amountM)
                 .monospacedDigit()
                 .foregroundStyle(txn.type == .income ? Theme.income : .primary)

@@ -109,7 +109,7 @@ enum CookieCSVImporter {
                     isIncome: isIncome,
                     primaryCategory: primary,
                     secondaryCategory: secondary,
-                    amountMinor: amount == Int64.min ? Int64.max : abs(amount),
+                    amountMinor: Money.absMinor(amount),
                     note: column(row, "备注"),
                     accountName: column(row, "卡包"),
                     bookName: column(row, "账本"),
