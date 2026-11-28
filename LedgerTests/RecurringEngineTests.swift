@@ -148,4 +148,41 @@ final class RecurringEngineTests: XCTestCase {
         XCTAssertEqual(txn.categoryId, category.id)
         XCTAssertEqual(account.cachedBalanceMinor, -300_000)
     }
+
+    @MainActor
+    func testRecurringServiceIsIdempotentAfterCrashRecovery() throws {
+        let container = ModelContainerFactory.preview()
+        let context = container.mainContext
+        let book = Book(name: "当前")
+        let account = Account(bookId: book.id, name: "现金", type: .cash)
+        let category = Category(bookId: book.id, name: "房租", kind: .expense)
+        let today = date(2026, 11, 24)
+        let rule = RecurringRule(
+            bookId: book.id,
+            title: "房租",
+            templateType: .expense,
+            amountMinor: 300_000,
+            accountId: account.id,
+            frequency: .monthly,
+            startDate: today
+        )
+        rule.autoCreate = true
+        rule.categoryId = category.id
+        context.insert(book)
+        context.insert(account)
+        context.insert(category)
+        context.insert(rule)
+        try context.save()
+
+        let first = RecurringService.run(context: context, today: today)
+        XCTAssertEqual(first.createdCount, 1)
+
+        // 模拟「流水已生成但 nextDate 没推进」的崩溃恢复：把 nextDate 拨回起点再跑一次
+        rule.nextDate = today
+        try context.save()
+        let second = RecurringService.run(context: context, today: today)
+        XCTAssertEqual(second.createdCount, 0, "幂等键应跳过已生成的周期流水")
+        let txns = try context.fetch(FetchDescriptor<Txn>())
+        XCTAssertEqual(txns.count, 1)
+    }
 }

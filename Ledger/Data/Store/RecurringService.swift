@@ -8,6 +8,17 @@ enum RecurringService {
         var ruleTitles: [String] = []
     }
 
+    /// 周期流水的幂等键（按规则 + 日期）：中途崩溃/重复执行时靠它跳过已生成的流水。
+    /// 前缀 rec: 与 CSV 导入的 externalId 命名空间隔离。
+    static func recurringKey(ruleId: UUID, date: Date) -> String {
+        let comps = AppCalendar.gregorian.dateComponents([.year, .month, .day], from: date)
+        return String(
+            format: "rec:%@:%04d%02d%02d",
+            ruleId.uuidString,
+            comps.year ?? 0, comps.month ?? 0, comps.day ?? 0
+        )
+    }
+
     @discardableResult
     static func run(
         context: ModelContext,
@@ -22,6 +33,12 @@ enum RecurringService {
         let accounts = (try? context.fetch(FetchDescriptor<Account>())) ?? []
         let categories = (try? context.fetch(FetchDescriptor<Category>())) ?? []
         let txns = (try? context.fetch(FetchDescriptor<Txn>())) ?? []
+        // 已生成的周期流水幂等键：崩溃恢复/重复执行时不产生重复流水
+        var knownRecurringKeys = Set(
+            txns
+                .filter { $0.deletedAt == nil && $0.source == .recurring }
+                .compactMap { $0.externalId }
+        )
         var touchedAccounts = Set<UUID>()
 
         for rule in active {
@@ -45,6 +62,8 @@ enum RecurringService {
             guard !dates.isEmpty else { continue }
 
             for date in dates {
+                let key = recurringKey(ruleId: rule.id, date: date)
+                if knownRecurringKeys.contains(key) { continue }
                 let txn = Txn(
                     bookId: rule.bookId,
                     type: rule.templateType,
@@ -56,6 +75,8 @@ enum RecurringService {
                     note: rule.note ?? rule.title,
                     source: .recurring
                 )
+                txn.externalId = key
+                knownRecurringKeys.insert(key)
                 context.insert(txn)
                 touchedAccounts.insert(rule.accountId)
                 if let counter = rule.counterAccountId {
