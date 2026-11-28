@@ -157,24 +157,48 @@ final class ScreenshotRendererTests: XCTestCase {
 
     // MARK: - 渲染
 
+    /// ImageRenderer 无法渲染 List/Form（UIKit 支撑，产出黄色占位图）。
+    /// 改用标准方案：UIHostingController + UIWindow + drawHierarchy 快照。
     @MainActor
     private func render(_ name: String, scheme: ColorScheme, content: AnyView) -> Bool {
-        let view = ZStack {
-            Theme.pageBackground
-            content
-        }
-        .environment(\.colorScheme, scheme)
-        .environment(\.locale, Locale(identifier: "zh_CN"))
-        .frame(width: 390, height: 844)
+        let hosting = UIHostingController(
+            rootView: ZStack {
+                Theme.pageBackground
+                content
+            }
+            .environment(\.colorScheme, scheme)
+            .environment(\.locale, Locale(identifier: "zh_CN"))
+        )
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        window.rootViewController = hosting
+        window.overrideUserInterfaceStyle = scheme == .dark ? .dark : .light
+        window.makeKeyAndVisible()
+        hosting.view.frame = window.bounds
+        // 等布局与 @Query 数据就绪
+        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+        hosting.view.setNeedsLayout()
+        hosting.view.layoutIfNeeded()
 
-        let renderer = ImageRenderer(content: view)
-        renderer.scale = 2
-        guard let image = renderer.uiImage, let data = image.pngData() else { return false }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 2
+        let renderer = UIGraphicsImageRenderer(bounds: window.bounds, format: format)
+        let image = renderer.image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+        guard let data = image.pngData() else {
+            window.isHidden = true
+            window.rootViewController = nil
+            return false
+        }
         do {
             try FileManager.default.createDirectory(at: Self.outputRoot, withIntermediateDirectories: true)
             try data.write(to: Self.outputRoot.appendingPathComponent("\(name).png"))
+            window.isHidden = true
+            window.rootViewController = nil
             return true
         } catch {
+            window.isHidden = true
+            window.rootViewController = nil
             return false
         }
     }
@@ -197,7 +221,7 @@ final class ScreenshotRendererTests: XCTestCase {
             AnyView(content.modelContainer(container))
         }
 
-        // —— 诊断组：纯色与纯文本，用于定位渲染管线问题（黄色 #FFCC00 之谜）——
+        // —— 诊断组：验证快照管线（纯色 + 纯 List）——
         for scheme in [ColorScheme.light, ColorScheme.dark] {
             let suffix = scheme == .dark ? "dark" : "light"
             let diags: [(String, AnyView)] = [
@@ -207,24 +231,6 @@ final class ScreenshotRendererTests: XCTestCase {
                         Text("诊断 OK 123").font(.largeTitle).foregroundStyle(.white)
                     }
                 )),
-                ("diag-2-pagebg-\(suffix)", AnyView(
-                    ZStack {
-                        Theme.pageBackground
-                        Text("背景色").font(.largeTitle).foregroundStyle(.primary)
-                    }
-                )),
-                ("diag-3-accent-\(suffix)", AnyView(
-                    ZStack {
-                        Theme.accent
-                        Text("强调色").font(.largeTitle).foregroundStyle(.white)
-                    }
-                )),
-                ("diag-4-hero-\(suffix)", AnyView(
-                    ZStack {
-                        Theme.heroGradient
-                        Text("主卡渐变").font(.largeTitle).foregroundStyle(.white)
-                    }
-                )),
                 ("diag-5-plain-list-\(suffix)", AnyView(
                     List {
                         Text("第一行").font(.subheadline)
@@ -232,6 +238,8 @@ final class ScreenshotRendererTests: XCTestCase {
                         Text("第三行").font(.subheadline)
                     }
                     .listStyle(.insetGrouped)
+                    .scrollContentBackground(.hidden)
+                    .background(Theme.pageBackground)
                 )),
             ]
             for (name, view) in diags {
