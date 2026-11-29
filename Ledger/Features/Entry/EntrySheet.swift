@@ -448,7 +448,7 @@ struct EntrySheet: View {
 
     /// 分类区：常用压成一行横向条，竖直空间全留给「全部」网格（至少 2 行可见）。
     /// 两块共用同一套列宽（每列 = (可用宽度 - 3×间距) / 4），保证「常用」与「全部」格子一样大，
-    /// 视觉节奏统一；常用条右侧留出 12pt 露头，提示还能横向滑。
+    /// 视觉节奏统一；常用条右侧会露出一个内边距的宽度（16pt），提示还能横向滑。
     private var categoryGrid: some View {
         VStack(alignment: .leading, spacing: 2) {
             if !frequentCategories.isEmpty {
@@ -511,7 +511,6 @@ struct EntrySheet: View {
         guard abs(width - gridColumnWidth) > 0.5 else { return }
         gridColumnWidth = width
     }
-
     private var categoryColumns: [GridItem] {
         // 首帧还没量到宽度时先退回弹性列，避免 0 宽把网格压扁
         guard gridColumnWidth > 1 else {

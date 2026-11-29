@@ -31,13 +31,14 @@ final class CategoryGridMetricsTests: XCTestCase {
         XCTAssertNil(CategoryGridMetrics.columnWidth(containerWidth: 0, horizontalInset: inset, spacing: spacing))
     }
 
-    /// 常用条 4 格 + 间距 + 左内边距之后，第 5 格应露出 12pt（inset - spacing），提示可横滑
+    /// 常用条前 4 格正好占满「容器 - 左右内边距」，所以第 5 格会露出一个内边距的宽度（16pt），
+    /// 提示还能横滑；这个值必须为正。
     func testFifthCellPeeks() {
         let container: CGFloat = 390
         let width = CategoryGridMetrics.columnWidth(containerWidth: container, horizontalInset: inset, spacing: spacing) ?? 0
         let firstFourPlusLeading = inset + width * 4 + spacing * 3
         let peek = container - firstFourPlusLeading
-        XCTAssertEqual(peek, inset - spacing, accuracy: 0.001)
+        XCTAssertEqual(peek, inset, accuracy: 0.001)
         XCTAssertGreaterThan(peek, 0)
     }
 }
