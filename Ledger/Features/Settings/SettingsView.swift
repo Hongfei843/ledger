@@ -40,23 +40,23 @@ struct SettingsView: View {
 
                 Section("记账") {
                     entryGrid {
-                        tile("账本管理", systemImage: "books.vertical") { BookManageView() }
-                        tile("分类管理", systemImage: "square.grid.2x2") { CategoryManageView() }
-                        tile("常用组合", systemImage: "bolt") { QuickTemplateListView() }
-                        tile("周期记账", systemImage: "repeat") { RecurringListView() }
-                        tile("截图记账", systemImage: "text.viewfinder") { ScreenshotGuideView() }
-                        tile("导入账单", systemImage: "square.and.arrow.down") { ImportView() }
-                        tile("账单比对", systemImage: "checklist") { BillCompareView() }
+                        tile("账本管理", systemImage: "books.vertical", route: .books)
+                        tile("分类管理", systemImage: "square.grid.2x2", route: .categories)
+                        tile("常用组合", systemImage: "bolt", route: .templates)
+                        tile("周期记账", systemImage: "repeat", route: .recurring)
+                        tile("截图记账", systemImage: "text.viewfinder", route: .screenshotGuide)
+                        tile("导入账单", systemImage: "square.and.arrow.down", route: .importBills)
+                        tile("账单比对", systemImage: "checklist", route: .billCompare)
                     }
                 }
 
                 Section("资产") {
                     entryGrid {
-                        tile("账户管理", systemImage: "creditcard") { AccountsView() }
-                        tile("资产总览", systemImage: "chart.line.uptrend.xyaxis") { AssetOverviewView() }
-                        tile("资金计划", systemImage: "calendar") { CashFlowPlanView() }
-                        tile("对账", systemImage: "checkmark.circle") { ReconciliationView() }
-                        tile("借入借出", systemImage: "arrow.left.arrow.right") { DebtListView() }
+                        tile("账户管理", systemImage: "creditcard", route: .accounts)
+                        tile("资产总览", systemImage: "chart.line.uptrend.xyaxis", route: .assetOverview)
+                        tile("资金计划", systemImage: "calendar", route: .cashPlan)
+                        tile("对账", systemImage: "checkmark.circle", route: .reconciliation)
+                        tile("借入借出", systemImage: "arrow.left.arrow.right", route: .debts)
                     }
                 }
 
@@ -64,9 +64,9 @@ struct SettingsView: View {
                     metricsRow
                         .listRowSeparator(.hidden)
                     entryGrid {
-                        tile("数据健康", systemImage: "heart.text.square") { DataHealthView() }
-                        tile("导出分析包", systemImage: "square.and.arrow.up") { ExportView() }
-                        tile("备份与恢复", systemImage: "externaldrive") { BackupRestoreView() }
+                        tile("数据健康", systemImage: "heart.text.square", route: .dataHealth)
+                        tile("导出分析包", systemImage: "square.and.arrow.up", route: .export)
+                        tile("备份与恢复", systemImage: "externaldrive", route: .backup)
                     }
                 }
 
@@ -141,6 +141,7 @@ struct SettingsView: View {
             .contentMargins(.top, 0, for: .scrollContent)
             .listSectionSpacing(Theme.Layout.sectionSpacing)
             .ledgerTabBarClearance()
+            .navigationDestination(item: $route) { destinationView(for: $0) }
             .navigationTitle("我的")
             .navigationBarTitleDisplayMode(.inline)
         }
@@ -177,6 +178,17 @@ struct SettingsView: View {
 
     // MARK: - 入口宫格
 
+    /// 宫格里用按钮 + 单点导航，而不是 List 里的 NavigationLink：
+    /// 后者会给每个格子加一个「>」指示符，一行四个格子就变成四个多余的箭头。
+    private enum SettingsRoute: String, Hashable, Identifiable {
+        case books, categories, templates, recurring, screenshotGuide, importBills, billCompare
+        case accounts, assetOverview, cashPlan, reconciliation, debts
+        case dataHealth, export, backup
+        var id: String { rawValue }
+    }
+
+    @State private var route: SettingsRoute?
+
     /// 4 列宫格：整页入口从「24 行列表」压到「5 块宫格」，一屏能看到大半。
     private func entryGrid<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         LazyVGrid(columns: gridColumns, spacing: Theme.Spacing.xs) {
@@ -186,13 +198,9 @@ struct SettingsView: View {
         .listRowSeparator(.hidden)
     }
 
-    private func tile<Destination: View>(
-        _ title: String,
-        systemImage: String,
-        @ViewBuilder destination: () -> Destination
-    ) -> some View {
-        NavigationLink {
-            destination()
+    private func tile(_ title: String, systemImage: String, route target: SettingsRoute) -> some View {
+        Button {
+            route = target
         } label: {
             VStack(spacing: 5) {
                 LedgerIconBadge(systemImage: systemImage, size: 38)
@@ -207,6 +215,27 @@ struct SettingsView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(SoftPressButtonStyle())
+    }
+
+    @ViewBuilder
+    private func destinationView(for route: SettingsRoute) -> some View {
+        switch route {
+        case .books: BookManageView()
+        case .categories: CategoryManageView()
+        case .templates: QuickTemplateListView()
+        case .recurring: RecurringListView()
+        case .screenshotGuide: ScreenshotGuideView()
+        case .importBills: ImportView()
+        case .billCompare: BillCompareView()
+        case .accounts: AccountsView()
+        case .assetOverview: AssetOverviewView()
+        case .cashPlan: CashFlowPlanView()
+        case .reconciliation: ReconciliationView()
+        case .debts: DebtListView()
+        case .dataHealth: DataHealthView()
+        case .export: ExportView()
+        case .backup: BackupRestoreView()
+        }
     }
 
     // MARK: - 数据概览

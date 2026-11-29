@@ -122,8 +122,10 @@ struct StatsView: View {
             .buttonStyle(.plain)
 
             Text(monthTitle)
-                .font(.system(size: 17, weight: .semibold, design: .rounded))
-                .frame(minWidth: 92)
+                .font(.system(size: 16, weight: .semibold, design: .rounded))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .frame(minWidth: 96)
 
             Button { shiftMonth(1) } label: {
                 Image(systemName: "chevron.right")
