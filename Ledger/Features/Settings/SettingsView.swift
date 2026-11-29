@@ -12,6 +12,8 @@ struct SettingsView: View {
     @AppStorage(NotificationService.enabledKey) private var remindersEnabled = false
     @AppStorage("security.lockEnabled") private var lockEnabled = false
     @AppStorage(BookScope.key) private var currentBookRaw = ""
+    /// 切页耗时读数（真机排查性能用，见「关于」）
+    @ObservedObject private var perf = PerfMetrics.store
 
     private var liveTxns: [Txn] {
         txns.filter { $0.deletedAt == nil && BookScope.matches($0.bookId, raw: currentBookRaw) }
@@ -29,6 +31,13 @@ struct SettingsView: View {
     }
 
     private let gridColumns = Array(repeating: GridItem(.flexible(), spacing: Theme.Spacing.xs), count: 4)
+
+    /// 真机排查用：最近一次切页耗时（毫秒）；还没有记录时显示「—」
+    private var tabSwitchCostText: String {
+        guard let last = perf.last("tabSwitch") else { return "—" }
+        let peak = perf.peak("tabSwitch") ?? last
+        return String(format: "最近 %.0f ms · 峰值 %.0f ms", last, peak)
+    }
 
     var body: some View {
         NavigationStack {
@@ -133,6 +142,8 @@ struct SettingsView: View {
                 Section("关于") {
                     LabeledContent("版本", value: appVersionText)
                     LabeledContent("数据存储", value: "仅本机，不上传")
+                    // 真机排查卡顿用：最近一次切 Tab 从点到这一帧提交完成的耗时。
+                    LabeledContent("切页耗时", value: tabSwitchCostText)
                 }
             }
             .listStyle(.insetGrouped)

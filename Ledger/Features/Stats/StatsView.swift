@@ -17,62 +17,108 @@ struct StatsView: View {
     private var scopedCategories: [Category] { categories.filter { bookMatches($0.bookId) } }
     private var interval: DateInterval { AppCalendar.monthInterval(containing: monthAnchor) }
 
-    private var summary: StatsSummary {
-        StatsEngine.summary(range: interval, caliber: caliber, txns: liveTxns, claims: liveClaims)
+    // MARK: - 快照
+
+    /// 一次 `body` 求值只算一份快照：统计口径、分类构成、环形图、排行、趋势、洞察都从同一份数据读，
+    /// 避免同一帧里把 `StatsEngine` / `InsightEngine` 反复跑五六遍（几千笔流水时会直接把切页拖成卡顿）。
+    private struct Snapshot {
+        let interval: DateInterval
+        let caliber: StatsCaliber
+        let summary: StatsSummary
+        let breakdown: CategoryBreakdown
+        let slices: [CategorySlice]
+        let chartSlices: [CategorySlice]
+        let totalExpense: Int64
+        let percentBase: Int64
+        let cashFlowExpense: Int64
+        let insights: [Insight]
+        let buckets: [MonthBucket]
+        let categoriesById: [UUID: Category]
     }
 
-    private var breakdown: CategoryBreakdown {
-        StatsEngine.breakdown(
-            range: interval,
+    private func makeSnapshot() -> Snapshot {
+        let range = interval
+        let txns = liveTxns
+        let claims = liveClaims
+        let categories = scopedCategories
+
+        let summary = StatsEngine.summary(range: range, caliber: caliber, txns: txns, claims: claims)
+        let breakdown = StatsEngine.breakdown(
+            range: range,
             caliber: caliber,
-            txns: liveTxns,
-            claims: liveClaims,
-            categories: scopedCategories
+            txns: txns,
+            claims: claims,
+            categories: categories
         )
-    }
+        let slices = breakdown.slices
+        // 主卡净支出是唯一口径：环形图、排行、下钻都按它算占比；
+        // 占比分母在退款把某分类冲成负数时改用分类合计，避免出现 300% 这种结果。
+        let totalExpense = summary.expenseMinor
+        let percentBase = max(totalExpense, breakdown.sliceTotalMinor)
+        // 环形图最多画 8 块，其余合并为「其他 N 类」，保证图上占比合计与圆心总额一致。
+        let chartSlices: [CategorySlice]
+        if slices.count > 8 {
+            let rest = slices.dropFirst(8)
+            let merged = CategorySlice(
+                id: UUID(uuidString: "00000000-0000-0000-0000-000000000008") ?? UUID(),
+                name: "其他 \(rest.count) 类",
+                emoji: "•••",
+                colorHex: "9AA39E",
+                amountMinor: rest.reduce(Int64(0)) { $0 + $1.amountMinor },
+                count: rest.reduce(0) { $0 + $1.count }
+            )
+            chartSlices = Array(slices.prefix(8)) + [merged]
+        } else {
+            chartSlices = slices
+        }
 
-    private var slices: [CategorySlice] { breakdown.slices }
-
-    private var buckets: [MonthBucket] {
-        StatsEngine.byMonth(months: 6, endingAt: monthAnchor, txns: liveTxns, claims: liveClaims, caliber: caliber)
-    }
-
-    /// 主卡净支出是唯一口径：环形图、排行、下钻都按它算占比；
-    /// 未能落到分类上的退款冲减由 `breakdown.refundOffsetMinor` 单列说明。
-    private var totalExpense: Int64 { summary.expenseMinor }
-
-    /// 占比分母：正常等于净支出；当退款把某个分类冲成负数（分类合计反而大于净支出）时，
-    /// 改用分类合计做分母，保证占比不会出现 300% 这种结果。
-    private var percentBase: Int64 { max(totalExpense, breakdown.sliceTotalMinor) }
-
-    /// 环形图最多画 8 块，其余合并为「其他 N 类」，保证图上占比合计与圆心总额一致。
-    private var chartSlices: [CategorySlice] {
-        guard slices.count > 8 else { return slices }
-        let rest = slices.dropFirst(8)
-        let merged = CategorySlice(
-            id: UUID(uuidString: "00000000-0000-0000-0000-000000000008") ?? UUID(),
-            name: "其他 \(rest.count) 类",
-            emoji: "•••",
-            colorHex: "9AA39E",
-            amountMinor: rest.reduce(Int64(0)) { $0 + $1.amountMinor },
-            count: rest.reduce(0) { $0 + $1.count }
+        let cashFlowExpense = StatsEngine
+            .summary(range: range, caliber: .cashFlow, txns: txns, claims: claims)
+            .expenseMinor
+        let insights = InsightEngine.generate(
+            monthAnchor: monthAnchor,
+            txns: txns,
+            categories: categories,
+            claims: claims
         )
-        return Array(slices.prefix(8)) + [merged]
+        let buckets = StatsEngine.byMonth(
+            months: 6,
+            endingAt: monthAnchor,
+            txns: txns,
+            claims: claims,
+            caliber: caliber
+        )
+
+        return Snapshot(
+            interval: range,
+            caliber: caliber,
+            summary: summary,
+            breakdown: breakdown,
+            slices: slices,
+            chartSlices: chartSlices,
+            totalExpense: totalExpense,
+            percentBase: percentBase,
+            cashFlowExpense: cashFlowExpense,
+            insights: insights,
+            buckets: buckets,
+            categoriesById: Dictionary(categories.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        )
     }
 
     var body: some View {
-        NavigationStack {
+        let snap = makeSnapshot()
+        return NavigationStack {
             VStack(spacing: 0) {
                 topBar
                 ScrollView {
                     VStack(spacing: Theme.Spacing.l) {
                         caliberPicker
-                        caliberHint
-                        summaryCard
-                        insightSection
-                        donutSection
-                        rankSection
-                        trendSection
+                        caliberHint(snap)
+                        summaryCard(snap)
+                        insightSection(snap)
+                        donutSection(snap)
+                        rankSection(snap)
+                        trendSection(snap)
                     }
                     .padding(.horizontal, Theme.Spacing.l)
                     .padding(.top, Theme.Spacing.s)
@@ -153,19 +199,20 @@ struct StatsView: View {
         .pickerStyle(.segmented)
     }
 
-    private var caliberHint: some View {
+    private func caliberHint(_ snap: Snapshot) -> some View {
         HStack(alignment: .top, spacing: Theme.Spacing.s) {
             Image(systemName: "info.circle")
                 .foregroundStyle(Theme.accent)
             VStack(alignment: .leading, spacing: 4) {
                 Text(caliberDescription)
-                if caliber == .personal && summary.pendingMinor > 0 {
-                    Text("已剔除待报销 \(Money.format(summary.pendingMinor))")
+                if snap.caliber == .personal && snap.summary.pendingMinor > 0 {
+                    Text("已剔除待报销 \(Money.format(snap.summary.pendingMinor))")
                         .foregroundStyle(Theme.warning)
-                } else if caliber == .personal && summary.expenseMinor > 0 && summary.expenseMinor == cashFlowExpense {
+                } else if snap.caliber == .personal && snap.summary.expenseMinor > 0
+                            && snap.summary.expenseMinor == snap.cashFlowExpense {
                     Text("本月没有待报销记录，所以这个口径与「现金流」结果相同。")
                         .foregroundStyle(.secondary)
-                } else if caliber == .personal && summary.expenseMinor != cashFlowExpense {
+                } else if snap.caliber == .personal && snap.summary.expenseMinor != snap.cashFlowExpense {
                     Text("本月有已报销的垫付或报销差额，个人消费已按报销结果调整。")
                         .foregroundStyle(.secondary)
                 }
@@ -175,10 +222,6 @@ struct StatsView: View {
         .foregroundStyle(.secondary)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, Theme.Spacing.xs)
-    }
-
-    private var cashFlowExpense: Int64 {
-        StatsEngine.summary(range: interval, caliber: .cashFlow, txns: liveTxns, claims: liveClaims).expenseMinor
     }
 
     private var caliberDescription: String {
@@ -192,17 +235,17 @@ struct StatsView: View {
         }
     }
 
-    private var summaryCard: some View {
+    private func summaryCard(_ snap: Snapshot) -> some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.l) {
             HStack {
-                Text(caliber == .advance ? "本期垫付" : "本期支出")
+                Text(snap.caliber == .advance ? "本期垫付" : "本期支出")
                     .font(.subheadline.weight(.medium))
                 Spacer()
-                LedgerBadge(text: caliber.displayName, tint: .white)
+                LedgerBadge(text: snap.caliber.displayName, tint: .white)
             }
             .foregroundStyle(.white.opacity(0.80))
 
-            Text(Money.format(summary.expenseMinor))
+            Text(Money.format(snap.summary.expenseMinor))
                 .font(Theme.Fonts.amountXL)
                 .monospacedDigit()
                 .foregroundStyle(.white)
@@ -210,10 +253,10 @@ struct StatsView: View {
                 .minimumScaleFactor(0.58)
 
             HStack(spacing: Theme.Spacing.l) {
-                heroStat(title: caliber == .advance ? "报销到账" : "收入", value: summary.incomeMinor)
-                heroStat(title: "净额", value: summary.balanceMinor)
-                if summary.pendingMinor > 0 {
-                    heroStat(title: "待报销", value: summary.pendingMinor)
+                heroStat(title: snap.caliber == .advance ? "报销到账" : "收入", value: snap.summary.incomeMinor)
+                heroStat(title: "净额", value: snap.summary.balanceMinor)
+                if snap.summary.pendingMinor > 0 {
+                    heroStat(title: "待报销", value: snap.summary.pendingMinor)
                 }
             }
         }
@@ -256,13 +299,13 @@ struct StatsView: View {
         .frame(maxWidth: .infinity)
     }
 
-    private var insightSection: some View {
+    private func insightSection(_ snap: Snapshot) -> some View {
         Group {
-            if !insights.isEmpty {
+            if !snap.insights.isEmpty {
                 VStack(alignment: .leading, spacing: Theme.Spacing.s) {
                     LedgerSectionHeader(title: "现金流洞察", detail: "固定按现金流口径")
 
-                    ForEach(insights) { insight in
+                    ForEach(snap.insights) { insight in
                         HStack(alignment: .top, spacing: Theme.Spacing.s) {
                             Image(systemName: insight.symbol)
                                 .font(.system(size: 14))
@@ -286,15 +329,6 @@ struct StatsView: View {
         }
     }
 
-    private var insights: [Insight] {
-        InsightEngine.generate(
-            monthAnchor: monthAnchor,
-            txns: liveTxns,
-            categories: scopedCategories,
-            claims: liveClaims
-        )
-    }
-
     private func insightColor(_ level: InsightLevel) -> Color {
         switch level {
         case .warning: return Theme.warning
@@ -303,23 +337,23 @@ struct StatsView: View {
         }
     }
 
-    private var donutSection: some View {
+    private func donutSection(_ snap: Snapshot) -> some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-            LedgerSectionHeader(title: caliber == .advance ? "垫付构成" : "支出构成")
+            LedgerSectionHeader(title: snap.caliber == .advance ? "垫付构成" : "支出构成")
 
-            if slices.isEmpty {
-                emptyHint
+            if snap.slices.isEmpty {
+                emptyHint(snap)
             } else {
-                Chart(0..<chartSlices.count, id: \.self) { index in
-                    let slice = chartSlices[index]
+                Chart(0..<snap.chartSlices.count, id: \.self) { index in
+                    let slice = snap.chartSlices[index]
                     SectorMark(
                         angle: .value("金额", slice.amountMinor),
                         innerRadius: .ratio(0.62),
                         angularInset: 1.5
                     )
-                    .foregroundStyle(categoryColor(for: slice))
+                    .foregroundStyle(categoryColor(for: slice, in: snap))
                     .annotation(position: .overlay) {
-                        let ratio = percentBase > 0 ? Double(slice.amountMinor) / Double(percentBase) : 0
+                        let ratio = snap.percentBase > 0 ? Double(slice.amountMinor) / Double(snap.percentBase) : 0
                         if ratio >= 0.08 {
                             Text(String(format: "%.0f%%", ratio * 100))
                                 .font(.caption2.weight(.semibold))
@@ -331,21 +365,21 @@ struct StatsView: View {
                 .overlay {
                     VStack(spacing: 2) {
                         Text("合计").font(.caption2).foregroundStyle(.secondary)
-                        Text(Money.format(totalExpense))
+                        Text(Money.format(snap.totalExpense))
                             .font(Theme.Fonts.amountM)
                             .monospacedDigit()
                     }
                 }
 
-                legendGrid
+                legendGrid(snap)
 
-                if breakdown.refundOffsetMinor < 0 {
-                    Text("另有退款冲减 \(Money.format(-breakdown.refundOffsetMinor))，未分摊到具体分类；上方合计已扣除。")
+                if snap.breakdown.refundOffsetMinor < 0 {
+                    Text("另有退款冲减 \(Money.format(-snap.breakdown.refundOffsetMinor))，未分摊到具体分类；上方合计已扣除。")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                } else if breakdown.refundOffsetMinor > 0 {
-                    Text("另有 \(Money.format(breakdown.refundOffsetMinor)) 支出未归入分类；上方合计已包含。")
+                } else if snap.breakdown.refundOffsetMinor > 0 {
+                    Text("另有 \(Money.format(snap.breakdown.refundOffsetMinor)) 支出未归入分类；上方合计已包含。")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -357,18 +391,18 @@ struct StatsView: View {
     }
 
     /// 环形图图例：颜色 + 分类名 + 占比
-    private var legendGrid: some View {
+    private func legendGrid(_ snap: Snapshot) -> some View {
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 6) {
-            ForEach(Array(chartSlices.enumerated()), id: \.element.id) { index, slice in
+            ForEach(Array(snap.chartSlices.enumerated()), id: \.element.id) { _, slice in
                 HStack(spacing: 5) {
                     Circle()
-                        .fill(categoryColor(for: slice))
+                        .fill(categoryColor(for: slice, in: snap))
                         .frame(width: 8, height: 8)
                     Text(slice.name)
                         .font(.caption2)
                         .lineLimit(1)
                     Spacer(minLength: 2)
-                    Text(String(format: "%.0f%%", percent(of: slice)))
+                    Text(String(format: "%.0f%%", percent(of: slice, in: snap)))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
@@ -377,28 +411,33 @@ struct StatsView: View {
         }
     }
 
-    private func categoryColor(for slice: CategorySlice) -> Color {
-        guard let category = scopedCategories.first(where: { $0.id == slice.id }) else { return Theme.accent }
+    private func categoryColor(for slice: CategorySlice, in snap: Snapshot) -> Color {
+        guard let category = snap.categoriesById[slice.id] else { return Theme.accent }
         return Color(hexString: category.colorHex)
     }
 
-    private func percent(of slice: CategorySlice) -> Double {
-        guard percentBase > 0 else { return 0 }
-        return Double(slice.amountMinor) / Double(percentBase) * 100
+    private func percent(of slice: CategorySlice, in snap: Snapshot) -> Double {
+        guard snap.percentBase > 0 else { return 0 }
+        return Double(slice.amountMinor) / Double(snap.percentBase) * 100
     }
 
-    private var rankSection: some View {
+    private func rankSection(_ snap: Snapshot) -> some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s) {
             LedgerSectionHeader(title: "分类排行", detail: "点击查看明细")
 
-            if slices.isEmpty {
-                emptyHint
+            if snap.slices.isEmpty {
+                emptyHint(snap)
             } else {
-                ForEach(Array(slices.prefix(10).enumerated()), id: \.element.id) { index, slice in
+                ForEach(Array(snap.slices.prefix(10).enumerated()), id: \.element.id) { _, slice in
                     NavigationLink {
-                        CategoryTxnListView(categoryId: slice.id, range: interval, title: slice.name, caliber: caliber)
+                        CategoryTxnListView(
+                            categoryId: slice.id,
+                            range: snap.interval,
+                            title: slice.name,
+                            caliber: snap.caliber
+                        )
                     } label: {
-                        rankRow(slice, color: categoryColor(for: slice))
+                        rankRow(slice, color: categoryColor(for: slice, in: snap), percentBase: snap.percentBase)
                     }
                     .buttonStyle(.plain)
                 }
@@ -408,7 +447,7 @@ struct StatsView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func rankRow(_ slice: CategorySlice, color: Color) -> some View {
+    private func rankRow(_ slice: CategorySlice, color: Color, percentBase: Int64) -> some View {
         let ratio = percentBase > 0 ? Double(slice.amountMinor) / Double(percentBase) : 0
         return HStack(spacing: Theme.Spacing.m) {
             CategoryIconView(emoji: slice.emoji, name: slice.name, colorHex: slice.colorHex, size: 28)
@@ -446,11 +485,11 @@ struct StatsView: View {
         .padding(.vertical, 4)
     }
 
-    private var trendSection: some View {
+    private func trendSection(_ snap: Snapshot) -> some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-            LedgerSectionHeader(title: caliber == .advance ? "近 6 个月垫付" : "近 6 个月支出")
+            LedgerSectionHeader(title: snap.caliber == .advance ? "近 6 个月垫付" : "近 6 个月支出")
 
-            Chart(buckets) { bucket in
+            Chart(snap.buckets) { bucket in
                 BarMark(
                     x: .value("月份", monthLabel(bucket.monthStart)),
                     y: .value("支出", Double(bucket.expenseMinor) / 100.0)
@@ -464,10 +503,10 @@ struct StatsView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private var emptyHint: some View {
+    private func emptyHint(_ snap: Snapshot) -> some View {
         PremiumEmptyState(
             systemImage: "chart.pie",
-            title: caliber == .advance ? "本月还没有垫付记录" : "本月还没有支出记录",
+            title: snap.caliber == .advance ? "本月还没有垫付记录" : "本月还没有支出记录",
             message: "记几笔之后，这里会出现支出构成、分类排行和趋势。"
         )
     }

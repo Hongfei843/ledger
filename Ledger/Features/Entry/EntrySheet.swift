@@ -55,6 +55,8 @@ struct EntrySheet: View {
     @Query private var allTxns: [Txn]
 
     @State private var amountText = "0"
+    /// 分类格统一列宽（常用条与全部网格共用，量到容器宽度后才有值）
+    @State private var gridColumnWidth: CGFloat = 0
     /// 简易计算器：累积值（分）+ 待执行运算符。金额运算全部走 Int64 且有溢出饱和。
     @State private var accumMinor: Int64?
     @State private var pendingOp: String?
@@ -445,6 +447,8 @@ struct EntrySheet: View {
     }
 
     /// 分类区：常用压成一行横向条，竖直空间全留给「全部」网格（至少 2 行可见）。
+    /// 两块共用同一套列宽（每列 = (可用宽度 - 3×间距) / 4），保证「常用」与「全部」格子一样大，
+    /// 视觉节奏统一；常用条右侧留出 12pt 露头，提示还能横向滑。
     private var categoryGrid: some View {
         VStack(alignment: .leading, spacing: 2) {
             if !frequentCategories.isEmpty {
@@ -454,10 +458,10 @@ struct EntrySheet: View {
                     HStack(spacing: Theme.Spacing.xs) {
                         ForEach(frequentCategories, id: \.id) { category in
                             categoryCell(category)
-                                .frame(width: 62)
+                                .frame(width: gridColumnWidth > 1 ? gridColumnWidth : nil)
                         }
                     }
-                    .padding(.horizontal, Theme.Spacing.l)
+                    .padding(.leading, Theme.Spacing.l)
                 }
                 .frame(maxHeight: 76)
             }
@@ -486,6 +490,34 @@ struct EntrySheet: View {
             }
         }
         .frame(maxHeight: .infinity)
+        .background {
+            GeometryReader { geo in
+                Color.clear
+                    .onAppear { updateGridColumnWidth(containerWidth: geo.size.width) }
+                    .onChange(of: geo.size.width) { _, width in
+                        updateGridColumnWidth(containerWidth: width)
+                    }
+            }
+        }
+    }
+
+    /// 4 列等宽：和「全部」网格用同一个公式算出来的列宽
+    private func updateGridColumnWidth(containerWidth: CGFloat) {
+        guard let width = CategoryGridMetrics.columnWidth(
+            containerWidth: containerWidth,
+            horizontalInset: Theme.Spacing.l,
+            spacing: Theme.Spacing.xs
+        ) else { return }
+        guard abs(width - gridColumnWidth) > 0.5 else { return }
+        gridColumnWidth = width
+    }
+
+    private var categoryColumns: [GridItem] {
+        // 首帧还没量到宽度时先退回弹性列，避免 0 宽把网格压扁
+        guard gridColumnWidth > 1 else {
+            return Array(repeating: GridItem(.flexible(), spacing: Theme.Spacing.xs), count: 4)
+        }
+        return Array(repeating: GridItem(.fixed(gridColumnWidth), spacing: Theme.Spacing.xs), count: 4)
     }
 
     private func sectionTitle(_ text: String) -> some View {
@@ -496,7 +528,7 @@ struct EntrySheet: View {
     }
 
     private func categoryGridContent(_ items: [Category]) -> some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Theme.Spacing.xs), count: 4), spacing: 6) {
+        LazyVGrid(columns: categoryColumns, alignment: .leading, spacing: 6) {
             ForEach(items, id: \.id) { category in
                 categoryCell(category)
             }

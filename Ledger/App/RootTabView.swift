@@ -40,7 +40,8 @@ struct LedgerFloatingTabBar: View {
                 Button {
                     guard selection != tab else { return }
                     Haptics.selection()
-                    withAnimation(.spring(response: 0.22, dampingFraction: 0.9)) {
+                    // 只在赋值自身做计时；动画只交给下方胶囊，避免整棵树进入动画事务。
+                    PerfMetrics.measureFrameCommit("tabSwitch") {
                         selection = tab
                     }
                 } label: {
@@ -59,6 +60,9 @@ struct LedgerFloatingTabBar: View {
                             RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
                                 .fill(Theme.accent.opacity(0.13))
                                 .matchedGeometryEffect(id: "tabPill", in: pill)
+                                // 动画只挂在胶囊几何上：页面切换本身不再有过渡，
+                                // 否则五页全屏内容都要进动画事务，切换就会「等一下才出来」。
+                                .animation(.spring(response: 0.22, dampingFraction: 0.9), value: selection)
                         }
                     }
                     .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
@@ -391,11 +395,11 @@ struct RootTabView: View {
     private func tabLayer<Content: View>(_ tab: LedgerTab, @ViewBuilder content: () -> Content) -> some View {
         content()
             .opacity(selectedTab == tab ? 1 : 0)
-            // 页面瞬时切换：交叉淡入 + 五页动画会让人等半秒，这里只让底部胶囊做动画。
+            // 页面瞬时切换：不再改动 zIndex（改层级会让五页都重建图层），
+            // 非当前页透明且不接收触摸，叠放顺序固定即可。
             .animation(nil, value: selectedTab)
             .allowsHitTesting(selectedTab == tab)
             .accessibilityHidden(selectedTab != tab)
-            .zIndex(selectedTab == tab ? 1 : 0)
     }
 
     private func handleIncomingURL(_ url: URL) {
