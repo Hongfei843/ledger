@@ -95,16 +95,26 @@ enum StatsEngine {
         }
     }
 
+    /// 以 id 建索引，供退款反查原支出。
+    /// 之前用 `allTxns.first(where:)` 线性查找，退款多时是「退款数 × 流水数」的二次开销
+    /// （1 万笔、5% 退款实测会多花几十毫秒，且随数据量平方增长）。
+    static func indexById(_ txns: [Txn]) -> [UUID: Txn] {
+        var result: [UUID: Txn] = [:]
+        result.reserveCapacity(txns.count)
+        for txn in txns { result[txn.id] = txn }
+        return result
+    }
+
     /// 只有原支出本身计入当前口径时，退款才应冲减该口径。
     static func includesRefund(
         _ txn: Txn,
         caliber: StatsCaliber,
-        allTxns: [Txn],
+        txnsById: [UUID: Txn],
         openClaims: Set<UUID>,
         claimsById: [UUID: Claim] = [:]
     ) -> Bool {
         guard RefundService.isRefund(txn), let originalId = txn.refundOfTxnId else { return false }
-        guard let original = allTxns.first(where: { $0.id == originalId && $0.deletedAt == nil }) else { return false }
+        guard let original = txnsById[originalId], original.deletedAt == nil else { return false }
         return includesExpense(original, caliber: caliber, openClaims: openClaims, claimsById: claimsById)
     }
 
@@ -130,6 +140,7 @@ enum StatsEngine {
     ) -> StatsSummary {
         let open = openClaimIds(claims: claims)
         let claimsById = Dictionary(claims.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let txnsById = indexById(txns)
         var income: Int64 = 0
         var expense: Int64 = 0
         var refunded: Int64 = 0
@@ -142,7 +153,7 @@ enum StatsEngine {
             if includesExpense(txn, caliber: caliber, openClaims: open, claimsById: claimsById) {
                 expense += txn.amountMinor
             }
-            if includesRefund(txn, caliber: caliber, allTxns: txns, openClaims: open, claimsById: claimsById) {
+            if includesRefund(txn, caliber: caliber, txnsById: txnsById, openClaims: open, claimsById: claimsById) {
                 refunded += txn.amountMinor
             }
             if txn.type == .expense, txn.isReimbursable,
@@ -155,7 +166,7 @@ enum StatsEngine {
         // 次月才退的款不能倒回去改写上月仍待报销的金额。
         for txn in txns where txn.deletedAt == nil && range.contains(txn.occurredAt) && RefundService.isRefund(txn) {
             guard let originalId = txn.refundOfTxnId,
-                  let original = txns.first(where: { $0.id == originalId && $0.deletedAt == nil }),
+                  let original = txnsById[originalId], original.deletedAt == nil,
                   range.contains(original.occurredAt),
                   original.isReimbursable,
                   let claimId = original.claimId,
@@ -195,7 +206,7 @@ enum StatsEngine {
         let knownCategoryIds = Set(categories.map { $0.id })
 
         // 原支出/分类都先建字典：退款冲减时不再做线性扫描，避免 O(n²) 拖慢 Tab 切换。
-        let txnById = Dictionary(txns.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let txnById = indexById(txns)
         let categoryById = Dictionary(categories.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 
         func originalCategoryId(of refund: Txn) -> UUID {
@@ -219,7 +230,7 @@ enum StatsEngine {
         }
 
         for txn in txns where txn.deletedAt == nil && range.contains(txn.occurredAt)
-            && includesRefund(txn, caliber: caliber, allTxns: txns, openClaims: open, claimsById: claimsById) {
+            && includesRefund(txn, caliber: caliber, txnsById: txnById, openClaims: open, claimsById: claimsById) {
             let key = originalCategoryId(of: txn)
             let current = buckets[key] ?? (amount: 0, count: 0)
             buckets[key] = (current.amount - txn.amountMinor, current.count)

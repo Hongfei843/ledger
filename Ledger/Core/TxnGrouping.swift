@@ -1,0 +1,84 @@
+import Foundation
+
+/// 明细页「按日分组」的纯函数。
+///
+/// 抽出来的理由：
+/// 1. 视图里同一份数据会被 body 引到多处（分组、本期支出、昨日支出、月环比），
+///    放在这里可以「算一次、传下去」，避免同一份 1 万笔数据在每次 body 被过滤七八遍；
+/// 2. 分组本身有口径（跨月边界、退款冲减当日净支出、已删除流水不参与），需要单测锁住。
+enum TxnGrouping {
+    struct DayGroup: Identifiable {
+        let id: Date
+        let day: Date
+        let items: [Txn]
+        let expenseMinor: Int64
+    }
+
+    /// 把区间内的流水按自然日分组，日期倒序。
+    /// - 已删除流水直接丢弃（与列表口径一致）
+    /// - 当日 `expenseMinor` 是该日「支出 − 退款」的净额，报销到账（source == .reimbursement）不计支出
+    static func groups(
+        txns: [Txn],
+        interval: DateInterval,
+        calendar: Calendar = AppCalendar.gregorian
+    ) -> [DayGroup] {
+        var buckets: [Date: [Txn]] = [:]
+        buckets.reserveCapacity(64)
+        for txn in txns where txn.deletedAt == nil && interval.contains(txn.occurredAt) {
+            buckets[calendar.startOfDay(for: txn.occurredAt), default: []].append(txn)
+        }
+
+        return buckets.keys.sorted(by: >).map { key in
+            let items = buckets[key] ?? []
+            var gross: Int64 = 0
+            var refund: Int64 = 0
+            for txn in items {
+                if txn.type == .expense && txn.source != .reimbursement {
+                    gross += txn.amountMinor
+                }
+                if RefundService.isRefund(txn) {
+                    refund += txn.amountMinor
+                }
+            }
+            return DayGroup(
+                id: key,
+                day: key,
+                items: items,
+                expenseMinor: RefundService.netExpense(expenseMinor: gross, refundMinor: refund)
+            )
+        }
+    }
+
+    /// 区间净支出 / 收入 / 退款，与 `groups` 同源，供概要卡片使用。
+    struct PeriodTotals {
+        let expenseMinor: Int64
+        let incomeMinor: Int64
+        let refundMinor: Int64
+    }
+
+    static func totals(
+        txns: [Txn],
+        interval: DateInterval,
+        calendar: Calendar = AppCalendar.gregorian
+    ) -> PeriodTotals {
+        var gross: Int64 = 0
+        var income: Int64 = 0
+        var refund: Int64 = 0
+        for txn in txns where txn.deletedAt == nil && interval.contains(txn.occurredAt) {
+            if txn.type == .expense && txn.source != .reimbursement {
+                gross += txn.amountMinor
+            }
+            if txn.type == .income && !RefundService.isRefund(txn) {
+                income += txn.amountMinor
+            }
+            if RefundService.isRefund(txn) {
+                refund += txn.amountMinor
+            }
+        }
+        return PeriodTotals(
+            expenseMinor: RefundService.netExpense(expenseMinor: gross, refundMinor: refund),
+            incomeMinor: income,
+            refundMinor: refund
+        )
+    }
+}

@@ -2,13 +2,6 @@ import SwiftUI
 import SwiftData
 import PhotosUI
 
-private struct DayGroup: Identifiable {
-    let id: Date
-    let day: Date
-    let items: [Txn]
-    let expenseMinor: Int64
-}
-
 struct TransactionListView: View {
     @Environment(\.modelContext) private var context
     @Query(
@@ -56,43 +49,73 @@ struct TransactionListView: View {
     private func bookMatches(_ id: UUID) -> Bool { BookScope.matches(id, raw: currentBookRaw) }
 
     private var activeTxns: [Txn] { allTxns.filter { bookMatches($0.bookId) } }
-    private var interval: DateInterval { period.interval() }
 
-    private var periodTxns: [Txn] {
-        activeTxns.filter { interval.contains($0.occurredAt) }
+    /// 一次 body 里只算一次的派生数据。
+    ///
+    /// 这些值原来都是 `private var`：`groups`、本期收支、昨日支出、上月支出、退款映射分散在
+    /// 概要卡、列表、提醒区里各自重算。1 万笔流水下一轮 body 会把这几种聚合各跑好几遍
+    /// （十几万次比较），滚动时就是实实在在的帧时间。现在统一在 `makeSnapshot` 里算一次再传下去，
+    /// 与统计页 `StatsView.Snapshot` 同一套做法。
+    private struct Snapshot {
+        let groups: [TxnGrouping.DayGroup]
+        let totals: TxnGrouping.PeriodTotals
+        let yesterdayExpenseMinor: Int64
+        let previousExpenseMinor: Int64
+        let refundedByTxnId: [UUID: Int64]
+        let categoriesById: [UUID: Category]
+        let accountsById: [UUID: Account]
+        let dueReminders: [DueReminder]
+        let staleAccounts: [Account]
+
+        var isEmpty: Bool { groups.isEmpty && dueReminders.isEmpty && staleAccounts.isEmpty }
     }
 
-    private var periodRefund: Int64 {
-        periodTxns.filter { RefundService.isRefund($0) }.reduce(Int64(0)) { $0 + $1.amountMinor }
-    }
+    private func makeSnapshot() -> Snapshot {
+        let live = allTxns.filter { bookMatches($0.bookId) }
+        let interval = period.interval()
+        let calendar = AppCalendar.gregorian
 
-    private var periodExpense: Int64 {
-        let gross = periodTxns.filter { $0.type == .expense && $0.source != .reimbursement }.reduce(Int64(0)) { $0 + $1.amountMinor }
-        return RefundService.netExpense(expenseMinor: gross, refundMinor: periodRefund)
-    }
-
-    private var periodIncome: Int64 {
-        periodTxns
-            .filter { $0.type == .income && !RefundService.isRefund($0) }
-            .reduce(Int64(0)) { $0 + $1.amountMinor }
-    }
-
-    private var groups: [DayGroup] {
-        var buckets: [Date: [Txn]] = [:]
-        for txn in periodTxns {
-            let key = AppCalendar.startOfDay(txn.occurredAt)
-            buckets[key, default: []].append(txn)
+        var refunded: [UUID: Int64] = [:]
+        for txn in live where RefundService.isRefund(txn) {
+            if let originalId = txn.refundOfTxnId {
+                refunded[originalId, default: 0] += txn.amountMinor
+            }
         }
-        return buckets.keys.sorted(by: >).map { key in
-            let items = buckets[key] ?? []
-            let gross = items.filter { $0.type == .expense && $0.source != .reimbursement }.reduce(Int64(0)) { $0 + $1.amountMinor }
-            let refund = items.filter { RefundService.isRefund($0) }.reduce(Int64(0)) { $0 + $1.amountMinor }
-            return DayGroup(id: key, day: key, items: items, expenseMinor: RefundService.netExpense(expenseMinor: gross, refundMinor: refund))
+
+        var yesterdayMinor: Int64 = 0
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: Date()) {
+            let start = calendar.startOfDay(for: yesterday)
+            let end = calendar.date(byAdding: .day, value: 1, to: start) ?? start
+            yesterdayMinor = TxnGrouping.totals(txns: live, interval: DateInterval(start: start, end: end)).expenseMinor
         }
+
+        // 环比只在月视图用到；非月视图不白算一遍上月支出。
+        var previousMinor: Int64 = 0
+        if period.kind == .month {
+            let current = AppCalendar.monthInterval(containing: period.anchor)
+            if let previousStart = calendar.date(byAdding: .month, value: -1, to: current.start) {
+                previousMinor = TxnGrouping.totals(
+                    txns: live,
+                    interval: DateInterval(start: previousStart, end: current.start)
+                ).expenseMinor
+            }
+        }
+
+        return Snapshot(
+            groups: TxnGrouping.groups(txns: live, interval: interval),
+            totals: TxnGrouping.totals(txns: live, interval: interval),
+            yesterdayExpenseMinor: yesterdayMinor,
+            previousExpenseMinor: previousMinor,
+            refundedByTxnId: refunded,
+            categoriesById: Dictionary(categories.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }),
+            accountsById: Dictionary(accounts.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }),
+            dueReminders: dueReminders(activeTxns: live),
+            staleAccounts: staleAccounts(activeTxns: live)
+        )
     }
 
     /// 超过 30 天没对账、且确实有钱进出的账户
-    private var staleAccounts: [Account] {
+    private func staleAccounts(activeTxns: [Txn]) -> [Account] {
         let threshold = AppCalendar.gregorian.date(byAdding: .day, value: -30, to: Date()) ?? Date()
         let activeAccountIds = Set(
             activeTxns.flatMap { [$0.accountId, $0.counterAccountId].compactMap { $0 } }
@@ -106,7 +129,7 @@ struct TransactionListView: View {
     }
 
     /// 7 天内要还款的信用卡与贷款
-    private var dueReminders: [DueReminder] {
+    private func dueReminders(activeTxns: [Txn]) -> [DueReminder] {
         let calendar = AppCalendar.gregorian
         let today = calendar.startOfDay(for: Date())
         var result: [DueReminder] = []
@@ -151,28 +174,18 @@ struct TransactionListView: View {
         return result.sorted { $0.days < $1.days }
     }
 
-    /// 一次遍历算出所有账户余额。
-    /// 每笔支出已退款合计（单次遍历，供列表与净支出展示）
-    private var refundedByTxnId: [UUID: Int64] {
-        var map: [UUID: Int64] = [:]
-        for txn in activeTxns where RefundService.isRefund(txn) {
-            if let originalId = txn.refundOfTxnId {
-                map[originalId, default: 0] += txn.amountMinor
-            }
-        }
-        return map
-    }
-
     var body: some View {
-        NavigationStack {
+        // 一次 body 只算一份派生数据，下面的子视图全部读这一份。
+        let snap = makeSnapshot()
+        return NavigationStack {
             // 完全自定义顶部栏，不再使用系统 Toolbar，避免 iOS 给 ToolbarItem 再加一层边框。
             VStack(spacing: 0) {
                 topBar()
 
                 ZStack(alignment: .bottomTrailing) {
                     VStack(spacing: 0) {
-                        homeHeader()
-                        contentArea
+                        homeHeader(snap)
+                        contentArea(snap)
                     }
 
                     entryButton
@@ -258,8 +271,8 @@ struct TransactionListView: View {
     /// 有提醒或流水时走列表；整页为空时把空状态垂直居中在剩余空间里。
     /// 上一版把空状态塞在 List 顶部，卡片下面会留一大片空白、视觉重心全部压在屏幕上半部分。
     @ViewBuilder
-    private var contentArea: some View {
-        if groups.isEmpty && dueReminders.isEmpty && staleAccounts.isEmpty {
+    private func contentArea(_ snap: Snapshot) -> some View {
+        if snap.isEmpty {
             VStack(spacing: 0) {
                 Spacer(minLength: Theme.Spacing.xl)
                 emptyState
@@ -270,15 +283,15 @@ struct TransactionListView: View {
             // 空状态没有 List 提供底色，这里显式铺页面底色，深色下才不会露出系统黑底形成色块。
             .background(Theme.pageBackground)
         } else {
-            transactionList
+            transactionList(snap)
         }
     }
 
-    private var transactionList: some View {
+    private func transactionList(_ snap: Snapshot) -> some View {
         List {
-            if !dueReminders.isEmpty {
+            if !snap.dueReminders.isEmpty {
                 Section {
-                    ForEach(dueReminders) { item in
+                    ForEach(snap.dueReminders) { item in
                         NavigationLink {
                             reminderDestination(item)
                         } label: {
@@ -290,7 +303,7 @@ struct TransactionListView: View {
                 }
             }
 
-            if !staleAccounts.isEmpty {
+            if !snap.staleAccounts.isEmpty {
                 Section {
                     NavigationLink {
                         ReconciliationView()
@@ -298,7 +311,7 @@ struct TransactionListView: View {
                         HStack(spacing: Theme.Spacing.s) {
                             Image(systemName: "exclamationmark.circle")
                                 .foregroundStyle(Theme.warning)
-                            Text("有 \(staleAccounts.count) 个账户超过 30 天未对账")
+                            Text("有 \(snap.staleAccounts.count) 个账户超过 30 天未对账")
                                 .font(.subheadline)
                             Spacer()
                             Text("去对账")
@@ -309,13 +322,13 @@ struct TransactionListView: View {
                 }
             }
 
-            if groups.isEmpty {
+            if snap.groups.isEmpty {
                 Section {
                     emptyState
                         .listRowBackground(Color.clear)
                 }
             } else {
-                ForEach(groups) { group in
+                ForEach(snap.groups) { group in
                     Section {
                         ForEach(group.items, id: \.id) { txn in
                             NavigationLink {
@@ -323,9 +336,9 @@ struct TransactionListView: View {
                             } label: {
                                 TxnRow(
                                     txn: txn,
-                                    category: category(for: txn),
-                                    accountName: accountName(for: txn),
-                                    refundedMinor: refundedByTxnId[txn.id] ?? 0
+                                    category: category(for: txn, snap),
+                                    accountName: accountName(for: txn, snap),
+                                    refundedMinor: snap.refundedByTxnId[txn.id] ?? 0
                                 )
                             }
                             .swipeActions(edge: .leading) {
@@ -574,9 +587,9 @@ struct TransactionListView: View {
 
     // MARK: - 汇总
 
-    private func homeHeader() -> some View {
+    private func homeHeader(_ snap: Snapshot) -> some View {
         VStack(spacing: Theme.Spacing.m) {
-            monthSummaryCard()
+            monthSummaryCard(snap)
                 .padding(.horizontal, Theme.Spacing.l)
         }
         .padding(.top, Theme.Spacing.s)
@@ -585,14 +598,14 @@ struct TransactionListView: View {
         .background(Theme.pageBackground)
     }
 
-    private func monthSummaryCard() -> some View {
+    private func monthSummaryCard(_ snap: Snapshot) -> some View {
         let netWorth = BalanceService.totals(accounts: accounts, transactions: allTxns, bookId: BookScope.currentId).netWorthMinor
         return VStack(alignment: .leading, spacing: Theme.Spacing.l) {
             HStack {
                 Label("本期支出", systemImage: "arrow.up.right")
                     .font(.subheadline.weight(.medium))
                 Spacer()
-                if let change = monthOverMonth {
+                if let change = monthOverMonth(snap) {
                     LedgerBadge(
                         text: change >= 0 ? String(format: "较上期 +%.0f%%", change * 100) : String(format: "较上期 %.0f%%", change * 100),
                         tint: .white
@@ -601,7 +614,7 @@ struct TransactionListView: View {
             }
             .foregroundStyle(.white.opacity(0.82))
 
-            Text(Money.format(periodExpense))
+            Text(Money.format(snap.totals.expenseMinor))
                 .font(Theme.Fonts.amountXL)
                 .monospacedDigit()
                 .foregroundStyle(.white)
@@ -610,9 +623,9 @@ struct TransactionListView: View {
                 .contentTransition(.numericText())
 
             HStack(spacing: Theme.Spacing.xl) {
-                heroMetric(title: "收入", value: Money.format(periodIncome))
-                heroMetric(title: "结余", value: Money.format(periodIncome - periodExpense))
-                heroMetric(title: "昨日支出", value: Money.format(yesterdayExpense))
+                heroMetric(title: "收入", value: Money.format(snap.totals.incomeMinor))
+                heroMetric(title: "结余", value: Money.format(snap.totals.incomeMinor - snap.totals.expenseMinor))
+                heroMetric(title: "昨日支出", value: Money.format(snap.yesterdayExpenseMinor))
             }
 
             NavigationLink {
@@ -704,31 +717,12 @@ struct TransactionListView: View {
         .frame(maxWidth: .infinity)
     }
 
-    /// 昨日支出
-    private var yesterdayExpense: Int64 {
-        let calendar = AppCalendar.gregorian
-        guard let yesterday = calendar.date(byAdding: .day, value: -1, to: Date()) else { return 0 }
-        let start = calendar.startOfDay(for: yesterday)
-        let end = calendar.date(byAdding: .day, value: 1, to: start) ?? start
-        let inDay = activeTxns.filter { $0.occurredAt >= start && $0.occurredAt < end }
-        let gross = inDay.filter { $0.type == .expense && $0.source != .reimbursement }.reduce(Int64(0)) { $0 + $1.amountMinor }
-        let refund = inDay.filter { RefundService.isRefund($0) }.reduce(Int64(0)) { $0 + $1.amountMinor }
-        return RefundService.netExpense(expenseMinor: gross, refundMinor: refund)
-    }
-
-    /// 仅按月视图时给出环比
-    private var monthOverMonth: Double? {
+    /// 仅按月视图时给出环比（上月支出已在 `makeSnapshot` 里算好，非月视图为 0 且不参与）
+    private func monthOverMonth(_ snap: Snapshot) -> Double? {
         guard period.kind == .month else { return nil }
-        let calendar = AppCalendar.gregorian
-        let current = AppCalendar.monthInterval(containing: period.anchor)
-        guard let previousStart = calendar.date(byAdding: .month, value: -1, to: current.start) else { return nil }
-        let previous = DateInterval(start: previousStart, end: current.start)
-        let previousTxns = activeTxns.filter { previous.contains($0.occurredAt) }
-        let previousGross = previousTxns.filter { $0.type == .expense && $0.source != .reimbursement }.reduce(Int64(0)) { $0 + $1.amountMinor }
-        let previousRefund = previousTxns.filter { RefundService.isRefund($0) }.reduce(Int64(0)) { $0 + $1.amountMinor }
-        let previousExpense = RefundService.netExpense(expenseMinor: previousGross, refundMinor: previousRefund)
+        let previousExpense = snap.previousExpenseMinor
         guard previousExpense > 0 else { return nil }
-        return (Double(periodExpense) - Double(previousExpense)) / Double(previousExpense)
+        return (Double(snap.totals.expenseMinor) - Double(previousExpense)) / Double(previousExpense)
     }
 
     private func summaryItem(title: String, value: String, color: Color) -> some View {
@@ -813,12 +807,13 @@ struct TransactionListView: View {
         toastAction = nil
     }
 
-    private func category(for txn: Txn) -> Category? {
-        categories.first { $0.id == txn.categoryId }
+    private func category(for txn: Txn, _ snap: Snapshot) -> Category? {
+        guard let categoryId = txn.categoryId else { return nil }
+        return snap.categoriesById[categoryId]
     }
 
-    private func accountName(for txn: Txn) -> String {
-        accounts.first { $0.id == txn.accountId }?.displayName ?? "—"
+    private func accountName(for txn: Txn, _ snap: Snapshot) -> String {
+        snap.accountsById[txn.accountId]?.displayName ?? "—"
     }
 
     private func delete(_ txn: Txn) {

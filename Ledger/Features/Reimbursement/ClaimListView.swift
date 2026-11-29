@@ -18,58 +18,84 @@ struct ClaimListView: View {
         allTxns.filter { $0.deletedAt == nil && BookScope.matches($0.bookId, raw: bookScopeRaw) }
     }
 
-    private var openClaims: [Claim] {
-        liveClaims.filter { $0.status == .draft || $0.status == .submitted }
+    /// 一次 body 只算一次的派生数据。
+    /// 原来 `openClaims`/`closedClaims`/`monthPendingMinor` 每处引用都重算一遍统计；
+    /// `claimRow` 更是每行都对全部流水做一次 filter——单据和流水一多就是「单据数 × 流水数」的二次开销。
+    private struct Snapshot {
+        struct ClaimAggregate {
+            let count: Int
+            let totalMinor: Int64
+        }
+
+        let openClaims: [Claim]
+        let closedClaims: [Claim]
+        let monthPendingMinor: Int64
+        let claimAggregates: [UUID: ClaimAggregate]
     }
 
-    private var closedClaims: [Claim] {
-        liveClaims.filter { $0.status == .reimbursed || $0.status == .closed }
-    }
+    private func makeSnapshot() -> Snapshot {
+        let claims = liveClaims
+        let txns = liveTxns
 
-    private var monthPendingMinor: Int64 {
-        StatsEngine.summary(
-            range: AppCalendar.monthInterval(containing: Date()),
-            caliber: .personal,
-            txns: liveTxns,
-            claims: liveClaims
-        ).pendingMinor
+        var aggregates: [UUID: Snapshot.ClaimAggregate] = [:]
+        for txn in txns where txn.type == .expense && txn.isReimbursable {
+            guard let claimId = txn.claimId else { continue }
+            let current = aggregates[claimId]
+            aggregates[claimId] = Snapshot.ClaimAggregate(
+                count: (current?.count ?? 0) + 1,
+                totalMinor: (current?.totalMinor ?? 0) + txn.amountMinor
+            )
+        }
+
+        return Snapshot(
+            openClaims: claims.filter { $0.status == .draft || $0.status == .submitted },
+            closedClaims: claims.filter { $0.status == .reimbursed || $0.status == .closed },
+            monthPendingMinor: StatsEngine.summary(
+                range: AppCalendar.monthInterval(containing: Date()),
+                caliber: .personal,
+                txns: txns,
+                claims: claims
+            ).pendingMinor,
+            claimAggregates: aggregates
+        )
     }
 
     var body: some View {
-        NavigationStack {
+        let snap = makeSnapshot()
+        return NavigationStack {
             List {
                 Section {
-                    summaryCard
+                    summaryCard(snap)
                         .listRowInsets(EdgeInsets(top: Theme.Spacing.m, leading: 0, bottom: Theme.Spacing.s, trailing: 0))
                         .listRowBackground(Color.clear)
                 }
 
                 Section("进行中") {
-                    if openClaims.isEmpty {
+                    if snap.openClaims.isEmpty {
                         PremiumEmptyState(
                             systemImage: "doc.badge.plus",
                             title: "还没有进行中的报销单",
                             message: "记一笔时勾选「可报销」，垫付就会自动挂到当月草稿单。"
                         )
                     }
-                    ForEach(openClaims, id: \.id) { claim in
+                    ForEach(snap.openClaims, id: \.id) { claim in
                         NavigationLink {
                             ClaimDetailView(claim: claim)
                         } label: {
-                            claimRow(claim)
+                            claimRow(claim, snap)
                         }
                     }
                 }
 
                 Section("已完成") {
-                    if closedClaims.isEmpty {
+                    if snap.closedClaims.isEmpty {
                         Text("暂无").font(.caption).foregroundStyle(.secondary)
                     }
-                    ForEach(closedClaims, id: \.id) { claim in
+                    ForEach(snap.closedClaims, id: \.id) { claim in
                         NavigationLink {
                             ClaimDetailView(claim: claim)
                         } label: {
-                            claimRow(claim)
+                            claimRow(claim, snap)
                         }
                     }
                 }
@@ -103,17 +129,17 @@ struct ClaimListView: View {
         }
     }
 
-    private var summaryCard: some View {
+    private func summaryCard(_ snap: Snapshot) -> some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.l) {
             HStack {
                 Label("本月待报销", systemImage: "doc.text")
                     .font(.subheadline.weight(.medium))
                 Spacer()
-                LedgerBadge(text: "\(openClaims.count) 单进行中", tint: .white)
+                LedgerBadge(text: "\(snap.openClaims.count) 单进行中", tint: .white)
             }
             .foregroundStyle(.white.opacity(0.80))
 
-            Text(Money.format(monthPendingMinor))
+            Text(Money.format(snap.monthPendingMinor))
                 .font(Theme.Fonts.amountXL)
                 .monospacedDigit()
                 .foregroundStyle(.white)
@@ -123,7 +149,7 @@ struct ClaimListView: View {
             HStack {
                 Label("垫付清晰，到账可查", systemImage: "checkmark.seal")
                 Spacer()
-                Text("已完成 \(closedClaims.count) 单")
+                Text("已完成 \(snap.closedClaims.count) 单")
             }
             .font(.caption)
             .foregroundStyle(.white.opacity(0.72))
@@ -139,9 +165,8 @@ struct ClaimListView: View {
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
     }
 
-    private func claimRow(_ claim: Claim) -> some View {
-        let items = liveTxns.filter { $0.claimId == claim.id && $0.type == .expense && $0.isReimbursable }
-        let total = items.reduce(Int64(0)) { $0 + $1.amountMinor }
+    private func claimRow(_ claim: Claim, _ snap: Snapshot) -> some View {
+        let aggregate = snap.claimAggregates[claim.id]
         return HStack(spacing: Theme.Spacing.m) {
             LedgerIconBadge(systemImage: claimIcon(claim.status), tint: badgeColor(claim.status), size: 42)
             VStack(alignment: .leading, spacing: 6) {
@@ -153,11 +178,11 @@ struct ClaimListView: View {
                     LedgerBadge(text: claim.status.displayName, tint: badgeColor(claim.status))
                 }
                 HStack {
-                    Text("\(items.count) 笔 · \(claim.periodMonth)")
+                    Text("\(aggregate?.count ?? 0) 笔 · \(claim.periodMonth)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Text(Money.format(total))
+                    Text(Money.format(aggregate?.totalMinor ?? 0))
                         .font(Theme.Fonts.amountM)
                         .monospacedDigit()
                 }

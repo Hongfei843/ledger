@@ -1,0 +1,399 @@
+import XCTest
+import SwiftData
+import Foundation
+@testable import Ledger
+
+/// V1.1 入口条件里的两条硬指标：
+/// 1. 规模基准——1 万笔不卡（统计/构成/趋势/洞察/分组都在可接受耗时内）；
+/// 2. 备份→清空→恢复演练——真实入库 2,000 笔，恢复后每一分钱、每一个账户余额都对得上。
+///
+/// 阈值按 debug `-Onone` 放宽（CI 跑测试构建，比真机 Release 慢一个量级），
+/// 目的不是卡毫秒数，而是拦住「加法变乘法」这类数量级退化。
+final class ScaleDrillTests: XCTestCase {
+    /// 刻意放得比真机允许值宽：只用来发现二次复杂度。
+    private let statsBudget: Double = 2_000
+    private let groupingBudget: Double = 1_000
+
+    private let bookId = UUID()
+    private let cashId = UUID()
+    private let cardId = UUID()
+
+    // MARK: - 素材
+
+    private func makeCategories(bookId: UUID) -> [Category] {
+        let expenseNames = ["餐饮", "交通", "购物", "居住", "娱乐", "医疗", "教育", "通讯", "日用", "数码", "服饰", "其他"]
+        let incomeNames = ["工资", "奖金", "分红", "卖闲置"]
+        var result: [Category] = []
+        for (index, name) in expenseNames.enumerated() {
+            result.append(Category(bookId: bookId, name: name, kind: .expense, sortOrder: index))
+        }
+        for (index, name) in incomeNames.enumerated() {
+            result.append(Category(bookId: bookId, name: name, kind: .income, sortOrder: index))
+        }
+        return result
+    }
+
+    private func makeClaims() -> [Claim] {
+        let current = AppCalendar.monthKey(Date())
+        return (0..<3).map { index in
+            let claim = Claim(bookId: bookId, title: "报销单 \(index + 1)", periodMonth: current)
+            claim.status = index == 0 ? .draft : (index == 1 ? .submitted : .reimbursed)
+            return claim
+        }
+    }
+
+    /// 1 万笔：约 82% 纯支出、10% 收入、4% 转账、4% 退款。
+    /// 退款是「冲减原支出的收入流水」（`type == .income` + `refundOfTxnId`），金额恒为正——与 App 内一致。
+    /// 退款刻意指向更早的某一笔支出，这样两处「反查原支出」都会被真实触发。
+    private func makeScaleFixture(count: Int = 10_000) -> (txns: [Txn], categories: [Category], claims: [Claim]) {
+        let categories = makeCategories(bookId: bookId)
+        let claims = makeClaims()
+        let expenseCategoryIds = categories.filter { $0.kind == .expense }.map(\.id)
+        let incomeCategoryIds = categories.filter { $0.kind == .income }.map(\.id)
+        let now = Date()
+        let calendar = AppCalendar.gregorian
+
+        var txns: [Txn] = []
+        txns.reserveCapacity(count)
+        var refundableIds: [UUID] = []
+
+        for index in 0..<count {
+            let daysAgo = index % 365
+            let occurredAt = calendar.date(byAdding: .day, value: -daysAgo, to: now) ?? now
+            let amount = Int64(100 + (index % 500) * 37)
+            switch index % 100 {
+            case 0..<4:
+                // 退款：挂到前面记录过的某笔支出上
+                guard !refundableIds.isEmpty else { continue }
+                let originalId = refundableIds[(index &* 7) % refundableIds.count]
+                let refund = Txn(
+                    bookId: bookId,
+                    type: .income,
+                    amountMinor: amount,
+                    accountId: cashId,
+                    occurredAt: occurredAt,
+                    payee: "退款 \(index)"
+                )
+                refund.refundOfTxnId = originalId
+                txns.append(refund)
+            case 4..<14:
+                let income = Txn(
+                    bookId: bookId,
+                    type: .income,
+                    amountMinor: amount,
+                    accountId: cashId,
+                    occurredAt: occurredAt,
+                    categoryId: incomeCategoryIds[index % incomeCategoryIds.count],
+                    payee: "收入 \(index)"
+                )
+                txns.append(income)
+            case 14..<18:
+                let transfer = Txn(
+                    bookId: bookId,
+                    type: .transfer,
+                    amountMinor: amount,
+                    accountId: cashId,
+                    occurredAt: occurredAt,
+                    counterAccountId: cardId,
+                    note: "转账 \(index)"
+                )
+                txns.append(transfer)
+            default:
+                let txn = Txn(
+                    bookId: bookId,
+                    type: .expense,
+                    amountMinor: amount,
+                    accountId: index % 3 == 0 ? cardId : cashId,
+                    occurredAt: occurredAt,
+                    categoryId: expenseCategoryIds[index % expenseCategoryIds.count],
+                    payee: "商户 \(index % 97)"
+                )
+                // 每 7 笔支出里有 1 笔是垫付，挂到三张报销单上（含已到账的那张）
+                if index % 7 == 0 {
+                    txn.isReimbursable = true
+                    txn.claimId = claims[index % claims.count].id
+                }
+                if refundableIds.count < 400 { refundableIds.append(txn.id) }
+                txns.append(txn)
+            }
+        }
+
+        return (txns, categories, claims)
+    }
+
+    // MARK: - 计时
+
+    @discardableResult
+    private func milliseconds(_ label: String, _ work: () -> Void) -> Double {
+        let start = CFAbsoluteTimeGetCurrent()
+        work()
+        let elapsed = (CFAbsoluteTimeGetCurrent() - start) * 1000
+        print(String(format: "[scale] %@: %.1f ms", label, elapsed))
+        return elapsed
+    }
+
+    // MARK: - 1 万笔的统计口径
+
+    func testTenThousandTxnsStatsStayConsistentAndFast() {
+        let fixture = makeScaleFixture()
+        XCTAssertEqual(fixture.txns.count, 10_000)
+        let range = AppCalendar.monthInterval(containing: Date())
+
+        var personal = StatsSummary(incomeMinor: 0, expenseMinor: 0, pendingMinor: 0)
+        var cashFlow = StatsSummary(incomeMinor: 0, expenseMinor: 0, pendingMinor: 0)
+        var breakdown = CategoryBreakdown(slices: [], refundOffsetMinor: 0)
+        var buckets: [MonthBucket] = []
+        var insights: [Insight] = []
+
+        let statsCost = milliseconds("summary(personal)") {
+            personal = StatsEngine.summary(range: range, caliber: .personal, txns: fixture.txns, claims: fixture.claims)
+        }
+        milliseconds("summary(cashFlow)") {
+            cashFlow = StatsEngine.summary(range: range, caliber: .cashFlow, txns: fixture.txns, claims: fixture.claims)
+        }
+        let breakdownCost = milliseconds("breakdown") {
+            breakdown = StatsEngine.breakdown(
+                range: range,
+                caliber: .personal,
+                txns: fixture.txns,
+                claims: fixture.claims,
+                categories: fixture.categories
+            )
+        }
+        let trendCost = milliseconds("byMonth(6)") {
+            buckets = StatsEngine.byMonth(months: 6, endingAt: Date(), txns: fixture.txns, claims: fixture.claims, caliber: .personal)
+        }
+        milliseconds("insight") {
+            insights = InsightEngine.generate(
+                monthAnchor: Date(),
+                txns: fixture.txns,
+                categories: fixture.categories,
+                claims: fixture.claims,
+                limit: 5
+            )
+        }
+
+        // 口径不变式：现金流 − 个人 == 待报销
+        XCTAssertEqual(cashFlow.expenseMinor - personal.expenseMinor, personal.pendingMinor)
+        XCTAssertGreaterThanOrEqual(personal.expenseMinor, 0)
+        XCTAssertGreaterThanOrEqual(personal.pendingMinor, 0)
+
+        // 构成不变式：各片合计 + 差额 == 主卡净支出
+        XCTAssertEqual(breakdown.sliceTotalMinor + breakdown.refundOffsetMinor, personal.expenseMinor)
+        XCTAssertGreaterThan(breakdown.slices.count, 0)
+
+        XCTAssertEqual(buckets.count, 6)
+        XCTAssertFalse(insights.isEmpty)
+
+        XCTAssertLessThan(statsCost, statsBudget, "summary 在 1 万笔上退化成平方复杂度")
+        XCTAssertLessThan(breakdownCost, statsBudget, "breakdown 在 1 万笔上退化")
+        XCTAssertLessThan(trendCost, statsBudget, "byMonth 在 1 万笔上退化")
+    }
+
+    // MARK: - 分组与独立实现对齐
+
+    func testGroupingMatchesNaiveReferenceAtScale() {
+        let fixture = makeScaleFixture()
+        let range = AppCalendar.monthInterval(containing: Date())
+
+        var groups: [TxnGrouping.DayGroup] = []
+        var totals = TxnGrouping.PeriodTotals(expenseMinor: 0, incomeMinor: 0, refundMinor: 0)
+        let cost = milliseconds("TxnGrouping") {
+            groups = TxnGrouping.groups(txns: fixture.txns, interval: range)
+            totals = TxnGrouping.totals(txns: fixture.txns, interval: range)
+        }
+
+        // 朴素参考实现：逐笔判断，不用字典也不用分组
+        var grossExpense: Int64 = 0
+        var expectedIncome: Int64 = 0
+        var expectedRefund: Int64 = 0
+        for txn in fixture.txns where txn.deletedAt == nil && range.contains(txn.occurredAt) {
+            if RefundService.isRefund(txn) {
+                expectedRefund += txn.amountMinor
+            } else if txn.type == .expense {
+                grossExpense += txn.amountMinor
+            } else if txn.type == .income {
+                expectedIncome += txn.amountMinor
+            }
+        }
+        XCTAssertEqual(totals.refundMinor, expectedRefund)
+        XCTAssertEqual(totals.incomeMinor, expectedIncome)
+        XCTAssertEqual(totals.expenseMinor, max(0, grossExpense - expectedRefund))
+
+        // 分组不重不漏
+        let inRange = fixture.txns.filter { $0.deletedAt == nil && range.contains($0.occurredAt) }.count
+        XCTAssertEqual(groups.reduce(0) { $0 + $1.items.count }, inRange)
+        XCTAssertEqual(groups.reduce(Int64(0)) { $0 + $1.expenseMinor }, totals.expenseMinor)
+
+        // 日期严格倒序
+        let days = groups.map(\.day)
+        XCTAssertEqual(days, days.sorted(by: >))
+
+        // 每组当日净额 == 组内支出 − 组内退款（最低 0）
+        for group in groups {
+            let gross = group.items
+                .filter { $0.type == .expense && $0.source != .reimbursement }
+                .reduce(Int64(0)) { $0 + $1.amountMinor }
+            let refund = group.items
+                .filter { RefundService.isRefund($0) }
+                .reduce(Int64(0)) { $0 + $1.amountMinor }
+            XCTAssertEqual(group.expenseMinor, max(0, gross - refund))
+        }
+
+        XCTAssertLessThan(cost, groupingBudget, "分组在 1 万笔上退化")
+    }
+
+    // MARK: - 备份 → 清空 → 恢复演练
+
+    @MainActor
+    func testBackupRestoreDrillKeepsEveryNumber() throws {
+        let container = ModelContainerFactory.preview()
+        let context = container.mainContext
+        let book = Book(name: "演练账本")
+        context.insert(book)
+
+        let cash = Account(bookId: book.id, name: "现金", type: .cash, openingBalanceMinor: 100_000)
+        let card = Account(bookId: book.id, name: "信用卡", type: .credit, openingBalanceMinor: 0)
+        card.creditLimitMinor = 5_000_000
+        context.insert(cash)
+        context.insert(card)
+
+        let categories = makeCategories(bookId: book.id)
+        for category in categories { context.insert(category) }
+        let expenseCategories = categories.filter { $0.kind == .expense }
+        let incomeCategories = categories.filter { $0.kind == .income }
+
+        let claim = Claim(bookId: book.id, title: "十一月报销", periodMonth: AppCalendar.monthKey(Date()))
+        context.insert(claim)
+
+        // 2,000 笔真实入库（含跨账户转账与退款），覆盖记账、对账、统计三条链路
+        let calendar = AppCalendar.gregorian
+        var refundSources: [Txn] = []
+        for index in 0..<2_000 {
+            let occurredAt = calendar.date(byAdding: .day, value: -(index % 120), to: Date()) ?? Date()
+            let amount = Int64(100 + (index % 300) * 13)
+            switch index % 40 {
+            case 0:
+                let income = Txn(
+                    bookId: book.id,
+                    type: .income,
+                    amountMinor: amount,
+                    accountId: cash.id,
+                    occurredAt: occurredAt,
+                    categoryId: incomeCategories[index % incomeCategories.count].id
+                )
+                context.insert(income)
+            case 1:
+                let transfer = Txn(
+                    bookId: book.id,
+                    type: .transfer,
+                    amountMinor: amount,
+                    accountId: cash.id,
+                    occurredAt: occurredAt,
+                    counterAccountId: card.id
+                )
+                context.insert(transfer)
+            case 2:
+                guard let original = refundSources.last else { continue }
+                let refund = Txn(
+                    bookId: book.id,
+                    type: .income,
+                    amountMinor: amount,
+                    accountId: original.accountId,
+                    occurredAt: occurredAt
+                )
+                refund.refundOfTxnId = original.id
+                context.insert(refund)
+            default:
+                let txn = Txn(
+                    bookId: book.id,
+                    type: .expense,
+                    amountMinor: amount,
+                    accountId: index % 4 == 0 ? card.id : cash.id,
+                    occurredAt: occurredAt,
+                    categoryId: expenseCategories[index % expenseCategories.count].id
+                )
+                if index % 9 == 0 {
+                    txn.isReimbursable = true
+                    txn.claimId = claim.id
+                }
+                context.insert(txn)
+                if refundSources.count < 200 { refundSources.append(txn) }
+            }
+        }
+        try context.save()
+
+        // 「恢复前」真值
+        let beforeTxns = try context.fetch(FetchDescriptor<Txn>())
+        let beforeAccounts = try context.fetch(FetchDescriptor<Account>())
+        let beforeNetWorth = BalanceService.netWorth(accounts: beforeAccounts, transactions: beforeTxns)
+        let beforeMonth = StatsEngine.summary(
+            range: AppCalendar.monthInterval(containing: Date()),
+            caliber: .cashFlow,
+            txns: beforeTxns,
+            claims: [claim]
+        )
+        let beforeBalances = Dictionary(uniqueKeysWithValues: beforeAccounts.map {
+            ($0.id, BalanceService.balance(of: $0, transactions: beforeTxns, openingBalanceMinor: $0.openingBalanceMinor))
+        })
+        XCTAssertGreaterThan(beforeTxns.count, 1_500)
+
+        // 演练：导出 → 编码 → 解码 → 恢复（restore 内部清空全部模型再写回）
+        let backup = try BackupService.makeBackup(context: context)
+        let encoded = try BackupService.encode(backup)
+        let decoded = try BackupService.decode(encoded)
+        milliseconds("restore(2000)") {
+            XCTAssertNoThrow(try BackupService.restore(decoded, into: context))
+        }
+
+        let afterTxns = try context.fetch(FetchDescriptor<Txn>())
+        let afterAccounts = try context.fetch(FetchDescriptor<Account>())
+        let afterClaims = try context.fetch(FetchDescriptor<Claim>())
+        let afterCategories = try context.fetch(FetchDescriptor<Category>())
+
+        // 1) 计数一致
+        XCTAssertEqual(afterTxns.count, beforeTxns.count)
+        XCTAssertEqual(afterAccounts.count, beforeAccounts.count)
+        XCTAssertEqual(afterCategories.count, categories.count)
+        XCTAssertEqual(afterClaims.count, 1)
+
+        // 2) 每笔流水逐字段一致
+        let beforeById = Dictionary(uniqueKeysWithValues: beforeTxns.map { ($0.id, $0) })
+        for txn in afterTxns {
+            guard let original = beforeById[txn.id] else {
+                return XCTFail("恢复后出现备份里没有的流水 \(txn.id)")
+            }
+            XCTAssertEqual(txn.amountMinor, original.amountMinor)
+            XCTAssertEqual(txn.typeRaw, original.typeRaw)
+            XCTAssertEqual(txn.accountId, original.accountId)
+            XCTAssertEqual(txn.counterAccountId, original.counterAccountId)
+            XCTAssertEqual(txn.categoryId, original.categoryId)
+            XCTAssertEqual(txn.refundOfTxnId, original.refundOfTxnId)
+            XCTAssertEqual(txn.claimId, original.claimId)
+            XCTAssertEqual(txn.isReimbursable, original.isReimbursable)
+            XCTAssertEqual(txn.sourceRaw, original.sourceRaw)
+            XCTAssertEqual(txn.occurredAt.timeIntervalSince1970, original.occurredAt.timeIntervalSince1970, accuracy: 0.001)
+        }
+
+        // 3) 每个账户余额一致、净资产一致
+        let afterBalances = Dictionary(uniqueKeysWithValues: afterAccounts.map {
+            ($0.id, BalanceService.balance(of: $0, transactions: afterTxns, openingBalanceMinor: $0.openingBalanceMinor))
+        })
+        XCTAssertEqual(afterBalances.count, beforeBalances.count)
+        for (id, balance) in beforeBalances {
+            XCTAssertEqual(afterBalances[id], balance, "账户 \(id) 恢复后余额不一致")
+        }
+        XCTAssertEqual(BalanceService.netWorth(accounts: afterAccounts, transactions: afterTxns), beforeNetWorth)
+
+        // 4) 本月统计一致（口径不能被恢复过程改写）
+        let afterMonth = StatsEngine.summary(
+            range: AppCalendar.monthInterval(containing: Date()),
+            caliber: .cashFlow,
+            txns: afterTxns,
+            claims: afterClaims
+        )
+        XCTAssertEqual(afterMonth.expenseMinor, beforeMonth.expenseMinor)
+        XCTAssertEqual(afterMonth.incomeMinor, beforeMonth.incomeMinor)
+        XCTAssertEqual(afterMonth.pendingMinor, beforeMonth.pendingMinor)
+    }
+}
