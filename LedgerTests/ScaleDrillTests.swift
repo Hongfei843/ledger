@@ -342,9 +342,15 @@ final class ScaleDrillTests: XCTestCase {
         let backup = try BackupService.makeBackup(context: context)
         let encoded = try BackupService.encode(backup)
         let decoded = try BackupService.decode(encoded)
+        var restoreError: Error?
         milliseconds("restore(2000)") {
-            XCTAssertNoThrow(try BackupService.restore(decoded, into: context))
+            do {
+                try BackupService.restore(decoded, into: context)
+            } catch {
+                restoreError = error
+            }
         }
+        XCTAssertNil(restoreError)
 
         let afterTxns = try context.fetch(FetchDescriptor<Txn>())
         let afterAccounts = try context.fetch(FetchDescriptor<Account>())
