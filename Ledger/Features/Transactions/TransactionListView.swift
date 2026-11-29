@@ -28,6 +28,7 @@ struct TransactionListView: View {
     /// 连续删除时累积待撤销记录，撤销一次全部恢复，避免第一笔永久丢失。
     @State private var deletedBuffer: [Txn] = []
     @State private var toastTask: Task<Void, Never>?
+    @ObservedObject private var undoCenter = UndoCenter.shared
     @State private var screenshotItem: PhotosPickerItem?
     @State private var isScreenshotBusy = false
 
@@ -262,6 +263,10 @@ struct TransactionListView: View {
             }
             .onChange(of: period) { _, newValue in
                 PeriodPreference.save(range: newValue)
+            }
+            .onChange(of: undoCenter.pending) { _, entry in
+                guard let entry, let consumed = undoCenter.consume() else { return }
+                presentUndoEntry(consumed)
             }
         }
     }
@@ -841,6 +846,18 @@ struct TransactionListView: View {
         deletedBuffer.append(contentsOf: removed)
         Haptics.warning()
         showToast("已删除 \(removed.count) 条", actionTitle: "撤销", duration: 5) {
+            restoreDeleted()
+        }
+    }
+
+    /// 明细页删完回到列表时，用同一条 toast 接管撤销（K23）。
+    /// 被软删的流水仍在 `@Query` 结果里（查询未按 `deletedAt` 过滤），所以按 id 能直接找回对象。
+    private func presentUndoEntry(_ entry: UndoCenter.Entry) {
+        let ids = Set(entry.txnIds)
+        let targets = allTxns.filter { ids.contains($0.id) }
+        guard !targets.isEmpty else { return }
+        deletedBuffer = targets
+        showToast(entry.message, actionTitle: "撤销", duration: 5) {
             restoreDeleted()
         }
     }

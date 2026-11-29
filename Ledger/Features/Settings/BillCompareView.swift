@@ -254,7 +254,7 @@ struct BillCompareView: View {
     private func fillMissing(_ items: [BillRow]) {
         guard let accountId, let bookId = targetBookId else { return }
         do {
-            let inserted = try ImportService.importBillRows(
+            let summary = try ImportService.importBillRows(
                 items,
                 accountId: accountId,
                 bookId: bookId,
@@ -262,7 +262,7 @@ struct BillCompareView: View {
                 context: context
             )
             withAnimation {
-                toast = "已补录 \(inserted) 条"
+                toast = summary.message
             }
             errorMessage = nil
             Haptics.success()

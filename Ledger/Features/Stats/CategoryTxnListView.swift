@@ -17,22 +17,23 @@ struct CategoryTxnListView: View {
     private var claimsById: [UUID: Claim] { Dictionary(uniqueKeysWithValues: claims.map { ($0.id, $0) }) }
 
     /// 退款归到「原支出」的分类，与统计页的分类构成保持同一归属。
-    private func displayCategoryId(_ txn: Txn) -> UUID {
+    private func displayCategoryId(_ txn: Txn, txnsById: [UUID: Txn]) -> UUID {
         if RefundService.isRefund(txn),
            let originalId = txn.refundOfTxnId,
-           let original = allTxns.first(where: { $0.id == originalId && $0.deletedAt == nil }) {
+           let original = txnsById[originalId], original.deletedAt == nil {
             return original.categoryId ?? StatsEngine.uncategorizedId
         }
         return txn.categoryId ?? StatsEngine.uncategorizedId
     }
 
     private var items: [Txn] {
-        allTxns.filter { txn in
+        let txnsById = StatsEngine.indexById(allTxns)
+        return allTxns.filter { txn in
             guard txn.deletedAt == nil,
                   range.contains(txn.occurredAt),
-                  displayCategoryId(txn) == categoryId else { return false }
+                  displayCategoryId(txn, txnsById: txnsById) == categoryId else { return false }
             return StatsEngine.includesExpense(txn, caliber: caliber, openClaims: openClaims, claimsById: claimsById)
-                || StatsEngine.includesRefund(txn, caliber: caliber, allTxns: allTxns, openClaims: openClaims, claimsById: claimsById)
+                || StatsEngine.includesRefund(txn, caliber: caliber, txnsById: txnsById, openClaims: openClaims, claimsById: claimsById)
         }
     }
 

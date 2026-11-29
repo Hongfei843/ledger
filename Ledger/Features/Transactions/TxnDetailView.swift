@@ -387,6 +387,8 @@ struct TxnDetailView: View {
         PersistenceGuard.save(context, "保存账单改动")
 
         Haptics.warning()
+        // 删完就 dismiss，撤销只能交给列表页的 toast（原来详情页删除没有任何回退路径，K23）。
+        UndoCenter.shared.registerSoftDeletedTxns(victims.map(\.id), message: "已删除 \(victims.count) 条")
         dismiss()
     }
 }

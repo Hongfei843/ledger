@@ -10,6 +10,36 @@ struct BillRow: Identifiable, Equatable {
     let subject: String?
     let externalId: String?
     let rawLine: String
+    /// 从「交易状态 / 收/支」判定出来的退款行。
+    /// 退款不是新收入，而是要冲减某笔原支出——所以不能像以前那样整行跳过，
+    /// 也不能当成收入导入（那样收入会凭空变多），只能先标记、交给导入端去找原支出。
+    let isRefund: Bool
+
+    init(
+        occurredAt: Date,
+        amountMinor: Int64,
+        isIncome: Bool,
+        counterparty: String?,
+        subject: String?,
+        externalId: String?,
+        rawLine: String,
+        isRefund: Bool = false
+    ) {
+        self.occurredAt = occurredAt
+        self.amountMinor = amountMinor
+        self.isIncome = isIncome
+        self.counterparty = counterparty
+        self.subject = subject
+        self.externalId = externalId
+        self.rawLine = rawLine
+        self.isRefund = isRefund
+    }
+
+    /// 没有订单号时用的稳定指纹：同一份文件重复导入不会变成重复记账。
+    /// 用「到分钟的时间 + 金额 + 对方 + 摘要」，比整行哈希更抗列序变化。
+    var importKey: String {
+        externalId ?? BillCSVParser.fingerprint(for: self)
+    }
 }
 
 enum BillSource: String, CaseIterable {
@@ -119,12 +149,20 @@ enum BillCSVParser {
             }
 
             let direction = value("direction") ?? ""
-            if direction.contains("不计收支") {
+            let status = value("status") ?? ""
+            let refundWords = ["退款成功", "已全额退款", "部分退款", "退款"]
+            let looksRefund = refundWords.contains { status.contains($0) || direction.contains($0) }
+
+            if direction.contains("不计收支") && !looksRefund {
                 skipped += 1
                 continue
             }
             let isIncome: Bool
-            if direction.contains("收入") {
+            if looksRefund {
+                // 退款单独标记：交给导入端按金额+对方+时间去找原支出，找不到就计入「未匹配」，
+                // 绝不冒充一笔收入（那会让收入统计凭空变大）。
+                isIncome = false
+            } else if direction.contains("收入") {
                 isIncome = true
             } else if direction.contains("支出") {
                 isIncome = false
@@ -133,8 +171,8 @@ enum BillCSVParser {
                 skipped += 1
                 continue
             }
-            if let status = value("status"),
-               ["退款成功", "已关闭", "交易关闭", "已全额退款", "失败"].contains(where: { status.contains($0) }) {
+            if !looksRefund,
+               ["已关闭", "交易关闭", "失败"].contains(where: { status.contains($0) }) {
                 skipped += 1
                 continue
             }
@@ -147,7 +185,8 @@ enum BillCSVParser {
                     counterparty: value("counterparty"),
                     subject: value("subject"),
                     externalId: value("orderId"),
-                    rawLine: line
+                    rawLine: line,
+                    isRefund: looksRefund
                 )
             )
         }
@@ -157,6 +196,42 @@ enum BillCSVParser {
         }
         return ParseResult(rows: rows, source: source, skipped: skipped)
     }
+
+    /// 无订单号时的稳定指纹（到分钟）：同文件重复导入不会变成重复记账。
+    static func fingerprint(for row: BillRow) -> String {
+        fingerprint(
+            occurredAt: row.occurredAt,
+            amountMinor: row.amountMinor,
+            counterparty: row.counterparty,
+            subject: row.subject
+        )
+    }
+
+    /// 与 `fingerprint(for:)` 同一套算法，供导入端给「已入库但没 externalId」的旧流水补指纹。
+    static func fingerprint(
+        occurredAt: Date,
+        amountMinor: Int64,
+        counterparty: String?,
+        subject: String?
+    ) -> String {
+        let stamp: String
+        if let formatter = fingerprintFormatter {
+            stamp = formatter.string(from: occurredAt)
+        } else {
+            stamp = "\(Int(occurredAt.timeIntervalSince1970 / 60))"
+        }
+        let who = (counterparty ?? "").trimmingCharacters(in: .whitespaces)
+        let what = (subject ?? "").trimmingCharacters(in: .whitespaces)
+        return "bill:\(stamp):\(amountMinor):\(who):\(what)"
+    }
+
+    private static let fingerprintFormatter: DateFormatter? = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone.current
+        formatter.dateFormat = "yyyyMMddHHmm"
+        return formatter
+    }()
 
     static func parseDate(_ text: String) -> Date? {
         let formatter = DateFormatter()

@@ -31,19 +31,41 @@ final class BillCSVTests: XCTestCase {
 
     func testParseAlipaySkippingPreambleAndNoise() throws {
         let result = try BillCSVParser.parse(text: alipayCSV())
-        // 「不计收支」与「退款成功」被跳过，剩 2 条
-        XCTAssertEqual(result.rows.count, 2)
+        // 「不计收支」被跳过；「退款成功」不再被丢，而是标成退款行等导入端去匹配原支出
+        XCTAssertEqual(result.rows.count, 3)
         XCTAssertEqual(result.source, .alipay)
-        XCTAssertEqual(result.skipped, 2)
+        XCTAssertEqual(result.skipped, 1)
 
         let first = result.rows[0]
         XCTAssertEqual(first.amountMinor, 3800)
         XCTAssertFalse(first.isIncome)
+        XCTAssertFalse(first.isRefund)
         XCTAssertEqual(first.counterparty, "水煮店")
         XCTAssertEqual(first.externalId, "20261123001")
 
-        XCTAssertTrue(result.rows[1].isIncome)
-        XCTAssertEqual(result.rows[1].amountMinor, 769000)
+        let refund = result.rows[1]
+        XCTAssertTrue(refund.isRefund, "退款行应保留并标记")
+        XCTAssertFalse(refund.isIncome, "退款不能当成普通收入")
+        XCTAssertEqual(refund.amountMinor, 2000)
+
+        XCTAssertTrue(result.rows[2].isIncome)
+        XCTAssertFalse(result.rows[2].isRefund)
+        XCTAssertEqual(result.rows[2].amountMinor, 769000)
+    }
+
+    func testRefundFingerprintIsStableWithoutOrderId() throws {
+        let csv = "交易时间,交易对方,商品说明,收/支,金额,交易状态,交易订单号\r\n"
+            + "2026-11-23 21:37:08,某商城,耳机,支出,199.00,交易成功,\r\n"
+            + "2026-11-25 09:00:00,某商城,耳机,收入,199.00,退款成功,\r\n"
+        let first = try BillCSVParser.parse(text: csv)
+        let second = try BillCSVParser.parse(text: csv)
+        XCTAssertEqual(first.rows.count, 2)
+        XCTAssertEqual(first.rows[1].isRefund, true)
+        // 没有订单号时用指纹当去重键；同一份账单重复解析必须得到同一把键
+        XCTAssertEqual(first.rows[0].importKey, second.rows[0].importKey)
+        XCTAssertEqual(first.rows[1].importKey, second.rows[1].importKey)
+        XCTAssertNotEqual(first.rows[0].importKey, first.rows[1].importKey)
+        XCTAssertTrue(first.rows[0].importKey.hasPrefix("bill:2026"))
     }
 
     func testMatcherFindsMissing() {

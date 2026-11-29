@@ -84,12 +84,15 @@ enum CashFlowForecast {
         var events: [CashFlowEvent] = []
 
         // 1. 可用资金
+        // 只按「这笔钱能不能当天花出去」筛：现金/储蓄卡/电子钱包/储值卡，且未归档。
+        // 刻意不看 `includeInNetWorth`——那只是「要不要算进净资产」的展示偏好（K24）。
+        // 之前把它当成可用资金的开关，用户一旦把某张卡设成「不计净资产」，
+        // 卡里的钱就从资金计划里凭空消失，起点余额瞬间偏小。
         let liquidTypes: Set<AccountType> = [.cash, .debit, .ewallet, .prepaid]
         let startingBalance = accounts
             .filter {
                 $0.deletedAt == nil
                     && !$0.isArchived
-                    && $0.includeInNetWorth
                     && liquidTypes.contains($0.type)
             }
             .reduce(Int64(0)) { partial, account in

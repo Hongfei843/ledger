@@ -172,6 +172,22 @@ enum ImportService {
     }
 
     /// 补录「账单里有、App 里没有」的行
+    /// 一次账单导入的结果。以前只返回「插入了几条」，
+    /// 于是「有多少条因为重复被跳过」「有多少条退款找不到原支出」全都不可见（K26）。
+    struct BillImportSummary: Equatable {
+        let inserted: Int
+        let duplicates: Int
+        /// 退款行里没能安全匹配到原支出的条数——这些**不会**被硬塞成收入。
+        let unmatchedRefunds: Int
+
+        var message: String {
+            var parts = ["已补录 \(inserted) 条"]
+            if duplicates > 0 { parts.append("跳过 \(duplicates) 条重复") }
+            if unmatchedRefunds > 0 { parts.append("\(unmatchedRefunds) 条退款未匹配到原支出，请在明细里手动记退款") }
+            return parts.joined(separator: " · ")
+        }
+    }
+
     @discardableResult
     static func importBillRows(
         _ rows: [BillRow],
@@ -179,7 +195,7 @@ enum ImportService {
         bookId: UUID,
         categoryId: UUID?,
         context: ModelContext
-    ) throws -> Int {
+    ) throws -> BillImportSummary {
         let accounts = (try? context.fetch(FetchDescriptor<Account>())) ?? []
         guard accounts.contains(where: {
             $0.id == accountId && $0.bookId == bookId
@@ -196,29 +212,76 @@ enum ImportService {
             }
         }
         let existing = (try? context.fetch(FetchDescriptor<Txn>())) ?? []
-        var knownExternalIds = Set(existing.filter { $0.deletedAt == nil }.compactMap { $0.externalId })
+        let live = existing.filter { $0.deletedAt == nil }
+
+        // 去重键：有订单号用订单号；没有就用到分钟的稳定指纹。
+        // 旧数据里没有 externalId 的导入流水也补算一次指纹，避免升级后把同一份账单再导一遍。
+        var knownKeys = Set<String>()
+        for txn in live {
+            if let externalId = txn.externalId {
+                knownKeys.insert(externalId)
+            } else if txn.source == .imported {
+                knownKeys.insert(
+                    BillCSVParser.fingerprint(
+                        occurredAt: txn.occurredAt,
+                        amountMinor: txn.amountMinor,
+                        counterparty: txn.payee,
+                        subject: txn.note
+                    )
+                )
+            }
+        }
+        // 已被退掉多少，按流水累计；本次新插入的退款也要算进去，否则同一次导入会重复匹配同一笔。
+        var refundedByTxn: [UUID: Int64] = [:]
+        for txn in live where RefundService.isRefund(txn) {
+            if let originalId = txn.refundOfTxnId {
+                refundedByTxn[originalId, default: 0] += txn.amountMinor
+            }
+        }
+
         var inserted = 0
+        var duplicates = 0
+        var unmatchedRefunds = 0
 
         for row in rows {
-            if let externalId = row.externalId, knownExternalIds.contains(externalId) {
+            let key = row.importKey
+            if knownKeys.contains(key) {
+                duplicates += 1
                 continue
             }
+
+            var original: Txn?
+            if row.isRefund {
+                original = matchOriginal(
+                    for: row,
+                    accountId: accountId,
+                    in: live,
+                    refundedByTxn: refundedByTxn
+                )
+                guard let matched = original else {
+                    // 宁可少记一笔并明确提示，也不把退款记成收入。
+                    unmatchedRefunds += 1
+                    continue
+                }
+                refundedByTxn[matched.id, default: 0] += row.amountMinor
+            }
+
+            let isIncome = row.isRefund ? true : row.isIncome
             let txn = Txn(
                 bookId: bookId,
-                type: row.isIncome ? .income : .expense,
+                type: isIncome ? .income : .expense,
                 amountMinor: row.amountMinor,
                 accountId: accountId,
                 occurredAt: row.occurredAt,
-                categoryId: categoryId,
+                categoryId: row.isRefund ? nil : categoryId,
                 payee: row.counterparty,
-                note: row.subject,
+                note: row.isRefund ? (row.subject ?? "账单退款") : row.subject,
                 source: .imported
             )
-            txn.externalId = row.externalId
+            txn.refundOfTxnId = original?.id
+            txn.externalId = key
             context.insert(txn)
-            if let externalId = row.externalId {
-                knownExternalIds.insert(externalId)
-            }
+            knownKeys.insert(key)
             inserted += 1
         }
 
@@ -235,7 +298,39 @@ enum ImportService {
             throw ImportError.balanceRefreshFailed(error.localizedDescription)
         }
 
-        return inserted
+        return BillImportSummary(inserted: inserted, duplicates: duplicates, unmatchedRefunds: unmatchedRefunds)
+    }
+
+    /// 给退款行找原支出：同账户、支出、发生在退款之前 120 天内、金额够退、对方一致（双方都有值时）。
+    /// 同一天还有另一笔「同金额同对方」的候选时视为歧义——不猜，交给人工。
+    private static func matchOriginal(
+        for row: BillRow,
+        accountId: UUID,
+        in pool: [Txn],
+        refundedByTxn: [UUID: Int64]
+    ) -> Txn? {
+        let windowStart = row.occurredAt.addingTimeInterval(-120 * 24 * 3600)
+        var candidates: [Txn] = []
+        for txn in pool {
+            guard txn.type == .expense, txn.accountId == accountId else { continue }
+            guard txn.source != .reimbursement else { continue }
+            guard txn.occurredAt <= row.occurredAt, txn.occurredAt >= windowStart else { continue }
+            let remaining = txn.amountMinor - (refundedByTxn[txn.id] ?? 0)
+            guard remaining >= row.amountMinor, remaining > 0 else { continue }
+            if let originalPayee = txn.payee?.trimmingCharacters(in: .whitespaces),
+               let rowPayee = row.counterparty?.trimmingCharacters(in: .whitespaces),
+               !originalPayee.isEmpty, !rowPayee.isEmpty, originalPayee != rowPayee {
+                continue
+            }
+            candidates.append(txn)
+        }
+        let sorted = candidates.sorted { $0.occurredAt > $1.occurredAt }
+        guard let best = sorted.first else { return nil }
+        if sorted.count > 1, sorted[1].amountMinor == best.amountMinor,
+           abs(sorted[1].occurredAt.timeIntervalSince(best.occurredAt)) < 24 * 3600 {
+            return nil
+        }
+        return best
     }
 
     static func inferAccountType(from name: String) -> AccountType {        if name.contains("信用卡") { return .credit }

@@ -70,12 +70,21 @@ final class CashFlowForecastTests: XCTestCase {
         let cash = makeAccount(.cash, opening: 100_000)
         let credit = makeAccount(.credit, opening: -50_000)
         let archived = makeAccount(.debit, opening: 20_000, archived: true)
-        let excluded = makeAccount(.debit, opening: 30_000, include: false)
         let provident = makeAccount(.providentFund, opening: 40_000)
 
-        let plan = plan(accounts: [cash, credit, archived, excluded, provident])
+        let plan = plan(accounts: [cash, credit, archived, provident])
         XCTAssertEqual(plan.startingBalanceMinor, 100_000)
         XCTAssertTrue(plan.events.isEmpty)
+    }
+
+    /// K24：「不计入净资产」是展示偏好，不是「这笔钱不能用」——资金计划必须算进去。
+    func testStartingBalanceIgnoresNetWorthDisplayPreference() {
+        let cash = makeAccount(.cash, opening: 100_000)
+        let hidden = makeAccount(.debit, opening: 30_000, include: false)
+        hidden.isArchived = false
+
+        let plan = plan(accounts: [cash, hidden])
+        XCTAssertEqual(plan.startingBalanceMinor, 130_000, "隐藏于净资产视图的账户金额仍是可用资金")
     }
 
     func testLoanRepaymentEventsInsideWindow() {
