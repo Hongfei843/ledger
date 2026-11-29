@@ -55,6 +55,10 @@ struct EntrySheet: View {
     @Query private var allTxns: [Txn]
 
     @State private var amountText = "0"
+    /// 简易计算器：累积值（分）+ 待执行运算符。金额运算全部走 Int64 且有溢出饱和。
+    @State private var accumMinor: Int64?
+    @State private var pendingOp: String?
+    @State private var expressionHint = ""
     @State private var selectedType: TxnType = .expense
     @State private var selectedCategoryId: UUID?
     @State private var selectedAccountId: UUID?
@@ -176,8 +180,25 @@ struct EntrySheet: View {
         Money.parse(amountText) ?? 0
     }
 
+    /// 计入未结算的加减：100 + 20 还没按「=」时，保存应当存 120。
+    private var effectiveAmountMinor: Int64 {
+        if let acc = accumMinor, let op = pendingOp {
+            return applyOperation(op, acc: acc, value: amountMinor)
+        }
+        return amountMinor
+    }
+
+    private var selectedCategory: Category? {
+        filteredCategories.first { $0.id == selectedCategoryId }
+    }
+
+    private var amountCardSubtitle: String {
+        let accountName = filteredAccounts.first { $0.id == selectedAccountId }?.name ?? "选择账户"
+        return "\(accountName) · \(DateFormatter.ledgerShort.string(from: occurredAt))"
+    }
+
     private var canSave: Bool {
-        guard amountMinor > 0,
+        guard effectiveAmountMinor > 0,
               let accountId = selectedAccountId,
               filteredAccounts.contains(where: { $0.id == accountId }) else { return false }
         if selectedType == .transfer {
@@ -192,15 +213,12 @@ struct EntrySheet: View {
         NavigationStack {
             VStack(spacing: 0) {
                 typePicker
-                amountDisplay
 
                 if editingTxn == nil, let detected = detectedPaymentDraft, detectedMatchedAccount == nil {
                     detectedPaymentBanner(detected)
                 }
 
-                if selectedType != .transfer, !activeTemplates.isEmpty {
-                    templateStrip
-                }
+                amountCard
 
                 if filteredAccounts.isEmpty {
                     VStack(spacing: Theme.Spacing.s) {
@@ -211,17 +229,24 @@ struct EntrySheet: View {
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, Theme.Spacing.xl)
+                    Spacer(minLength: 0)
+                    bottomBar
                 } else if selectedType == .transfer {
                     transferSection
+                    quickDateBar
+                    inputRow
+                    Spacer(minLength: 0)
+                    bottomBar
                 } else {
                     accountStrip
+                    if !activeTemplates.isEmpty { templateStrip }
                     categoryGrid
+                    quickDateBar
+                    inputRow
+                    bottomBar
                 }
-
-                optionsRow
-                Spacer(minLength: 0)
-                bottomBar
             }
+            .interactiveDismissDisabled(true)
             .background(Theme.pageBackground)
             .navigationTitle(editingTxn == nil ? "记一笔" : "编辑")
             .navigationBarTitleDisplayMode(.inline)
@@ -332,32 +357,61 @@ struct EntrySheet: View {
         }
     }
 
-    private var amountDisplay: some View {
-        VStack(spacing: Theme.Spacing.s) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Spacer(minLength: 0)
-                Text(Money.symbol)
-                    .font(Theme.Fonts.amount(26, weight: .medium))
-                    .foregroundStyle(.secondary)
-                Text(amountText)
-                    .font(Theme.Fonts.amountInput)
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.45)
-                Spacer(minLength: 0)
-            }
-            if let ocrHint {
-                Label(ocrHint, systemImage: "sparkles")
-                    .font(.caption)
-                    .foregroundStyle(Theme.warning)
+    /// 金额卡：分类 + 账户/日期 + 大金额挤在同一行，把纵向空间让给分类网格。
+    private var amountCard: some View {
+        HStack(alignment: .center, spacing: Theme.Spacing.m) {
+            if selectedType == .transfer {
+                LedgerIconBadge(systemImage: "arrow.left.arrow.right", size: 44)
             } else {
-                Text(selectedType.displayName)
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
+                CategoryIconView(category: selectedCategory, size: 44)
+            }
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(selectedType == .transfer ? "转账" : (selectedCategory?.name ?? "选择分类"))
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .lineLimit(1)
+                Text(amountCardSubtitle)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+
+            Spacer(minLength: Theme.Spacing.s)
+
+            VStack(alignment: .trailing, spacing: 0) {
+                HStack(alignment: .firstTextBaseline, spacing: 2) {
+                    Text(Money.symbol)
+                        .font(Theme.Fonts.amount(17, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    Text(amountText)
+                        .font(Theme.Fonts.amount(34, weight: .semibold))
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                        .contentTransition(.numericText())
+                }
+                if !expressionHint.isEmpty {
+                    Text(expressionHint)
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(Theme.accent)
+                        .monospacedDigit()
+                } else if let ocrHint {
+                    Label(ocrHint, systemImage: "sparkles")
+                        .font(.caption2)
+                        .foregroundStyle(Theme.warning)
+                        .lineLimit(1)
+                }
             }
         }
+        .padding(.horizontal, Theme.Spacing.m)
+        .padding(.vertical, 9)
+        .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5)
+        )
         .padding(.horizontal, Theme.Spacing.l)
-        .padding(.vertical, Theme.Spacing.l)
+        .padding(.top, Theme.Spacing.s)
         .contentTransition(.numericText())
     }
 
@@ -390,20 +444,24 @@ struct EntrySheet: View {
         .padding(.bottom, Theme.Spacing.xs)
     }
 
+    /// 分类区吃掉全部剩余高度：金额卡压扁之后，这里应该能看到 2.5 行以上。
     private var categoryGrid: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-                sectionTitle("常用")
-                categoryGridContent(frequentCategories)
-
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                if !frequentCategories.isEmpty {
+                    sectionTitle("常用")
+                    categoryGridContent(frequentCategories)
+                }
                 if !remainingCategories.isEmpty {
                     sectionTitle("全部")
                     categoryGridContent(remainingCategories)
                 }
             }
             .padding(.horizontal, Theme.Spacing.l)
+            .padding(.bottom, Theme.Spacing.xs)
         }
-        .frame(maxHeight: 224)
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(maxHeight: .infinity)
     }
 
     private func sectionTitle(_ text: String) -> some View {
@@ -414,7 +472,7 @@ struct EntrySheet: View {
     }
 
     private func categoryGridContent(_ items: [Category]) -> some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 6), spacing: Theme.Spacing.s) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Theme.Spacing.xs), count: 4), spacing: Theme.Spacing.s) {
             ForEach(items, id: \.id) { category in
                 categoryCell(category)
             }
@@ -427,8 +485,9 @@ struct EntrySheet: View {
         let used = filteredCategories
             .filter { (counts[$0.id] ?? 0) > 0 }
             .sorted { (counts[$0.id] ?? 0) > (counts[$1.id] ?? 0) }
-        let top = Array(used.prefix(6))
-        return top.isEmpty ? Array(filteredCategories.prefix(6)) : top
+        // 4 列布局：常用两行 = 8 个，吃完一屏就能看到全部高频项
+        let top = Array(used.prefix(8))
+        return top.isEmpty ? Array(filteredCategories.prefix(8)) : top
     }
 
     private var remainingCategories: [Category] {
@@ -442,17 +501,21 @@ struct EntrySheet: View {
             selectedCategoryId = category.id
             Haptics.selection()
         } label: {
-            VStack(spacing: 5) {
-                CategoryIconView(category: category, size: 42)
+            VStack(spacing: 4) {
+                CategoryIconView(category: category, size: 46)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 46 * 0.32, style: .continuous)
+                            .strokeBorder(selected ? Theme.accent : Color.clear, lineWidth: 2)
+                    )
                 Text(category.name)
                     .font(.system(size: 11, weight: selected ? .semibold : .regular))
                     .foregroundStyle(selected ? Theme.accent : .secondary)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.65)
+                    .minimumScaleFactor(0.8)
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 6)
-            .background(selected ? Theme.accent.opacity(0.11) : Color.clear, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
+            .padding(.vertical, 3)
+            .background(selected ? Theme.accent.opacity(0.07) : Color.clear, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
         }
         .buttonStyle(SoftPressButtonStyle())
     }
@@ -520,9 +583,9 @@ struct EntrySheet: View {
                         .lineLimit(1)
                 }
             }
-            .padding(.horizontal, Theme.Spacing.m)
-            .padding(.vertical, Theme.Spacing.s)
-            .background(selected ? Theme.accent.opacity(0.13) : Theme.subtleBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .padding(.horizontal, Theme.Spacing.s)
+            .padding(.vertical, 5)
+            .background(selected ? Theme.accent.opacity(0.13) : Theme.subtleBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .strokeBorder(selected ? Theme.accent.opacity(0.34) : Color.clear, lineWidth: 1)
@@ -532,42 +595,56 @@ struct EntrySheet: View {
         .buttonStyle(.plain)
     }
 
-    private var optionsRow: some View {
-        VStack(spacing: Theme.Spacing.s) {
-            HStack(spacing: Theme.Spacing.s) {
-                quickDateChip("今天", daysAgo: 0)
-                quickDateChip("昨天", daysAgo: 1)
-                quickDateChip("前天", daysAgo: 2)
-                Spacer()
-                DatePicker("日期", selection: $occurredAt, displayedComponents: .date)
-                    .font(.caption)
-                    .labelsHidden()
-            }
-
-            HStack(spacing: Theme.Spacing.m) {
-                TextField("商家 / 对方（可选）", text: $payee)
-                    .font(.caption)
-                    .textFieldStyle(.roundedBorder)
-                if selectedType == .expense {
-                    Toggle("可报销", isOn: $isReimbursable)
-                        .font(.caption)
-                        .toggleStyle(.switch)
-                        .fixedSize()
-                }
-            }
-
-            HStack(spacing: Theme.Spacing.s) {
-                Text("备注")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                TextField("可选", text: $note)
-                    .padding(.horizontal, Theme.Spacing.m)
-                    .padding(.vertical, 7)
-                    .background(Theme.subtleBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
-            }
+    /// 快捷日期独占一行；日期选择器留在右侧，随时可改具体某天。
+    private var quickDateBar: some View {
+        HStack(spacing: Theme.Spacing.s) {
+            quickDateChip("今天", daysAgo: 0)
+            quickDateChip("昨天", daysAgo: 1)
+            quickDateChip("前天", daysAgo: 2)
+            Spacer(minLength: 0)
+            DatePicker("日期", selection: $occurredAt, displayedComponents: .date)
+                .labelsHidden()
+                .datePickerStyle(.compact)
+                .scaleEffect(0.92, anchor: .trailing)
+                .frame(maxHeight: 32)
         }
         .padding(.horizontal, Theme.Spacing.l)
         .padding(.top, Theme.Spacing.s)
+    }
+
+    /// 商家 / 备注 / 报销挤在一行，视觉上比三行表单轻，也少占 60pt。
+    private var inputRow: some View {
+        HStack(spacing: Theme.Spacing.s) {
+            TextField("商家 / 对方", text: $payee)
+                .font(.caption)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .background(Theme.subtleBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
+
+            TextField("备注", text: $note)
+                .font(.caption)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .background(Theme.subtleBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
+
+            if selectedType == .expense {
+                Button {
+                    isReimbursable.toggle()
+                    Haptics.selection()
+                } label: {
+                    Text("报销")
+                        .font(.caption2.weight(.medium))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 7)
+                        .background(isReimbursable ? Theme.accent.opacity(0.16) : Theme.subtleBackground, in: Capsule())
+                        .foregroundStyle(isReimbursable ? Theme.accent : .secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("可报销")
+            }
+        }
+        .padding(.horizontal, Theme.Spacing.l)
+        .padding(.top, Theme.Spacing.xs)
     }
 
     /// 快捷日期：今天 / 昨天 / 前天
@@ -594,11 +671,16 @@ struct EntrySheet: View {
 
     private var bottomBar: some View {
         VStack(spacing: Theme.Spacing.s) {
-            NumberPad { key in
-                appendKey(key)
-            }
+            EntryKeypad(
+                onDigit: { appendKey($0) },
+                onDot: { appendKey(".") },
+                onBackspace: { appendKey("⌫") },
+                onClear: { appendKey("C") },
+                onOperator: { pushOperator($0) },
+                onEquals: { resolveTotal() }
+            )
             Button(action: save) {
-                Text(canSave ? "保存 \(Money.format(amountMinor))" : "输入金额后保存")
+                Text(canSave ? "保存 \(Money.format(effectiveAmountMinor))" : "输入金额后保存")
                     .font(.system(size: 17, weight: .semibold, design: .rounded))
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
@@ -753,6 +835,9 @@ struct EntrySheet: View {
     private func appendKey(_ key: String) {
         if key == "C" {
             amountText = "0"
+            accumMinor = nil
+            pendingOp = nil
+            expressionHint = ""
             Haptics.warning()
             return
         }
@@ -774,7 +859,54 @@ struct EntrySheet: View {
         Haptics.tap()
     }
 
+    // MARK: - 简易计算器（加减）
+
+    /// 点「+ / −」：先把当前输入并入累积值，再等下一个数字。
+    private func pushOperator(_ op: String) {
+        let value = amountMinor
+        let acc: Int64
+        if let existing = accumMinor, let pending = pendingOp {
+            acc = applyOperation(pending, acc: existing, value: value)
+        } else {
+            acc = value
+        }
+        accumMinor = acc
+        pendingOp = op
+        amountText = "0"
+        expressionHint = "\(Money.format(acc)) \(op == "+" ? "+" : "−")"
+        Haptics.tap()
+    }
+
+    /// 点「=」：结算成最终金额写回输入框。
+    private func resolveTotal() {
+        guard let acc = accumMinor, let op = pendingOp else {
+            expressionHint = ""
+            return
+        }
+        let total = applyOperation(op, acc: acc, value: amountMinor)
+        accumMinor = nil
+        pendingOp = nil
+        amountText = Money.rawText(total)
+        expressionHint = ""
+        Haptics.success()
+    }
+
+    /// 加减运算：溢出时饱和到 Int64 极值，不做 trap。
+    private func applyOperation(_ op: String, acc: Int64, value: Int64) -> Int64 {
+        switch op {
+        case "+":
+            let (sum, overflow) = acc.addingReportingOverflow(value)
+            return overflow ? Int64.max : sum
+        case "-":
+            let (diff, overflow) = acc.subtractingReportingOverflow(value)
+            return overflow ? Int64.min : diff
+        default:
+            return value
+        }
+    }
+
     private func save() {
+        if pendingOp != nil { resolveTotal() }
         guard canSave, let accountId = selectedAccountId else { return }
         let bookId = currentBookId ?? books.first?.id ?? UUID()
         let previousCreditAccountId = editingTxn?.type == .transfer ? editingTxn?.counterAccountId : nil
@@ -782,7 +914,7 @@ struct EntrySheet: View {
         let txn: Txn
         if let editingTxn {
             editingTxn.type = selectedType
-            editingTxn.amountMinor = amountMinor
+            editingTxn.amountMinor = effectiveAmountMinor
             editingTxn.accountId = accountId
             editingTxn.counterAccountId = selectedType == .transfer ? counterAccountId : nil
             editingTxn.categoryId = selectedType == .transfer ? nil : selectedCategoryId
@@ -796,7 +928,7 @@ struct EntrySheet: View {
             let newTxn = Txn(
                 bookId: bookId,
                 type: selectedType,
-                amountMinor: amountMinor,
+                amountMinor: effectiveAmountMinor,
                 accountId: accountId,
                 occurredAt: occurredAt,
                 categoryId: selectedType == .transfer ? nil : selectedCategoryId,
@@ -910,40 +1042,59 @@ struct EntrySheet: View {
     }
 }
 
-/// 简洁数字键盘
-struct NumberPad: View {
-    let onKey: (String) -> Void
+/// 记账键盘：左侧 3 列数字（含小数点与退格），右侧一列「清空 / + / − / =」。
+/// 加减是为了「午饭 28 + 咖啡 32」这种一次记多笔的日常场景，不必退出去再记一条。
+struct EntryKeypad: View {
+    let onDigit: (String) -> Void
+    let onDot: () -> Void
+    let onBackspace: () -> Void
+    let onClear: () -> Void
+    let onOperator: (String) -> Void
+    let onEquals: () -> Void
 
-    private let rows: [[String]] = [
+    private let digitRows: [[String]] = [
         ["1", "2", "3"],
         ["4", "5", "6"],
-        ["7", "8", "9"],
-        [".", "0", "⌫"]
+        ["7", "8", "9"]
     ]
 
     var body: some View {
-        VStack(spacing: Theme.Spacing.s) {
-            ForEach(rows, id: \.self) { row in
-                HStack(spacing: Theme.Spacing.s) {
-                    ForEach(row, id: \.self) { key in
-                        Button {
-                            onKey(key)
-                        } label: {
-                            Text(key)
-                                .font(Theme.Fonts.keypad)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 50)
-                                .background(Theme.subtleBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
-                                .foregroundStyle(.primary)
-                        }
-                        .buttonStyle(SoftPressButtonStyle())
-                        .onLongPressGesture(minimumDuration: 0.6) {
-                            if key == "⌫" { onKey("C") }
+        HStack(spacing: Theme.Spacing.s) {
+            VStack(spacing: Theme.Spacing.s) {
+                ForEach(digitRows, id: \.self) { row in
+                    HStack(spacing: Theme.Spacing.s) {
+                        ForEach(row, id: \.self) { key in
+                            keyButton(key) { onDigit(key) }
                         }
                     }
                 }
+                HStack(spacing: Theme.Spacing.s) {
+                    keyButton(".") { onDot() }
+                    keyButton("0") { onDigit("0") }
+                    keyButton("⌫") { onBackspace() }
+                }
             }
+
+            VStack(spacing: Theme.Spacing.s) {
+                keyButton("C", tint: Color.secondary) { onClear() }
+                keyButton("+", tint: Theme.accent) { onOperator("+") }
+                keyButton("−", tint: Theme.accent) { onOperator("-") }
+                keyButton("=", tint: Theme.accent) { onEquals() }
+            }
+            .frame(width: 54)
         }
         .padding(.horizontal, Theme.Spacing.l)
+    }
+
+    private func keyButton(_ title: String, tint: Color? = nil, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(Theme.Fonts.keypad)
+                .foregroundStyle(tint ?? .primary)
+                .frame(maxWidth: .infinity)
+                .frame(height: 44)
+                .background(Theme.subtleBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
+        }
+        .buttonStyle(SoftPressButtonStyle())
     }
 }

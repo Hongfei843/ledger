@@ -12,6 +12,7 @@ struct SettingsView: View {
     @AppStorage(NotificationService.enabledKey) private var remindersEnabled = false
     @AppStorage("security.lockEnabled") private var lockEnabled = false
     @AppStorage(BookScope.key) private var currentBookRaw = ""
+
     private var liveTxns: [Txn] {
         txns.filter { $0.deletedAt == nil && BookScope.matches($0.bookId, raw: currentBookRaw) }
     }
@@ -27,89 +28,65 @@ struct SettingsView: View {
         return "\(version) (\(build))"
     }
 
+    private let gridColumns = Array(repeating: GridItem(.flexible(), spacing: Theme.Spacing.xs), count: 4)
+
     var body: some View {
         NavigationStack {
             List {
                 Section {
-                    // 品牌区只做「身份 + 数据在哪」的交代，压到一行的高度，不再占掉小半屏。
-                    HStack(spacing: Theme.Spacing.m) {
-                        Image(systemName: "banknote.fill")
-                            .font(.system(size: 21, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .frame(width: 46, height: 46)
-                            .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
-                            .shadow(color: .black.opacity(0.08), radius: 8, y: 3)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("轻账")
-                                .font(.system(size: 20, weight: .bold, design: .rounded))
-                            Text("把每一笔记成确定性")
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Label("本机私密", systemImage: "lock.shield")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(Theme.accent)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 5)
-                            .background(Theme.accent.opacity(0.10), in: Capsule())
-                    }
-                    .padding(.vertical, 2)
-                    .listRowBackground(Color.clear)
+                    brandRow
+                        .listRowBackground(Color.clear)
                 }
 
                 Section("记账") {
-                    settingsLink("账本管理", systemImage: "books.vertical") { BookManageView() }
-                    settingsLink("分类管理", systemImage: "square.grid.2x2") { CategoryManageView() }
-                    settingsLink("常用组合", systemImage: "bolt") { QuickTemplateListView() }
-                    settingsLink("周期记账", systemImage: "repeat") { RecurringListView() }
-                    settingsLink("截图记账", systemImage: "text.viewfinder") { ScreenshotGuideView() }
-                    settingsLink("导入账单", systemImage: "square.and.arrow.down") { ImportView() }
-                    settingsLink("账单比对", systemImage: "checklist") { BillCompareView() }
+                    entryGrid {
+                        tile("账本管理", systemImage: "books.vertical") { BookManageView() }
+                        tile("分类管理", systemImage: "square.grid.2x2") { CategoryManageView() }
+                        tile("常用组合", systemImage: "bolt") { QuickTemplateListView() }
+                        tile("周期记账", systemImage: "repeat") { RecurringListView() }
+                        tile("截图记账", systemImage: "text.viewfinder") { ScreenshotGuideView() }
+                        tile("导入账单", systemImage: "square.and.arrow.down") { ImportView() }
+                        tile("账单比对", systemImage: "checklist") { BillCompareView() }
+                    }
                 }
 
                 Section("资产") {
-                    settingsLink("账户管理", systemImage: "creditcard") { AccountsView() }
-                    settingsLink("资产总览", systemImage: "chart.line.uptrend.xyaxis") { AssetOverviewView() }
-                    settingsLink("资金计划", systemImage: "calendar") { CashFlowPlanView() }
-                    settingsLink("对账", systemImage: "checkmark.circle") { ReconciliationView() }
-                    settingsLink("借入借出", systemImage: "arrow.left.arrow.right") { DebtListView() }
+                    entryGrid {
+                        tile("账户管理", systemImage: "creditcard") { AccountsView() }
+                        tile("资产总览", systemImage: "chart.line.uptrend.xyaxis") { AssetOverviewView() }
+                        tile("资金计划", systemImage: "calendar") { CashFlowPlanView() }
+                        tile("对账", systemImage: "checkmark.circle") { ReconciliationView() }
+                        tile("借入借出", systemImage: "arrow.left.arrow.right") { DebtListView() }
+                    }
                 }
 
                 Section("数据") {
-                    HStack(spacing: Theme.Spacing.xl) {
-                        settingsMetric(title: "有效流水", value: "\(liveTxns.count)", unit: "笔")
-                        Divider().frame(height: 26)
-                        settingsMetric(title: "当前账户", value: "\(liveAccounts.count)", unit: "个")
+                    metricsRow
+                        .listRowSeparator(.hidden)
+                    entryGrid {
+                        tile("数据健康", systemImage: "heart.text.square") { DataHealthView() }
+                        tile("导出分析包", systemImage: "square.and.arrow.up") { ExportView() }
+                        tile("备份与恢复", systemImage: "externaldrive") { BackupRestoreView() }
                     }
-                    .padding(.vertical, Theme.Spacing.xs)
-                    settingsLink("数据健康", systemImage: "heart.text.square") { DataHealthView() }
-                    settingsLink("导出分析包", systemImage: "square.and.arrow.up") { ExportView() }
-                    settingsLink("备份与恢复", systemImage: "externaldrive") { BackupRestoreView() }
                 }
 
-                Section("维护") {
-                    settingsLink("初始化数据", systemImage: "arrow.counterclockwise") { ResetDataView() }
-                }
-
-                Section("外观") {
+                Section("偏好") {
                     Picker("分类图标", selection: $iconStyle) {
                         ForEach(IconStyle.allCases) { style in
                             Text(style.displayName).tag(style.rawValue)
                         }
                     }
+
                     HStack {
                         Text("主题色")
-                        Spacer()
-                        HStack(spacing: 10) {
+                        Spacer(minLength: Theme.Spacing.s)
+                        HStack(spacing: 9) {
                             ForEach(Theme.presets) { preset in
                                 themeDot(preset)
                             }
                         }
                     }
-                }
 
-                Section {
                     Toggle("还款提醒", isOn: $remindersEnabled)
                         .onChange(of: remindersEnabled) { _, enabled in
                             Task {
@@ -127,13 +104,7 @@ struct SettingsView: View {
                                 )
                             }
                         }
-                } header: {
-                    Text("提醒")
-                } footer: {
-                    Text("包含：贷款到期前 3 天与当天、信用卡还款日前 3 天与当天、账单日次日提醒登记账单、每月 1 号对账提醒、每周日备份提醒。全部本地通知，不联网。")
-                }
 
-                Section {
                     Toggle("面容 ID / 密码锁", isOn: $lockEnabled)
                         .onChange(of: lockEnabled) { _, enabled in
                             guard enabled else { return }
@@ -144,10 +115,19 @@ struct SettingsView: View {
                                 }
                             }
                         }
+                }
+
+                Section {
+                    NavigationLink {
+                        ResetDataView()
+                    } label: {
+                        Label("初始化数据", systemImage: "arrow.counterclockwise")
+                            .foregroundStyle(Theme.danger)
+                    }
                 } header: {
-                    Text("安全")
+                    Text("维护")
                 } footer: {
-                    Text("开启后，每次从后台回到轻账都需要验证。数据本身仍只存在本机。")
+                    Text("提醒包含：贷款与信用卡到期、账单日次日登记、每月 1 号对账、每周日备份；全部本地通知，不联网。开启「面容 ID / 密码锁」后，每次从后台回来都需要验证。")
                 }
 
                 Section("关于") {
@@ -166,32 +146,91 @@ struct SettingsView: View {
         }
     }
 
-    private func settingsLink<Destination: View>(
+    // MARK: - 品牌区
+
+    /// 品牌区只做「身份 + 数据在哪」的交代，一行高度，不再占掉小半屏。
+    private var brandRow: some View {
+        HStack(spacing: Theme.Spacing.m) {
+            Image(systemName: "banknote.fill")
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 44, height: 44)
+                .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
+                .shadow(color: .black.opacity(0.08), radius: 8, y: 3)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("轻账")
+                    .font(Theme.Fonts.title)
+                Text("把每一笔记成确定性")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Label("本机私密", systemImage: "lock.shield")
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(Theme.accent)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+                .background(Theme.accent.opacity(0.10), in: Capsule())
+        }
+        .padding(.vertical, 2)
+    }
+
+    // MARK: - 入口宫格
+
+    /// 4 列宫格：整页入口从「24 行列表」压到「5 块宫格」，一屏能看到大半。
+    private func entryGrid<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        LazyVGrid(columns: gridColumns, spacing: Theme.Spacing.xs) {
+            content()
+        }
+        .padding(.vertical, 2)
+        .listRowSeparator(.hidden)
+    }
+
+    private func tile<Destination: View>(
         _ title: String,
         systemImage: String,
         @ViewBuilder destination: () -> Destination
     ) -> some View {
-        NavigationLink(destination: destination) {
-            HStack(spacing: Theme.Spacing.m) {
-                LedgerIconBadge(systemImage: systemImage, size: 34)
+        NavigationLink {
+            destination()
+        } label: {
+            VStack(spacing: 5) {
+                LedgerIconBadge(systemImage: systemImage, size: 38)
                 Text(title)
-                    .font(.subheadline.weight(.medium))
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
-            .padding(.vertical, 5)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 6)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(SoftPressButtonStyle())
+    }
+
+    // MARK: - 数据概览
+
+    private var metricsRow: some View {
+        HStack(spacing: Theme.Spacing.l) {
+            settingsMetric(title: "有效流水", value: "\(liveTxns.count)", unit: "笔")
+            Divider().frame(height: 26)
+            settingsMetric(title: "当前账户", value: "\(liveAccounts.count)", unit: "个")
+        }
+        .padding(.vertical, Theme.Spacing.xs)
     }
 
     private func settingsMetric(title: String, value: String, unit: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 2) {
             Text(title)
-                .font(.caption)
+                .font(.caption2)
                 .foregroundStyle(.secondary)
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text(value)
                     .font(Theme.Fonts.amountM)
                     .monospacedDigit()
                 Text(unit)
-                    .font(.caption)
+                    .font(.caption2)
                     .foregroundStyle(.secondary)
             }
         }

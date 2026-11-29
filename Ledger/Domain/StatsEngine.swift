@@ -194,9 +194,13 @@ enum StatsEngine {
         let claimsById = Dictionary(claims.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let knownCategoryIds = Set(categories.map { $0.id })
 
+        // 原支出/分类都先建字典：退款冲减时不再做线性扫描，避免 O(n²) 拖慢 Tab 切换。
+        let txnById = Dictionary(txns.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let categoryById = Dictionary(categories.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+
         func originalCategoryId(of refund: Txn) -> UUID {
             if let originalId = refund.refundOfTxnId,
-               let original = txns.first(where: { $0.id == originalId && $0.deletedAt == nil }) {
+               let original = txnById[originalId], original.deletedAt == nil {
                 return original.categoryId ?? uncategorizedId
             }
             return refund.categoryId ?? uncategorizedId
@@ -243,7 +247,7 @@ enum StatsEngine {
                         count: max(0, value.count)
                     )
                 )
-            } else if let category = categories.first(where: { $0.id == categoryId }) {
+            } else if let category = categoryById[categoryId] {
                 slices.append(
                     CategorySlice(
                         id: categoryId,

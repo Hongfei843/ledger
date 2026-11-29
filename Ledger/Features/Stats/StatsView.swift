@@ -62,59 +62,80 @@ struct StatsView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: Theme.Spacing.l) {
-                    monthSwitcher
-                    caliberPicker
-                    caliberHint
-                    summaryCard
-                    insightSection
-                    donutSection
-                    rankSection
-                    trendSection
+            VStack(spacing: 0) {
+                topBar
+                ScrollView {
+                    VStack(spacing: Theme.Spacing.l) {
+                        caliberPicker
+                        caliberHint
+                        summaryCard
+                        insightSection
+                        donutSection
+                        rankSection
+                        trendSection
+                    }
+                    .padding(.horizontal, Theme.Spacing.l)
+                    .padding(.top, Theme.Spacing.s)
+                    .padding(.bottom, Theme.Spacing.xxl)
                 }
-                .padding(.horizontal, Theme.Spacing.l)
-                .padding(.bottom, Theme.Spacing.xxl)
+                .background(Theme.pageBackground)
+                .ledgerTabBarClearance()
             }
             .background(Theme.pageBackground)
-            .ledgerTabBarClearance()
-            .navigationTitle("统计")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    NavigationLink {
-                        MonthlyReportView(month: monthAnchor)
-                    } label: {
-                        Label("月报", systemImage: "doc.text")
-                    }
-                }
-            }
+            .toolbar(.hidden, for: .navigationBar)
         }
     }
 
-    private var monthSwitcher: some View {
-        HStack(spacing: Theme.Spacing.m) {
+    /// 与明细页一致的顶部栏：左上角月份切换，右上角月报，中间一栏标题。
+    private var topBar: some View {
+        HStack(spacing: Theme.Spacing.s) {
+            monthCapsule
+            Spacer(minLength: 8)
+            NavigationLink {
+                MonthlyReportView(month: monthAnchor)
+            } label: {
+                Label("月报", systemImage: "doc.text")
+                    .font(.system(size: 13, weight: .medium))
+            }
+            .foregroundStyle(.primary)
+            .toolbarCapsuleStyle()
+        }
+        .padding(.horizontal, Theme.Spacing.m)
+        .frame(height: Theme.Layout.topBarHeight)
+        .background(Theme.pageBackground)
+        .overlay {
+            Text("统计")
+                .font(.system(size: 17, weight: .semibold, design: .rounded))
+                .allowsHitTesting(false)
+        }
+    }
+
+    private var monthCapsule: some View {
+        HStack(spacing: 0) {
             Button { shiftMonth(-1) } label: {
                 Image(systemName: "chevron.left")
-                    .frame(width: Theme.Layout.chevronButtonSize, height: Theme.Layout.chevronButtonSize)
-                    .background(Theme.subtleBackground, in: Circle())
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: Theme.Layout.chevronButtonSize, height: Theme.Layout.toolbarControlHeight)
+                    .contentShape(Rectangle())
             }
-            Spacer()
+            .buttonStyle(.plain)
+
             Text(monthTitle)
                 .font(.system(size: 17, weight: .semibold, design: .rounded))
-            Spacer()
+                .frame(minWidth: 92)
+
             Button { shiftMonth(1) } label: {
                 Image(systemName: "chevron.right")
-                    .frame(width: Theme.Layout.chevronButtonSize, height: Theme.Layout.chevronButtonSize)
-                    .background(Theme.subtleBackground, in: Circle())
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(isCurrentMonth ? Color.secondary.opacity(0.35) : Color.secondary)
+                    .frame(width: Theme.Layout.chevronButtonSize, height: Theme.Layout.toolbarControlHeight)
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
             .disabled(isCurrentMonth)
-            .opacity(isCurrentMonth ? 0.35 : 1)
         }
-        .buttonStyle(.plain)
         .toolbarCapsuleStyle()
-        .padding(.horizontal, Theme.Spacing.xs)
-        .padding(.top, Theme.Spacing.s)
     }
 
     private var isCurrentMonth: Bool {

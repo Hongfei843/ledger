@@ -40,7 +40,7 @@ struct ClaimListView: View {
             List {
                 Section {
                     summaryCard
-                        .listRowInsets(EdgeInsets(top: Theme.Spacing.m, leading: Theme.Spacing.l, bottom: Theme.Spacing.s, trailing: Theme.Spacing.l))
+                        .listRowInsets(EdgeInsets(top: Theme.Spacing.m, leading: 0, bottom: Theme.Spacing.s, trailing: 0))
                         .listRowBackground(Color.clear)
                 }
 

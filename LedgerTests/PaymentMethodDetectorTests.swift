@@ -55,7 +55,19 @@ final class CategorySeedTests: XCTestCase {
         XCTAssertFalse(names.contains("买菜"))
         XCTAssertFalse(names.contains("零食"))
         XCTAssertFalse(names.contains("外卖"))
-        XCTAssertGreaterThanOrEqual(names.count, 26)
+        // 2026-11-29：扩到 39 个真正有区分度的分类（不加零食/奶茶这类与餐饮重叠的凑数项）
+        XCTAssertGreaterThanOrEqual(names.count, 38)
+        XCTAssertFalse(names.contains("咖啡奶茶"))
+        XCTAssertFalse(names.contains("买菜"))
+    }
+
+    /// 回归：分类种子的主题色必须互相区分，否则统计环形图会看成一片同色。
+    func testCategoryColorsAreDistinct() {
+        let expenseColors = SeedData.expenseCategories.map { $0.colorHex }
+        let incomeColors = SeedData.incomeCategories.map { $0.colorHex }
+        XCTAssertEqual(expenseColors.count, Set(expenseColors).count, "支出分类主题色不能重复")
+        XCTAssertEqual(incomeColors.count, Set(incomeColors).count, "收入分类主题色不能重复")
+        XCTAssertGreaterThanOrEqual(Set(expenseColors).count, 30)
     }
 
     func testIncomeCategoryNamesUnique() {

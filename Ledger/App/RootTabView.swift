@@ -40,7 +40,7 @@ struct LedgerFloatingTabBar: View {
                 Button {
                     guard selection != tab else { return }
                     Haptics.selection()
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) {
+                    withAnimation(.spring(response: 0.22, dampingFraction: 0.9)) {
                         selection = tab
                     }
                 } label: {
@@ -391,8 +391,8 @@ struct RootTabView: View {
     private func tabLayer<Content: View>(_ tab: LedgerTab, @ViewBuilder content: () -> Content) -> some View {
         content()
             .opacity(selectedTab == tab ? 1 : 0)
-            // 翻页用 0.12s 的短交叉淡入，比跟随胶囊的弹簧更利落，也不会拖出残影。
-            .animation(.easeOut(duration: 0.12), value: selectedTab)
+            // 页面瞬时切换：交叉淡入 + 五页动画会让人等半秒，这里只让底部胶囊做动画。
+            .animation(nil, value: selectedTab)
             .allowsHitTesting(selectedTab == tab)
             .accessibilityHidden(selectedTab != tab)
             .zIndex(selectedTab == tab ? 1 : 0)
