@@ -113,7 +113,7 @@ struct CategoryIconView: View {
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
-                .fill(tint.opacity(0.13))
+                .fill(tint.opacity(0.18))
             if styleRaw == IconStyle.symbol.rawValue {
                 Image(systemName: CategoryIcon.symbol(for: name))
                     .font(.system(size: size * 0.42, weight: .regular))

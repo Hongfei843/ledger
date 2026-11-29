@@ -502,9 +502,9 @@ struct EntrySheet: View {
             Haptics.selection()
         } label: {
             VStack(spacing: 4) {
-                CategoryIconView(category: category, size: 46)
+                CategoryIconView(category: category, size: 44)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 46 * 0.32, style: .continuous)
+                        RoundedRectangle(cornerRadius: 44 * 0.32, style: .continuous)
                             .strokeBorder(selected ? Theme.accent : Color.clear, lineWidth: 2)
                     )
                 Text(category.name)
@@ -683,7 +683,7 @@ struct EntrySheet: View {
                 Text(canSave ? "保存 \(Money.format(effectiveAmountMinor))" : "输入金额后保存")
                     .font(.system(size: 17, weight: .semibold, design: .rounded))
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14)
+                    .padding(.vertical, 12)
                     .background(canSave ? Theme.accentSolid : Theme.subtleBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
                     .foregroundStyle(canSave ? .white : .secondary)
             }
@@ -1092,7 +1092,7 @@ struct EntryKeypad: View {
                 .font(Theme.Fonts.keypad)
                 .foregroundStyle(tint ?? .primary)
                 .frame(maxWidth: .infinity)
-                .frame(height: 44)
+                .frame(height: 40)
                 .background(Theme.subtleBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
         }
         .buttonStyle(SoftPressButtonStyle())
