@@ -471,6 +471,18 @@ struct EntrySheet: View {
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 .frame(maxHeight: .infinity)
+                // 底部渐隐：被裁掉的半行分类看起来是「还能往下滑」，而不是像画坏了。
+                .mask(
+                    LinearGradient(
+                        stops: [
+                            .init(color: .black, location: 0),
+                            .init(color: .black, location: 0.88),
+                            .init(color: .clear, location: 1)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
             }
         }
         .frame(maxHeight: .infinity)
@@ -484,7 +496,7 @@ struct EntrySheet: View {
     }
 
     private func categoryGridContent(_ items: [Category]) -> some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Theme.Spacing.xs), count: 4), spacing: Theme.Spacing.s) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Theme.Spacing.xs), count: 4), spacing: 6) {
             ForEach(items, id: \.id) { category in
                 categoryCell(category)
             }
@@ -596,7 +608,7 @@ struct EntrySheet: View {
                 }
             }
             .padding(.horizontal, Theme.Spacing.s)
-            .padding(.vertical, 5)
+            .padding(.vertical, 4)
             .background(selected ? Theme.accent.opacity(0.13) : Theme.subtleBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -621,7 +633,7 @@ struct EntrySheet: View {
                 .frame(maxHeight: 32)
         }
         .padding(.horizontal, Theme.Spacing.l)
-        .padding(.top, Theme.Spacing.s)
+        .padding(.top, Theme.Spacing.xs)
     }
 
     /// 商家 / 备注 / 报销挤在一行，视觉上比三行表单轻，也少占 60pt。
@@ -656,7 +668,7 @@ struct EntrySheet: View {
             }
         }
         .padding(.horizontal, Theme.Spacing.l)
-        .padding(.top, Theme.Spacing.xs)
+        .padding(.top, 2)
     }
 
     /// 快捷日期：今天 / 昨天 / 前天
@@ -695,7 +707,7 @@ struct EntrySheet: View {
                 Text(canSave ? "保存 \(Money.format(effectiveAmountMinor))" : "输入金额后保存")
                     .font(.system(size: 17, weight: .semibold, design: .rounded))
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
+                    .padding(.vertical, 11)
                     .background(canSave ? Theme.accentSolid : Theme.subtleBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
                     .foregroundStyle(canSave ? .white : .secondary)
             }
@@ -703,7 +715,7 @@ struct EntrySheet: View {
             .disabled(!canSave)
             .padding(.horizontal, Theme.Spacing.l)
         }
-        .padding(.top, Theme.Spacing.s)
+        .padding(.top, Theme.Spacing.xs)
         .padding(.bottom, Theme.Spacing.l)
         .background(.regularMaterial)
     }
