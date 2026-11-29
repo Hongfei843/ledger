@@ -444,23 +444,35 @@ struct EntrySheet: View {
         .padding(.bottom, Theme.Spacing.xs)
     }
 
-    /// 分类区吃掉全部剩余高度：金额卡压扁之后，这里应该能看到 2.5 行以上。
+    /// 分类区：常用压成一行横向条，竖直空间全留给「全部」网格（至少 2 行可见）。
     private var categoryGrid: some View {
-        ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-                if !frequentCategories.isEmpty {
-                    sectionTitle("常用")
-                    categoryGridContent(frequentCategories)
+        VStack(alignment: .leading, spacing: 2) {
+            if !frequentCategories.isEmpty {
+                sectionTitle("常用")
+                    .padding(.horizontal, Theme.Spacing.l)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: Theme.Spacing.xs) {
+                        ForEach(frequentCategories, id: \.id) { category in
+                            categoryCell(category)
+                                .frame(width: 62)
+                        }
+                    }
+                    .padding(.horizontal, Theme.Spacing.l)
                 }
-                if !remainingCategories.isEmpty {
-                    sectionTitle("全部")
-                    categoryGridContent(remainingCategories)
-                }
+                .frame(maxHeight: 76)
             }
-            .padding(.horizontal, Theme.Spacing.l)
-            .padding(.bottom, Theme.Spacing.xs)
+            if !remainingCategories.isEmpty {
+                sectionTitle("全部")
+                    .padding(.horizontal, Theme.Spacing.l)
+                ScrollView(showsIndicators: false) {
+                    categoryGridContent(remainingCategories)
+                        .padding(.horizontal, Theme.Spacing.l)
+                        .padding(.bottom, Theme.Spacing.xs)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(maxHeight: .infinity)
+            }
         }
-        .scrollBounceBehavior(.basedOnSize)
         .frame(maxHeight: .infinity)
     }
 
@@ -514,7 +526,7 @@ struct EntrySheet: View {
                     .minimumScaleFactor(0.8)
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 3)
+            .padding(.vertical, 2)
             .background(selected ? Theme.accent.opacity(0.07) : Color.clear, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
         }
         .buttonStyle(SoftPressButtonStyle())
@@ -1092,7 +1104,7 @@ struct EntryKeypad: View {
                 .font(Theme.Fonts.keypad)
                 .foregroundStyle(tint ?? .primary)
                 .frame(maxWidth: .infinity)
-                .frame(height: 40)
+                .frame(height: 38)
                 .background(Theme.subtleBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
         }
         .buttonStyle(SoftPressButtonStyle())
