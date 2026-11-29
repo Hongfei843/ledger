@@ -476,7 +476,7 @@ struct EntrySheet: View {
                     LinearGradient(
                         stops: [
                             .init(color: .black, location: 0),
-                            .init(color: .black, location: 0.88),
+                            .init(color: .black, location: 0.92),
                             .init(color: .clear, location: 1)
                         ],
                         startPoint: .top,
@@ -587,28 +587,26 @@ struct EntrySheet: View {
             selection.wrappedValue = account.id
             Haptics.selection()
         } label: {
-            HStack(spacing: 6) {
+            HStack(spacing: 5) {
                 BankMarkView(
                     bankId: account.bankId,
                     fallbackEmoji: account.iconEmoji,
                     fallbackColorHex: account.colorHex,
-                    size: 18
+                    size: 16
                 )
-                VStack(alignment: .leading, spacing: 0) {
-                    HStack(spacing: 4) {
-                        Text(account.displayName).font(.caption).lineLimit(1)
-                        if account.type.isLiability {
-                            Text("负债").font(.caption2).foregroundStyle(.secondary)
-                        }
-                    }
-                    Text(AccountUsageService.subtitle(account: account, balanceMinor: balance))
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                Text(account.displayName)
+                    .font(.system(size: 12, weight: selected ? .semibold : .regular))
+                    .lineLimit(1)
+                if account.type.isLiability {
+                    Text("负债").font(.system(size: 10)).foregroundStyle(.secondary)
                 }
+                Text(AccountUsageService.subtitle(account: account, balanceMinor: balance))
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
-            .padding(.horizontal, Theme.Spacing.s)
-            .padding(.vertical, 4)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
             .background(selected ? Theme.accent.opacity(0.13) : Theme.subtleBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
