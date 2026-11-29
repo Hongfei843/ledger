@@ -754,7 +754,18 @@ struct EntrySheet: View {
         }
         .padding(.top, Theme.Spacing.xs)
         .padding(.bottom, Theme.Spacing.l)
-        .background(.regularMaterial)
+        // 原来用 .regularMaterial：深色下它会被压成一块比面板更亮的实色，和上方分类区之间出现一条硬边，
+        // 键盘按键（subtleBackground）落在材料上又几乎看不出边界。改成与页面同色 + 一条 0.5pt 分隔线，
+        // 浅深两套配色下都由 token 控制，按键对比也可预测。
+        .background {
+            Theme.pageBackground
+                .overlay(alignment: .top) {
+                    Rectangle()
+                        .fill(Theme.divider)
+                        .frame(height: 0.5)
+                }
+                .ignoresSafeArea(edges: .bottom)
+        }
     }
 
     // MARK: - 常用组合
