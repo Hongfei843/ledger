@@ -12,7 +12,7 @@ final class ImportBillRefundTests: XCTestCase {
         super.tearDown()
     }
 
-    private func makeContext() -> (ModelContext, Book, Account, Category) {
+    private func makeContext() -> (ModelContext, Book, Account, Ledger.Category) {
         let container = ModelContainerFactory.preview()
         self.container = container
         let context = container.mainContext
@@ -20,7 +20,7 @@ final class ImportBillRefundTests: XCTestCase {
         context.insert(book)
         let account = Account(bookId: book.id, name: "支付宝", type: .ewallet, openingBalanceMinor: 0)
         context.insert(account)
-        let category = Category(bookId: book.id, name: "购物", kind: .expense)
+        let category = Ledger.Category(bookId: book.id, name: "购物", kind: .expense)
         context.insert(category)
         try? context.save()
         return (context, book, account, category)

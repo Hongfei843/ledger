@@ -20,15 +20,15 @@ final class ScaleDrillTests: XCTestCase {
 
     // MARK: - 素材
 
-    private func makeCategories(bookId: UUID) -> [Category] {
+    private func makeCategories(bookId: UUID) -> [Ledger.Category] {
         let expenseNames = ["餐饮", "交通", "购物", "居住", "娱乐", "医疗", "教育", "通讯", "日用", "数码", "服饰", "其他"]
         let incomeNames = ["工资", "奖金", "分红", "卖闲置"]
-        var result: [Category] = []
+        var result: [Ledger.Category] = []
         for (index, name) in expenseNames.enumerated() {
-            result.append(Category(bookId: bookId, name: name, kind: .expense, sortOrder: index))
+            result.append(Ledger.Category(bookId: bookId, name: name, kind: .expense, sortOrder: index))
         }
         for (index, name) in incomeNames.enumerated() {
-            result.append(Category(bookId: bookId, name: name, kind: .income, sortOrder: index))
+            result.append(Ledger.Category(bookId: bookId, name: name, kind: .income, sortOrder: index))
         }
         return result
     }
@@ -45,7 +45,7 @@ final class ScaleDrillTests: XCTestCase {
     /// 1 万笔：约 82% 纯支出、10% 收入、4% 转账、4% 退款。
     /// 退款是「冲减原支出的收入流水」（`type == .income` + `refundOfTxnId`），金额恒为正——与 App 内一致。
     /// 退款刻意指向更早的某一笔支出，这样两处「反查原支出」都会被真实触发。
-    private func makeScaleFixture(count: Int = 10_000) -> (txns: [Txn], categories: [Category], claims: [Claim]) {
+    private func makeScaleFixture(count: Int = 10_000) -> (txns: [Txn], categories: [Ledger.Category], claims: [Claim]) {
         let categories = makeCategories(bookId: bookId)
         let claims = makeClaims()
         let expenseCategoryIds = categories.filter { $0.kind == .expense }.map(\.id)
@@ -349,7 +349,7 @@ final class ScaleDrillTests: XCTestCase {
         let afterTxns = try context.fetch(FetchDescriptor<Txn>())
         let afterAccounts = try context.fetch(FetchDescriptor<Account>())
         let afterClaims = try context.fetch(FetchDescriptor<Claim>())
-        let afterCategories = try context.fetch(FetchDescriptor<Category>())
+        let afterCategories = try context.fetch(FetchDescriptor<Ledger.Category>())
 
         // 1) 计数一致
         XCTAssertEqual(afterTxns.count, beforeTxns.count)
