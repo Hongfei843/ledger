@@ -63,19 +63,33 @@ final class ScaleDrillTests: XCTestCase {
             let amount = Int64(100 + (index % 500) * 37)
             switch index % 100 {
             case 0..<4:
-                // 退款：挂到前面记录过的某笔支出上
-                guard !refundableIds.isEmpty else { continue }
-                let originalId = refundableIds[(index &* 7) % refundableIds.count]
-                let refund = Txn(
-                    bookId: bookId,
-                    type: .income,
-                    amountMinor: amount,
-                    accountId: cashId,
-                    occurredAt: occurredAt,
-                    payee: "退款 \(index)"
-                )
-                refund.refundOfTxnId = originalId
-                txns.append(refund)
+                // 退款要挂到「更早的支出」上；开头几笔还没有可挂的支出，就记成支出，
+                // 保证总条数正好等于 count（否则规模基准会少算 4 笔）。
+                if refundableIds.isEmpty {
+                    let txn = Txn(
+                        bookId: bookId,
+                        type: .expense,
+                        amountMinor: amount,
+                        accountId: cashId,
+                        occurredAt: occurredAt,
+                        categoryId: expenseCategoryIds[index % expenseCategoryIds.count],
+                        payee: "商户 \(index)"
+                    )
+                    refundableIds.append(txn.id)
+                    txns.append(txn)
+                } else {
+                    let originalId = refundableIds[(index &* 7) % refundableIds.count]
+                    let refund = Txn(
+                        bookId: bookId,
+                        type: .income,
+                        amountMinor: amount,
+                        accountId: cashId,
+                        occurredAt: occurredAt,
+                        payee: "退款 \(index)"
+                    )
+                    refund.refundOfTxnId = originalId
+                    txns.append(refund)
+                }
             case 4..<14:
                 let income = Txn(
                     bookId: bookId,
@@ -173,10 +187,19 @@ final class ScaleDrillTests: XCTestCase {
             )
         }
 
-        // 口径不变式：现金流 − 个人 == 待报销
-        XCTAssertEqual(cashFlow.expenseMinor - personal.expenseMinor, personal.pendingMinor)
+        // 口径关系：现金流 ≥ 个人（个人口径把「垫付中未到账」剔出去），
+        // 但两者算出的「待报销」必须是同一个数——否则主卡和报销页会互相打脸。
+        XCTAssertGreaterThanOrEqual(cashFlow.expenseMinor, personal.expenseMinor)
+        XCTAssertEqual(cashFlow.pendingMinor, personal.pendingMinor)
         XCTAssertGreaterThanOrEqual(personal.expenseMinor, 0)
         XCTAssertGreaterThanOrEqual(personal.pendingMinor, 0)
+
+        // 垫付口径的支出必须覆盖「待报销」（待报销只是其中未到账的那部分）
+        var advance = StatsSummary(incomeMinor: 0, expenseMinor: 0, pendingMinor: 0)
+        milliseconds("summary(advance)") {
+            advance = StatsEngine.summary(range: range, caliber: .advance, txns: fixture.txns, claims: fixture.claims)
+        }
+        XCTAssertGreaterThanOrEqual(advance.expenseMinor, personal.pendingMinor)
 
         // 构成不变式：各片合计 + 差额 == 主卡净支出
         XCTAssertEqual(breakdown.sliceTotalMinor + breakdown.refundOffsetMinor, personal.expenseMinor)

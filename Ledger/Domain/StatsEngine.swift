@@ -141,12 +141,33 @@ enum StatsEngine {
         let open = openClaimIds(claims: claims)
         let claimsById = Dictionary(claims.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let txnsById = indexById(txns)
+        let scoped = txns.filter { $0.deletedAt == nil && range.contains($0.occurredAt) }
+        return summary(
+            range: range,
+            caliber: caliber,
+            scopedTxns: scoped,
+            txnsById: txnsById,
+            openClaims: open,
+            claimsById: claimsById
+        )
+    }
+
+    /// 计算主体：只遍历传入的 `scopedTxns`（已按区间筛过），但退款反查用全量 `txnsById`。
+    /// 拆出来是为了 `byMonth` 能一次建索引、按月分桶，而不是每个月都重新扫一遍全量。
+    private static func summary(
+        range: DateInterval,
+        caliber: StatsCaliber,
+        scopedTxns: [Txn],
+        txnsById: [UUID: Txn],
+        openClaims open: Set<UUID>,
+        claimsById: [UUID: Claim]
+    ) -> StatsSummary {
         var income: Int64 = 0
         var expense: Int64 = 0
         var refunded: Int64 = 0
         var pending: Int64 = 0
 
-        for txn in txns where txn.deletedAt == nil && range.contains(txn.occurredAt) {
+        for txn in scopedTxns {
             if includesIncome(txn, caliber: caliber) {
                 income += txn.amountMinor
             }
@@ -164,7 +185,7 @@ enum StatsEngine {
 
         // 待报销金额是「当期时点」的净额概念：只扣当期已发生的退款。
         // 次月才退的款不能倒回去改写上月仍待报销的金额。
-        for txn in txns where txn.deletedAt == nil && range.contains(txn.occurredAt) && RefundService.isRefund(txn) {
+        for txn in scopedTxns where RefundService.isRefund(txn) {
             guard let originalId = txn.refundOfTxnId,
                   let original = txnsById[originalId], original.deletedAt == nil,
                   range.contains(original.occurredAt),
@@ -291,13 +312,26 @@ enum StatsEngine {
         let calendar = AppCalendar.gregorian
         let anchor = AppCalendar.startOfMonth(endingAt)
 
+        // 一次建索引 + 按月分桶：原来是「每个月都重扫全量、重建 refund 索引」，
+        // 6 个月 = 6 × 1 万笔（debug 下实测 1.4 秒），数据越多越明显。
+        let open = openClaimIds(claims: claims)
+        let claimsById = Dictionary(claims.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let txnsById = indexById(txns)
+        var byMonthKey: [String: [Txn]] = [:]
+        for txn in txns where txn.deletedAt == nil {
+            byMonthKey[AppCalendar.monthKey(txn.occurredAt), default: []].append(txn)
+        }
+
         for offset in stride(from: months - 1, through: 0, by: -1) {
             guard let monthStart = calendar.date(byAdding: .month, value: -offset, to: anchor) else { continue }
+            let key = AppCalendar.monthKey(monthStart)
             let summary = summary(
                 range: AppCalendar.monthInterval(containing: monthStart),
                 caliber: caliber,
-                txns: txns,
-                claims: claims
+                scopedTxns: byMonthKey[key] ?? [],
+                txnsById: txnsById,
+                openClaims: open,
+                claimsById: claimsById
             )
             buckets.append(
                 MonthBucket(

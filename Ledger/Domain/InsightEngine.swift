@@ -25,6 +25,11 @@ enum InsightEngine {
         limit: Int = 4
     ) -> [Insight] {
         let live = txns.filter { $0.deletedAt == nil }
+        // 全量索引建一次：退款要反查原支出、分类名要反查、报销单要反查，
+        // 原来每处都 first(where:) 线性扫，1 万笔 + 400 退款时会退化成 O(n²)。
+        let txnsById = StatsEngine.indexById(live)
+        let categoriesById = Dictionary(categories.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let claimsById = Dictionary(claims.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let calendar = AppCalendar.gregorian
         let thisStart = AppCalendar.startOfMonth(monthAnchor)
         let nextStart = AppCalendar.startOfNextMonth(monthAnchor)
@@ -39,8 +44,8 @@ enum InsightEngine {
         var results: [Insight] = []
 
         // 1. 分类环比异常
-        let thisByCategory = totals(in: thisRange, txns: live)
-        let prevByCategory = totals(in: prevRange, txns: live)
+        let thisByCategory = totals(in: thisRange, txns: live, txnsById: txnsById)
+        let prevByCategory = totals(in: prevRange, txns: live, txnsById: txnsById)
 
         var jumps: [(name: String, delta: Int64, ratio: Double)] = []
         for (categoryId, amount) in thisByCategory {
@@ -49,7 +54,7 @@ enum InsightEngine {
             let delta = amount - previous
             let ratio = Double(delta) / Double(previous)
             guard delta > 20_000, ratio > 0.5 else { continue }
-            let name = categories.first { $0.id == categoryId }?.name ?? "未分类"
+            let name = categoriesById[categoryId]?.name ?? "未分类"
             jumps.append((name, delta, ratio))
         }
         jumps.sort { $0.delta > $1.delta }
@@ -88,7 +93,7 @@ enum InsightEngine {
         }
         outliers.sort { $0.txn.amountMinor > $1.txn.amountMinor }
         if let outlier = outliers.first {
-            let name = categories.first { $0.id == outlier.txn.categoryId }?.name ?? "该分类"
+            let name = categoriesById[outlier.txn.categoryId ?? UUID()]?.name ?? "该分类"
             results.append(
                 Insight(
                     id: "outlier-\(outlier.txn.id.uuidString)",
@@ -137,7 +142,7 @@ enum InsightEngine {
         let threshold = calendar.date(byAdding: .day, value: -45, to: referenceDate) ?? referenceDate
         let overdue = live.filter { txn in
             guard txn.type == .expense, txn.isReimbursable, txn.occurredAt < threshold else { return false }
-            guard let claimId = txn.claimId, let claim = claims.first(where: { $0.id == claimId && $0.deletedAt == nil }) else { return true }
+            guard let claimId = txn.claimId, let claim = claimsById[claimId], claim.deletedAt == nil else { return true }
             return claim.status == .draft
         }
         if !overdue.isEmpty {
@@ -189,7 +194,7 @@ enum InsightEngine {
             .map { $0 }
     }
 
-    private static func totals(in range: DateInterval, txns: [Txn]) -> [UUID: Int64] {
+    private static func totals(in range: DateInterval, txns: [Txn], txnsById: [UUID: Txn]) -> [UUID: Int64] {
         var result: [UUID: Int64] = [:]
         for txn in txns where txn.type == .expense && txn.source != .reimbursement && range.contains(txn.occurredAt) {
             guard let categoryId = txn.categoryId else { continue }
@@ -197,8 +202,9 @@ enum InsightEngine {
         }
         for txn in txns where RefundService.isRefund(txn) && range.contains(txn.occurredAt) {
             // 与统计页一致：退款冲减「原支出」的分类，而不是退款流水自己后来改过的分类
-            let originalCategory = txn.refundOfTxnId.flatMap { id in
-                txns.first(where: { $0.id == id && $0.deletedAt == nil })?.categoryId
+            let originalCategory = txn.refundOfTxnId.flatMap { id -> UUID? in
+                guard let original = txnsById[id], original.deletedAt == nil else { return nil }
+                return original.categoryId
             }
             guard let categoryId = originalCategory ?? txn.categoryId else { continue }
             result[categoryId, default: 0] -= txn.amountMinor
