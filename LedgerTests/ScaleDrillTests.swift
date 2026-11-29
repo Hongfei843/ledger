@@ -378,7 +378,13 @@ final class ScaleDrillTests: XCTestCase {
             XCTAssertEqual(txn.claimId, original.claimId)
             XCTAssertEqual(txn.isReimbursable, original.isReimbursable)
             XCTAssertEqual(txn.sourceRaw, original.sourceRaw)
-            XCTAssertEqual(txn.occurredAt.timeIntervalSince1970, original.occurredAt.timeIntervalSince1970, accuracy: 0.001)
+            // 备份格式的时间戳只到秒（DTO 存 Int64 秒），所以按 1 秒容差比对；
+            // 记账口径本来就按天/分钟算，亚秒精度不影响任何统计。
+            XCTAssertEqual(
+                txn.occurredAt.timeIntervalSince1970,
+                original.occurredAt.timeIntervalSince1970,
+                accuracy: 1.0
+            )
         }
 
         // 3) 每个账户余额一致、净资产一致
