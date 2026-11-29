@@ -447,13 +447,21 @@ struct EntrySheet: View {
     }
 
     /// 分类区：常用压成一行横向条，竖直空间全留给「全部」网格（至少 2 行可见）。
-    /// 两块共用同一套列宽（每列 = (可用宽度 - 3×间距) / 4），保证「常用」与「全部」格子一样大，
-    /// 视觉节奏统一；常用条右侧会露出一个内边距的宽度（16pt），提示还能横向滑。
+    /// 两块共用同一套列宽（每列 = (可用宽度 - 3×间距) / 4），保证「常用」与「全部」格子一样大。
+    /// 注意：列宽既然等于 1/4 屏，第 5 格必然正好落在右边界之外（露不出图标），
+    /// 所以「还能横滑」靠标题后的右箭头提示，而不是靠半格露出。
     private var categoryGrid: some View {
         VStack(alignment: .leading, spacing: 2) {
             if !frequentCategories.isEmpty {
-                sectionTitle("常用")
-                    .padding(.horizontal, Theme.Spacing.l)
+                HStack(spacing: 3) {
+                    sectionTitle("常用")
+                    if frequentCategories.count > CategoryGridMetrics.columns {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(.tertiary)
+                    }
+                }
+                .padding(.horizontal, Theme.Spacing.l)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: Theme.Spacing.xs) {
                         ForEach(frequentCategories, id: \.id) { category in
