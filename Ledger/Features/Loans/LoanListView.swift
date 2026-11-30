@@ -9,6 +9,7 @@ struct LoanListView: View {
     @Query private var books: [Book]
 
     @State private var showNew = false
+    @State private var editingLoanID: UUID?
 
     private var currentBookId: UUID? {
         BookScope.currentId
@@ -65,6 +66,14 @@ struct LoanListView: View {
                         } label: {
                             loanRow(loan)
                         }
+                        .swipeActions(edge: .leading) {
+                            Button {
+                                editingLoanID = loan.id
+                            } label: {
+                                Label("编辑", systemImage: "pencil")
+                            }
+                            .tint(Theme.accent)
+                        }
                     }
                 }
             }
@@ -80,6 +89,27 @@ struct LoanListView: View {
             NewLoanSheet()
                 .presentationDetents([.large])
         }
+        .sheet(isPresented: editSheetPresented) {
+            if let loan = editingLoan {
+                LoanEditSheet(loan: loan)
+                    .presentationDetents([.medium, .large])
+            }
+        }
+    }
+
+    /// K27：贷款建好之后没有编辑入口。这里只开放「不改动还款计划」的字段——
+    /// 本金/期数/利率一改，已生成的 `LoanScheduleItem` 和系统负债账户余额都会失真，
+    /// 所以这三项不在编辑页出现，页面上直接写明。
+    private var editingLoan: Loan? {
+        guard let id = editingLoanID else { return nil }
+        return loans.first { $0.id == id }
+    }
+
+    private var editSheetPresented: Binding<Bool> {
+        Binding(
+            get: { editingLoanID != nil },
+            set: { if !$0 { editingLoanID = nil } }
+        )
     }
 
     private var summaryCard: some View {
@@ -322,6 +352,112 @@ struct NewLoanSheet: View {
         }
 
         PersistenceGuard.save(context, "保存贷款")
+        NotificationService.reschedule(context: context)
+        Haptics.success()
+        dismiss()
+    }
+}
+/// K27 补齐：贷款编辑页。
+///
+/// 只改「不影响已生成还款计划」的字段：名称、放款方、还款账户、每月还款日、备注。
+/// 本金 / 期数 / 利率 / 还款方式一律只读——改它们等于重做计划，应该结清旧贷款后新建一条。
+struct LoanEditSheet: View {
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+
+    let loan: Loan
+
+    @Query private var accounts: [Account]
+    @Query private var loans: [Loan]
+
+    @State private var name: String
+    @State private var lender: String
+    @State private var dueDay: Int
+    @State private var paymentAccountId: UUID?
+    @State private var note: String
+
+    init(loan: Loan) {
+        self.loan = loan
+        _name = State(initialValue: loan.name)
+        _lender = State(initialValue: loan.lender ?? "")
+        _dueDay = State(initialValue: loan.dueDay)
+        _paymentAccountId = State(initialValue: loan.paymentAccountId)
+        _note = State(initialValue: loan.note ?? "")
+    }
+
+    private var paymentAccounts: [Account] {
+        accounts.filter {
+            $0.deletedAt == nil && !$0.isArchived && !$0.isSystem && !$0.type.isLiability
+                && $0.bookId == loan.bookId
+        }
+    }
+
+    private var canSave: Bool {
+        !name.trimmingCharacters(in: .whitespaces).isEmpty && paymentAccountId != nil
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("基本信息") {
+                    TextField("名称", text: $name)
+                    TextField("放款方（可选）", text: $lender)
+                    TextField("备注（可选）", text: $note)
+                }
+
+                Section("还款") {
+                    Picker("还款账户", selection: $paymentAccountId) {
+                        Text("请选择").tag(UUID?.none)
+                        ForEach(paymentAccounts, id: \.id) { account in
+                            Text(account.name).tag(UUID?.some(account.id))
+                        }
+                    }
+                    Stepper("每月还款日：\(dueDay) 日", value: $dueDay, in: 1...31)
+                }
+
+                Section {
+                    LabeledContent("本金", value: Money.format(loan.principalMinor))
+                    LabeledContent("剩余本金", value: Money.format(loan.outstandingPrincipalMinor))
+                    LabeledContent("年利率", value: String(format: "%.2f%%", Double(loan.annualRateBp) / 100))
+                    LabeledContent("期数", value: "\(loan.termMonths) 期")
+                } header: {
+                    Text("不可修改")
+                } footer: {
+                    Text("这几项决定已经生成的还款计划与负债账户余额；要调整请先把这笔贷款结清，再新建一条。")
+                }
+            }
+            .navigationTitle("编辑贷款")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存") { save() }
+                        .disabled(!canSave)
+                }
+            }
+        }
+    }
+
+    private func save() {
+        guard let accountId = paymentAccountId else { return }
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+
+        loan.name = trimmed
+        loan.lender = lender.trimmingCharacters(in: .whitespaces).isEmpty ? nil : lender.trimmingCharacters(in: .whitespaces)
+        loan.paymentAccountId = accountId
+        loan.dueDay = max(1, min(31, dueDay))
+        loan.note = note.trimmingCharacters(in: .whitespaces).isEmpty ? nil : note
+        loan.updatedAt = Date()
+
+        // 系统负债账户跟着贷款名走，否则资产页会出现「两张名字不一样的同一笔贷款」。
+        if let liability = accounts.first(where: { $0.linkedLoanId == loan.id && $0.deletedAt == nil }) {
+            liability.name = trimmed
+            liability.updatedAt = Date()
+        }
+
+        PersistenceGuard.save(context, "编辑贷款")
         NotificationService.reschedule(context: context)
         Haptics.success()
         dismiss()
