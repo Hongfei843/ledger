@@ -864,12 +864,17 @@ struct TransactionListView: View {
 
     private func restoreDeleted() {
         let restored = deletedBuffer
+        guard !restored.isEmpty else { return }
         let creditAccountIds = Set(restored.compactMap { $0.type == .transfer ? $0.counterAccountId : nil })
-        for txn in restored {
-            txn.deletedAt = nil
-            txn.updatedAt = Date()
+        // 撤销时让整行带着一点点回弹长回来：删除是缩掉，恢复不该是「啪」地出现。
+        // 只把状态变更包进动画，结算与存盘留在外面，避免动画帧里夹带 IO。
+        withAnimation(.spring(response: 0.36, dampingFraction: 0.72)) {
+            for txn in restored {
+                txn.deletedAt = nil
+                txn.updatedAt = Date()
+            }
+            deletedBuffer = []
         }
-        deletedBuffer = []
         let restoredIds = Set(restored.map { $0.id })
         let transactions = allTxns.filter { !restoredIds.contains($0.id) } + restored
         for accountId in creditAccountIds {

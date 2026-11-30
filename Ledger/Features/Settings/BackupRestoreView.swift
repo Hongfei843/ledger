@@ -110,7 +110,7 @@ struct BackupRestoreView: View {
             if let message {
                 Section {
                     Label(message, systemImage: "checkmark.circle.fill")
-                        .font(.callout)
+                        .font(.subheadline)
                         .foregroundStyle(Theme.accent)
                         .listRowSeparator(.hidden)
                 }
@@ -118,7 +118,7 @@ struct BackupRestoreView: View {
             if let errorMessage {
                 Section {
                     Text(errorMessage)
-                        .font(.caption)
+                        .font(.subheadline)
                         .foregroundStyle(Theme.danger)
                         .listRowSeparator(.hidden)
                 }
@@ -182,10 +182,10 @@ struct BackupRestoreView: View {
                     .background(Theme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 VStack(alignment: .leading, spacing: 3) {
                     Text(receivedName.isEmpty ? "备份文件" : receivedName)
-                        .font(.subheadline)
+                        .font(.subheadline.weight(.medium))
                         .lineLimit(1)
                     Text(receivedMetaText)
-                        .font(.caption2)
+                        .font(.caption)
                         .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
@@ -196,9 +196,11 @@ struct BackupRestoreView: View {
                 beginReceivedRestore()
             } label: {
                 Label(receivedEnvelope == nil ? "确认恢复" : "输入口令并恢复", systemImage: "lock.open")
-                    .frame(maxWidth: .infinity)
+                    .font(.callout.weight(.medium))
+                    .frame(maxWidth: .infinity, minHeight: 30)
             }
             .listRowSeparator(.hidden)
+            .listRowBackground(Theme.accent.opacity(0.13))
 
             Button("忽略这份文件") { clearReceived() }
                 .font(.footnote)
@@ -251,6 +253,7 @@ struct BackupRestoreView: View {
                 ShareLink(item: backupFileURL) {
                     Label("分享备份文件", systemImage: "square.and.arrow.up")
                         .font(.footnote)
+                        .foregroundStyle(Theme.accent)
                         .frame(maxWidth: .infinity)
                 }
                 .listRowSeparator(.hidden)
@@ -270,10 +273,12 @@ struct BackupRestoreView: View {
                 showImporter = true
             } label: {
                 Label("从备份文件恢复", systemImage: "arrow.down.doc")
+                    .font(.callout.weight(.medium))
                     .frame(maxWidth: .infinity, minHeight: 30)
             }
             .disabled(isWorking)
             .listRowSeparator(.hidden)
+            .listRowBackground(Theme.accent.opacity(0.13))
         } header: {
             Text("恢复")
         } footer: {
@@ -293,14 +298,14 @@ struct BackupRestoreView: View {
                     } label: {
                         HStack(spacing: 10) {
                             Image(systemName: file.kind.systemImage)
-                                .font(.system(size: 14))
+                                .font(.footnote)
                                 .foregroundStyle(Theme.accent)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(file.name)
                                     .font(.subheadline)
                                     .lineLimit(1)
                                 Text("\(file.sizeText) · \(file.modifiedText)")
-                                    .font(.caption2)
+                                    .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
                             Spacer(minLength: 0)
@@ -319,6 +324,7 @@ struct BackupRestoreView: View {
             } label: {
                 Label("刷新列表", systemImage: "arrow.clockwise")
                     .font(.footnote)
+                    .foregroundStyle(Theme.accent)
             }
             .listRowSeparator(.hidden)
         } header: {

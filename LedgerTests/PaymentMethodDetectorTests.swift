@@ -45,20 +45,15 @@ final class PaymentMethodDetectorTests: XCTestCase {
 }
 
 final class CategorySeedTests: XCTestCase {
-    func testExpenseCategoryNamesUniqueAndSplitUtilities() {
+    /// v9（2026-11-30）把 39 个分类收敛成 26 个：这里只守底线（不重名、不回流旧名），
+    /// 具体名单与数量断言归 CategorySchemeV9Tests。
+    func testExpenseCategoryNamesUnique() {
         let names = SeedData.expenseCategories.map { $0.name }
         XCTAssertEqual(names.count, Set(names).count, "支出分类不能重名")
-        XCTAssertTrue(names.contains("水费"))
-        XCTAssertTrue(names.contains("电费"))
-        XCTAssertTrue(names.contains("燃气费"))
-        XCTAssertFalse(names.contains("水电燃气"))
-        XCTAssertFalse(names.contains("买菜"))
-        XCTAssertFalse(names.contains("零食"))
-        XCTAssertFalse(names.contains("外卖"))
-        // 2026-11-29：扩到 39 个真正有区分度的分类（不加零食/奶茶这类与餐饮重叠的凑数项）
-        XCTAssertGreaterThanOrEqual(names.count, 38)
-        XCTAssertFalse(names.contains("咖啡奶茶"))
-        XCTAssertFalse(names.contains("买菜"))
+        XCTAssertTrue(names.contains("水电燃气"), "水费/电费/燃气费合并成一个分类")
+        XCTAssertFalse(names.contains("水费"))
+        XCTAssertFalse(names.contains("利息支出"), "利息支出已并入金融费用")
+        XCTAssertFalse(names.contains("理发"), "理发已并入生活服务")
     }
 
     /// 回归：分类种子的主题色必须互相区分，否则统计环形图会看成一片同色。
@@ -67,7 +62,10 @@ final class CategorySeedTests: XCTestCase {
         let incomeColors = SeedData.incomeCategories.map { $0.colorHex }
         XCTAssertEqual(expenseColors.count, Set(expenseColors).count, "支出分类主题色不能重复")
         XCTAssertEqual(incomeColors.count, Set(incomeColors).count, "收入分类主题色不能重复")
-        XCTAssertGreaterThanOrEqual(Set(expenseColors).count, 30)
+        XCTAssertTrue(
+            Set(expenseColors).isDisjoint(with: Set(incomeColors)),
+            "支出与收入的主题色撞了，环形图两段会融成一段"
+        )
     }
 
     func testIncomeCategoryNamesUnique() {

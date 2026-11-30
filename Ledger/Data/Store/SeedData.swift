@@ -41,9 +41,9 @@ enum SeedData {
         CategorySeed(name: "宠物", emoji: "🐱", colorHex: "8C7B45"),
         CategorySeed(name: "母婴", emoji: "🍼", colorHex: "C08A96"),
         CategorySeed(name: "保险", emoji: "🛡️", colorHex: "5A8A78"),
-        CategorySeed(name: "金融费用", emoji: "💳", colorHex: "7D8189"),
+        CategorySeed(name: "金融费用", emoji: "💳", colorHex: "6F757F"),
         CategorySeed(name: "生活服务", emoji: "✂️", colorHex: "8E6F8F"),
-        CategorySeed(name: "捐款", emoji: "🤝", colorHex: "7A8B6A"),
+        CategorySeed(name: "捐款", emoji: "🤝", colorHex: "78996E"),
         CategorySeed(name: "报销差额", emoji: "📎", colorHex: "9AA39E"),
         CategorySeed(name: "其他", emoji: "📦", colorHex: "8E8E93")
     ]
@@ -76,9 +76,9 @@ enum SeedData {
     static let incomeCategories: [CategorySeed] = [
         CategorySeed(name: "工资", emoji: "💰", colorHex: "4F7C6B"),
         CategorySeed(name: "奖金", emoji: "🏆", colorHex: "B08A3E"),
-        CategorySeed(name: "兼职", emoji: "💼", colorHex: "5B7C99"),
+        CategorySeed(name: "兼职", emoji: "💼", colorHex: "6389A6"),
         CategorySeed(name: "报销收入", emoji: "🧾", colorHex: "6E8A9B"),
-        CategorySeed(name: "投资收益", emoji: "📈", colorHex: "52715C"),
+        CategorySeed(name: "投资收益", emoji: "📈", colorHex: "4E6D63"),
         CategorySeed(name: "分红", emoji: "🍰", colorHex: "A97C3F"),
         CategorySeed(name: "利息收入", emoji: "🏦", colorHex: "8A7A5C"),
         CategorySeed(name: "红包", emoji: "🧧", colorHex: "C0605A"),
