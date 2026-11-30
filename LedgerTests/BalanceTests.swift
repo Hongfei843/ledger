@@ -108,7 +108,7 @@ final class BalanceTests: XCTestCase {
     func testLiabilityActualDebtAndSignedBalanceConversion() {
         XCTAssertEqual(BalanceService.signedBalance(fromActualInput: 1_200, accountType: .credit), -1_200)
         XCTAssertEqual(BalanceService.signedBalance(fromActualInput: -200, accountType: .credit), 200)
-        XCTAssertEqual(BalanceService.displayBalance(-1_200, accountType: .credit), 1_200)
-        XCTAssertEqual(BalanceService.displayBalance(1_200, accountType: .cash), 1_200)
+        XCTAssertEqual(BalanceService.inputBalance(-1_200, accountType: .credit), 1_200)
+        XCTAssertEqual(BalanceService.inputBalance(1_200, accountType: .cash), 1_200)
     }
 }

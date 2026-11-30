@@ -140,14 +140,13 @@ struct ReconciliationView: View {
         let actualInput = inputs[account.id].flatMap { Money.parse($0) }
         let actual = actualInput.map { BalanceService.signedBalance(fromActualInput: $0, accountType: account.type) }
         let delta = actual.map { $0 - current }
-        let displayDelta = delta.map { BalanceService.displayBalance($0, accountType: account.type) }
 
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text(account.iconEmoji)
                 Text(account.name).font(.subheadline)
                 Spacer()
-                Text(Money.format(BalanceService.displayBalance(current, accountType: account.type)))
+                Text(Money.format(current))
                     .font(.subheadline)
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
@@ -158,11 +157,11 @@ struct ReconciliationView: View {
                     .textFieldStyle(.roundedBorder)
                     .font(.subheadline)
 
-                if let displayDelta {
-                    Text(displayDelta == 0 ? "一致" : Money.format(displayDelta, showSign: true))
+                if let delta {
+                    Text(delta == 0 ? "一致" : Money.format(delta, showSign: true))
                         .font(.caption)
                         .monospacedDigit()
-                        .foregroundStyle(displayDelta == 0 ? Theme.income : Theme.warning)
+                        .foregroundStyle(delta == 0 ? Theme.income : Theme.warning)
                         .frame(width: 90, alignment: .trailing)
                 }
             }

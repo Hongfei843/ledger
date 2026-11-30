@@ -19,6 +19,10 @@ struct BankPreset: Identifiable, Hashable {
     /// 选中后推荐的账户类型
     let suggestedType: AccountType
 
+    /// 兜底预设（现金 / 其他）不是品牌：账户标记要退回中性单色类型图标，
+    /// 否则现金会顶着一块绿色「现」字，而其他账户都是灰底符号（D28）。
+    var isNeutral: Bool { id == "cash" || id == "other" }
+
     static let all: [BankPreset] = [
         // 银行
         BankPreset(id: "cmb", name: "招商银行", short: "招", colorHex: "C7000B", darkText: false, suggestedType: .debit),
@@ -106,7 +110,7 @@ struct BankMarkView: View {
                         .padding(size * 0.16)
                 }
                 .frame(width: size, height: size)
-            } else if let preset {
+            } else if let preset, !preset.isNeutral {
                 ZStack {
                     RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
                         .fill(Color(hexString: preset.colorHex))

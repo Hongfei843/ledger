@@ -38,10 +38,6 @@ struct AccountDetailView: View {
         )
     }
 
-    private var displayBalance: Int64 {
-        BalanceService.displayBalance(balance, accountType: account.type)
-    }
-
     private var billInfo: CreditCardBillInfo? {
         CreditCardBillService.info(
             for: account,
@@ -157,7 +153,7 @@ struct AccountDetailView: View {
             Text(account.type.displayName)
                 .font(.caption2)
                 .foregroundStyle(.secondary)
-            Text(Money.format(displayBalance))
+            Text(Money.format(balance))
                 .font(Theme.Fonts.amountXL)
                 .monospacedDigit()
                 .foregroundStyle(balance < 0 ? Theme.danger : .primary)
@@ -300,7 +296,7 @@ struct AccountDetailView: View {
         actualBalanceText = ""
         reconcileMessage = delta == 0
             ? "账面与实际一致，已更新对账时间"
-            : "已调整 \(Money.format(BalanceService.displayBalance(delta, accountType: account.type), showSign: true))"
+            : "已调整 \(Money.format(delta, showSign: true))"
         Haptics.success()
     }
 }

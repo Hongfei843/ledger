@@ -184,7 +184,7 @@ struct OnboardingView: View {
         Binding(
             get: {
                 balanceInputs[account.id]
-                    ?? Money.rawText(BalanceService.displayBalance(account.openingBalanceMinor, accountType: account.type))
+                    ?? Money.rawText(BalanceService.inputBalance(account.openingBalanceMinor, accountType: account.type))
             },
             set: { balanceInputs[account.id] = $0 }
         )
@@ -193,7 +193,7 @@ struct OnboardingView: View {
     private func initializeBalanceInputs() {
         for account in setupAccounts where balanceInputs[account.id] == nil {
             balanceInputs[account.id] = Money.rawText(
-                BalanceService.displayBalance(account.openingBalanceMinor, accountType: account.type)
+                BalanceService.inputBalance(account.openingBalanceMinor, accountType: account.type)
             )
         }
     }

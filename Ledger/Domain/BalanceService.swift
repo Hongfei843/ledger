@@ -103,8 +103,10 @@ enum BalanceService {
         accountType.isLiability ? -amountMinor : amountMinor
     }
 
-    /// 把内部带符号余额转为用户熟悉的展示方式：信用卡欠款显示正数。
-    static func displayBalance(_ amountMinor: Int64, accountType: AccountType) -> Int64 {
+    /// 把内部带符号余额换算回「实际欠款/期初欠款」录入框要显示的正数。
+    /// ⚠️ 只用于录入框回显。余额展示一律直接用带符号余额（负债为负），
+    /// 否则账户列表/详情/资产页会出现「欠 6000 却显示 +6,000」的假资产观感。
+    static func inputBalance(_ amountMinor: Int64, accountType: AccountType) -> Int64 {
         accountType.isLiability ? -amountMinor : amountMinor
     }
 }

@@ -177,11 +177,11 @@ final class BalanceInvariantTests: XCTestCase {
     // MARK: - 负债符号契约（编辑页与引导/对账保持一致）
 
     func testLiabilitySignRoundTrip() {
-        // 输入「实际欠款」正数 → 内部负余额 → 再展示回正数
+        // 输入「实际欠款」正数 → 内部负余额 → 录入框回显仍是正数（余额展示不走这里）
         XCTAssertEqual(BalanceService.signedBalance(fromActualInput: 5_000, accountType: .credit), -5_000)
-        XCTAssertEqual(BalanceService.displayBalance(-5_000, accountType: .credit), 5_000)
+        XCTAssertEqual(BalanceService.inputBalance(-5_000, accountType: .credit), 5_000)
         XCTAssertEqual(
-            BalanceService.displayBalance(
+            BalanceService.inputBalance(
                 BalanceService.signedBalance(fromActualInput: 12_345, accountType: .bnpl),
                 accountType: .bnpl
             ),
@@ -191,7 +191,7 @@ final class BalanceInvariantTests: XCTestCase {
 
     func testAssetSignIsIdentity() {
         XCTAssertEqual(BalanceService.signedBalance(fromActualInput: 8_000, accountType: .debit), 8_000)
-        XCTAssertEqual(BalanceService.displayBalance(8_000, accountType: .debit), 8_000)
+        XCTAssertEqual(BalanceService.inputBalance(8_000, accountType: .debit), 8_000)
         XCTAssertEqual(BalanceService.signedBalance(fromActualInput: 0, accountType: .credit), 0, "溢缴输入 0 仍为 0")
     }
 }

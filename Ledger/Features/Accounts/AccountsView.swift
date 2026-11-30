@@ -128,10 +128,10 @@ struct AccountsView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            // 与资产页统一：信用卡欠款显示为正数，避免同一账户两处符号相反。
-            Text(Money.format(BalanceService.displayBalance(balance, accountType: account.type)))
+            // 余额一律显示内部符号：负债为负、资产为正，与净资产口径一致。
+            Text(Money.format(balance))
                 .monospacedDigit()
-                .foregroundStyle(BalanceService.displayBalance(balance, accountType: account.type) < 0 ? Theme.danger : .primary)
+                .foregroundStyle(balance < 0 ? Theme.danger : .primary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
         }

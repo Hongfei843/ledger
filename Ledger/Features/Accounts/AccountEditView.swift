@@ -188,7 +188,7 @@ struct AccountEditView: View {
         type = account.type
         // 负债账户与引导/对账保持同一口径：显示「实际欠款」正数，保存时再转回内部带符号余额。
         let shownOpening = account.type.isLiability
-            ? BalanceService.displayBalance(account.openingBalanceMinor, accountType: account.type)
+            ? BalanceService.inputBalance(account.openingBalanceMinor, accountType: account.type)
             : account.openingBalanceMinor
         balanceText = Money.rawText(shownOpening)
         includeInNetWorth = account.includeInNetWorth
@@ -314,7 +314,13 @@ struct BankPickerView: View {
             dismiss()
         } label: {
             HStack(spacing: Theme.Spacing.m) {
-                BankMarkView(bankId: preset.id, fallbackEmoji: "💳", fallbackColorHex: preset.colorHex, size: 32)
+                BankMarkView(
+                    bankId: preset.id,
+                    fallbackEmoji: "💳",
+                    fallbackColorHex: preset.colorHex,
+                    accountType: preset.suggestedType,
+                    size: 32
+                )
                 Text(preset.name)
                     .foregroundStyle(.primary)
                 Spacer()

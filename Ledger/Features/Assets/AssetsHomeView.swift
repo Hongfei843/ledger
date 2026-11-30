@@ -246,7 +246,7 @@ struct AssetsHomeView: View {
                     .lineLimit(1)
             }
             Spacer()
-            Text(Money.format(BalanceService.displayBalance(balances[account.id] ?? 0, accountType: account.type)))
+            Text(Money.format(balances[account.id] ?? 0))
                 .font(Theme.Fonts.amountM)
                 .monospacedDigit()
                 .foregroundStyle((balances[account.id] ?? 0) < 0 ? Theme.danger : .primary)
