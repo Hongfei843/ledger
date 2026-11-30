@@ -118,7 +118,7 @@ struct CategoryManageView: View {
                         )
                     } label: {
                         Image(systemName: "list.bullet")
-                            .font(.system(size: 13, weight: .medium))
+                            .font(Theme.Fonts.groupTitle)
                             .foregroundStyle(Theme.accent)
                             .frame(width: 30, height: 30)
                             .background(Theme.accent.opacity(0.12), in: Circle())

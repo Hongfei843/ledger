@@ -127,6 +127,9 @@ enum Theme {
         static let title = Font.system(size: 20, weight: .bold, design: .rounded)
         /// 分组小标题（非金额场景）
         static let groupTitle = Font.system(size: 13, weight: .medium)
+    /// 页内小分组标签（记一笔的「常用 / 全部」、资产页分区名）。
+    /// 比 groupTitle 略小半档但更重，保证在一堆 caption 里还能当标题读。
+    static let sectionLabel = Font.system(size: 12, weight: .semibold)
         /// 正文
         static let body = Font.system(size: 15)
     }

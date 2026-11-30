@@ -517,7 +517,7 @@ struct EntrySheet: View {
 
     private func sectionTitle(_ text: String) -> some View {
         Text(text)
-            .font(.caption2)
+            .font(Theme.Fonts.sectionLabel)
             .foregroundStyle(.secondary)
             .padding(.top, 2)
     }

@@ -156,7 +156,7 @@ struct StatsView: View {
                 MonthlyReportView(month: monthAnchor)
             } label: {
                 Label("月报", systemImage: "doc.text")
-                    .font(.system(size: 13, weight: .medium))
+                    .font(Theme.Fonts.groupTitle)
             }
             .foregroundStyle(.primary)
             .toolbarCapsuleStyle()
