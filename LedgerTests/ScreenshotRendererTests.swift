@@ -4,7 +4,7 @@ import SwiftData
 import UIKit
 @testable import Ledger
 
-/// CI 截图管线：在模拟器里用 ImageRenderer 把 8 个关键页面渲染成 PNG，
+/// CI 截图管线：在模拟器里用 ImageRenderer 把 10 个关键页面渲染成 PNG，
 /// 写到仓库根目录的 preview-shots/（由 workflow 上传为 artifact，供肉眼检查视觉迭代）。
 /// 任何单页渲染失败都不应让测试套件崩掉——记入 manifest，只有「全部失败」才 XCTFail。
 final class ScreenshotRendererTests: XCTestCase {
@@ -257,6 +257,10 @@ final class ScreenshotRendererTests: XCTestCase {
                 ("06-entry-\(suffix)", withContainer(AnyView(EntrySheet()))),
                 ("07-account-\(suffix)", withContainer(AnyView(AccountDetailView(account: creditAccount)))),
                 ("08-txn-\(suffix)", withContainer(AnyView(TxnDetailView(txn: sampleTxn)))),
+                // 备份与恢复页没有自己的 Tab，却常被吐槽「字号大小不一、排版乱」，
+                // 放进截图管线才能每轮 CI 直接看，而不是等用户装完再发现。
+                ("09-backup-\(suffix)", withContainer(AnyView(BackupRestoreView()))),
+                ("10-categories-\(suffix)", withContainer(AnyView(CategoryManageView()))),
             ]
             for (name, view) in pages {
                 results.append((name, render(name, scheme: scheme, content: view)))
@@ -269,7 +273,10 @@ final class ScreenshotRendererTests: XCTestCase {
         }
         try? manifest.write(to: Self.outputRoot.appendingPathComponent("manifest.txt"), atomically: true, encoding: .utf8)
 
-        let succeeded = results.filter { $0.1 }.count
-        XCTAssertGreaterThan(succeeded, 0, "至少应渲染出一张预览图；全部失败说明渲染链路坏了，先修它")
+        let failed = results.filter { !$0.1 }.map(\.0)
+        // 之前只断言「至少成功一张」，于是某页渲染挂了也照样绿。
+        // 现在逐页要求成功：失败的名字会直接出现在 CI 日志里，截图管线才是真的守门。
+        XCTAssertTrue(failed.isEmpty, "以下页面渲染失败：\(failed.joined(separator: ", "))")
+        XCTAssertGreaterThan(results.count, 0, "截图管线跑空了")
     }
 }
