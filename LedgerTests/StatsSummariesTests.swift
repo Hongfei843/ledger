@@ -101,9 +101,9 @@ final class StatsSummariesTests: XCTestCase {
         let closed = makeClaim(.closed)
 
         var txns: [Txn] = [
-            makeTxn(.expense, 30_000, on: day(-2), claimId: draft.id, reimb: true),
-            makeTxn(.expense, 12_000, on: day(-3), claimId: reimbursed.id, reimb: true),
-            makeTxn(.expense, 8_000, on: day(-4), claimId: closed.id, reimb: true),
+            makeTxn(.expense, 30_000, on: day(-2), reimb: true, claimId: draft.id),
+            makeTxn(.expense, 12_000, on: day(-3), reimb: true, claimId: reimbursed.id),
+            makeTxn(.expense, 8_000, on: day(-4), reimb: true, claimId: closed.id),
             makeTxn(.expense, 25_000, on: day(-1)),
             makeTxn(.income, 500_000, on: day(-5)),
             // 报销到账：不算新支出，个人口径里算「报销到账」那笔差额
@@ -121,7 +121,7 @@ final class StatsSummariesTests: XCTestCase {
     func testRefundFromPreviousMonth() {
         let draft = makeClaim(.draft)
         let lastMonth = calendar.date(byAdding: .month, value: -1, to: Date()) ?? Date()
-        let original = makeTxn(.expense, 40_000, on: lastMonth, claimId: draft.id, reimb: true)
+        let original = makeTxn(.expense, 40_000, on: lastMonth, reimb: true, claimId: draft.id)
         let refund = makeTxn(.income, 10_000, on: day(0), refundOf: original.id)
         let txns = [original, refund]
 

@@ -26,10 +26,24 @@ enum AIExportBuilder {
     }()
 
     static func makePackage(_ input: Input) throws -> URL {
+        let monthKey = AppCalendar.monthKey(input.range.start)
+        let data = ZipWriter.archive(try packageEntries(input: input))
+        let fileName = "ai-pack-\(monthKey).zip"
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(fileName)
+        try data.write(to: url, options: .atomic)
+        return url
+    }
+
+    /// 包内每个文件的内容（不落盘、不压缩）。
+    /// 拆出来给测试用：脱敏是否真的生效，必须直接看每个文件的字节，而不是看 README 的承诺。
+    static func packageEntries(input: Input) throws -> [ZipEntry] {
         let liveTxns = input.transactions.filter { $0.deletedAt == nil }
         let scoped = liveTxns.filter { input.range.contains($0.occurredAt) }
-        let monthKey = AppCalendar.monthKey(input.range.start)
+        return try packageEntries(input: input, liveTxns: liveTxns, scoped: scoped)
+    }
 
+    private static func packageEntries(input: Input, liveTxns: [Txn], scoped: [Txn]) throws -> [ZipEntry] {
+        let monthKey = AppCalendar.monthKey(input.range.start)
         let summary = StatsEngine.summary(
             range: input.range,
             caliber: .personal,
@@ -51,10 +65,9 @@ enum AIExportBuilder {
             claims: input.claims,
             caliber: .personal
         )
-
         let displayAccounts = accountNames(input: input)
 
-        let entries: [ZipEntry] = [
+        return [
             ZipEntry(name: "00-README.md", data: readmeData()),
             ZipEntry(name: "01-summary.md", data: summaryMarkdown(input: input, summary: summary, slices: slices, months: months, monthKey: monthKey, scoped: scoped).data(using: .utf8) ?? Data()),
             ZipEntry(name: "02-summary.json", data: try summaryJSON(input: input, summary: summary, slices: slices, months: months, monthKey: monthKey)),
@@ -64,12 +77,6 @@ enum AIExportBuilder {
             ZipEntry(name: "06-accounts.csv", data: accountsCSV(input: input, liveTxns: liveTxns, names: displayAccounts).data(using: .utf8) ?? Data()),
             ZipEntry(name: "07-backup.json", data: try backupJSON(input: input))
         ]
-
-        let data = ZipWriter.archive(entries)
-        let fileName = "ai-pack-\(monthKey).zip"
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(fileName)
-        try data.write(to: url, options: .atomic)
-        return url
     }
 
     // MARK: - 名称映射（脱敏用）
@@ -335,7 +342,9 @@ enum AIExportBuilder {
                 "accountId": txn.accountId.uuidString,
                 "categoryId": txn.categoryId?.uuidString ?? "",
                 "occurredAt": isoFormatter.string(from: txn.occurredAt),
-                "note": txn.note ?? "",
+                // 脱敏时必须和 CSV 走同一个 note() 出口：备份 JSON 也是这个包的一部分，
+                // 之前这里直接写 txn.note，导致「已脱敏」的包里仍留着原始备注。
+                "note": note(txn, redacted: input.redacted),
                 "isReimbursable": txn.isReimbursable,
                 "refundOfTxnId": txn.refundOfTxnId?.uuidString ?? "",
                 "source": txn.source.rawValue
