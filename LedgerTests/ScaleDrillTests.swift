@@ -10,11 +10,11 @@ import Foundation
 /// 阈值按 debug `-Onone` 放宽（CI 跑测试构建，比真机 Release 慢一个量级），
 /// 目的不是卡毫秒数，而是拦住「加法变乘法」这类数量级退化。
 final class ScaleDrillTests: XCTestCase {
-    /// 刻意放得比真机允许值宽：只用来发现二次复杂度。
-    private let statsBudget: Double = 2_000
-    private let groupingBudget: Double = 1_000
-    private let insightBudget: Double = 1_500
-
+    /// 刻意放得比真机允许值宽很多：只用来发现「变成平方复杂度」，不用于卡具体毫秒。
+    /// CI runner 之间的抖动可达 2–3 倍（2026-12-01 run 247 整套跑了 257s，其它轮 133s），这里留够余量。
+    private let statsBudget: Double = 3_000
+    private let groupingBudget: Double = 1_500
+    private let insightBudget: Double = 3_000
     private let bookId = UUID()
     private let cashId = UUID()
     private let cardId = UUID()
