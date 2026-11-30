@@ -157,7 +157,10 @@ struct RootTabView: View {
         }
     }
 
-    var body: some View {
+    var body: some View { bodyStage2 }
+
+    /// 第一段：Tab 骨架与文件分享壳。
+    private var bodyStage1: some View {
         // 不再使用系统 TabView，避免 iOS 26 即使隐藏 tabItem 仍残留空白胶囊背景。
         // 五页常驻可保留各自的导航与滚动状态，非当前页不接收触摸和辅助功能焦点。
         // 五页单独拆成 tabsView：整串修饰符放在一个表达式里会让类型检查超时（CI 225 实测）。
@@ -193,6 +196,11 @@ struct RootTabView: View {
                 .padding(.top, 6)
             }
         }
+    }
+
+    /// 第二段：弹窗、锁屏、生命周期。拆两段避免单个表达式类型检查超时（CI 226 实测）。
+    private var bodyStage2: some View {
+        bodyStage1
         .sheet(item: $importDraft) { draft in
             EntrySheet(prefill: EntrySheetPrefill(draft: draft))
                 .presentationDetents([.large])
