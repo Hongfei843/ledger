@@ -43,7 +43,7 @@ struct CategoryManageView: View {
                 Section("已归档") {
                     ForEach(archived, id: \.id) { category in
                         HStack {
-                            Text(category.iconEmoji)
+                            CategoryIconView(category: category, size: 24)
                             Text(category.name)
                                 .foregroundStyle(.secondary)
                             Spacer()
@@ -92,7 +92,7 @@ struct CategoryManageView: View {
                         editing = category
                     } label: {
                         HStack(spacing: Theme.Spacing.s) {
-                            Text(category.iconEmoji)
+                            CategoryIconView(category: category, size: 30)
                             Text(category.name)
                                 .foregroundStyle(.primary)
                             Spacer()
@@ -120,8 +120,8 @@ struct CategoryManageView: View {
                         Image(systemName: "list.bullet")
                             .font(Theme.Fonts.groupTitle)
                             .foregroundStyle(Theme.accent)
-                            .frame(width: 30, height: 30)
-                            .background(Theme.accent.opacity(0.12), in: Circle())
+                            .frame(width: 26, height: 26)
+                            .background(Theme.accent.opacity(0.10), in: Circle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("查看该分类的条目")
