@@ -367,13 +367,17 @@ struct TransactionListView: View {
                             }
                         }
                     } header: {
-                        HStack {
+                        // 日汇总不再靠右：右下角常驻「记一笔」悬浮按钮，靠右的
+                        // 「支出 ¥45.50」会被按钮压住（截图上肉眼可见）。
+                        // 改成紧跟日期，任何滚动位置都不会被挡。
+                        HStack(spacing: 6) {
                             Text(AppCalendar.dayTitle(group.day))
-                            Spacer()
                             if group.expenseMinor > 0 {
+                                Text("·")
                                 Text("支出 \(Money.format(group.expenseMinor))")
                                     .monospacedDigit()
                             }
+                            Spacer(minLength: 0)
                         }
                         .font(.caption.weight(.medium))
                         .foregroundStyle(.secondary)
