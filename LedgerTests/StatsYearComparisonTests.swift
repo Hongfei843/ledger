@@ -17,7 +17,11 @@ final class StatsYearComparisonTests: XCTestCase {
         XCTAssertEqual(start.year, 2025)
         XCTAssertEqual(start.month, 11)
         XCTAssertEqual(start.day, 1)
-        XCTAssertEqual(interval.end, date(2025, 12, 1), "去年同月的区间应当正好是 2025-11-01 ..< 2025-12-01")
+        let end = calendar.dateComponents([.year, .month, .day, .hour], from: interval.end)
+        XCTAssertEqual(end.year, 2025)
+        XCTAssertEqual(end.month, 12)
+        XCTAssertEqual(end.day, 1)
+        XCTAssertEqual(end.hour, 0, "区间右开在 2025-12-01 00:00，不含整点 12:00 的测试日期")
     }
 
     func testPreviousYearIntervalKeepsJanuaryBoundary() {
