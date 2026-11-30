@@ -37,10 +37,7 @@ enum TxnSource: String, Codable {
 @Model
 final class Txn {
     // 业务索引（iOS 18 SwiftData `#Index`）：把 @Query 的全表扫描变成索引扫描，K9。
-    #Index<Txn>([\.bookId, \.occurredAt])
-    #Index<Txn>([\.accountId, \.occurredAt])
-    #Index<Txn>([\.categoryId])
-    #Index<Txn>([\.claimId])
+    #Index<Txn>([\.bookId, \.occurredAt], [\.accountId, \.occurredAt], [\.categoryId], [\.claimId])
 
     @Attribute(.unique) var id: UUID
     var bookId: UUID
