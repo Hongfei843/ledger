@@ -76,6 +76,56 @@ final class BalanceTests: XCTestCase {
         XCTAssertEqual(balance, 10000)
     }
 
+    /// 详情页/明细页的「撤销删除」是把 `deletedAt` 置回 nil，不是新建一条。
+    /// 这条路径如果漏了，用户会看到余额少了一笔且再也补不回来，所以单独钉死。
+    func testRestoringDeletedTransactionBringsBalanceBack() {
+        let account = makeAccount(opening: 100000)
+        let expense = Txn(bookId: UUID(), type: .expense, amountMinor: 2500, accountId: account.id)
+
+        XCTAssertEqual(balance(of: account, [expense]), 97500)
+        expense.deletedAt = Date()
+        XCTAssertEqual(balance(of: account, [expense]), 100000)
+
+        expense.deletedAt = nil
+        XCTAssertEqual(balance(of: account, [expense]), 97500, "撤销删除后余额必须回到删之前")
+
+        // 转账要两边一起回：转出方减、转入方加
+        let other = makeAccount(opening: 0)
+        let transfer = Txn(
+            bookId: UUID(),
+            type: .transfer,
+            amountMinor: 8000,
+            accountId: account.id,
+            counterAccountId: other.id
+        )
+        transfer.deletedAt = Date()
+        XCTAssertEqual(balance(of: account, [transfer]), 100000)
+        XCTAssertEqual(balance(of: other, [transfer]), 0)
+
+        transfer.deletedAt = nil
+        XCTAssertEqual(balance(of: account, [transfer]), 92000)
+        XCTAssertEqual(balance(of: other, [transfer]), 8000)
+    }
+
+    /// 账户缓存余额是列表页直接读的字段，撤销删除后必须跟着刷新，
+    /// 否则列表还显示旧值，直到下一次全量刷新才纠正。
+    func testRefreshWritesCachedBalanceAfterRestore() {
+        let account = makeAccount(opening: 50000)
+        let expense = Txn(bookId: UUID(), type: .expense, amountMinor: 12000, accountId: account.id)
+
+        expense.deletedAt = Date()
+        BalanceService.refresh(account: account, transactions: [expense])
+        XCTAssertEqual(account.cachedBalanceMinor, 50000)
+
+        expense.deletedAt = nil
+        BalanceService.refresh(account: account, transactions: [expense])
+        XCTAssertEqual(account.cachedBalanceMinor, 38000)
+    }
+
+    private func balance(of account: Account, _ txns: [Txn]) -> Int64 {
+        BalanceService.balance(of: account, transactions: txns, openingBalanceMinor: account.openingBalanceMinor)
+    }
+
     func testTotalsAreConsistentAndScopedToBook() {
         let bookA = UUID()
         let bookB = UUID()
