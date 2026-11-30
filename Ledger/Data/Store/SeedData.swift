@@ -13,51 +13,64 @@ enum SeedData {
     }
 
     private static let versionKey = "seed.categories.version"
-    /// 8：补齐分类主题色 + 扩充到 39 支出 / 11 收入（2026-11-29）
-    static let currentVersion = 8
+    /// 9：分类体系重做（2026-11-30）——39 → 26 支出，按「餐饮 / 居家 / 生活 / 财务」四段排序，
+    /// 低频小额与语义重叠的旧分类按 `categoryMerges` 合并，历史条目改挂到新分类。
+    static let currentVersion = 9
 
-    /// 支出分类：39 个，按「日常先、结构后」排序。
-    /// 扩充原则（用户 2026-11-29 要求）：只加真有区分度的，不加「餐饮 / 零食 / 奶茶」这类互相重叠的凑数项。
+    /// 支出分类：26 个。原则（用户 2026-11-30）：一个分类要能被一句话说清；
+    /// 低频小额不单独占位（理发→生活服务、快递→购物）；语义重叠一律合并（维修+家政、水电燃气三项、教育+书籍、利息+手续费+税费）。
     static let expenseCategories: [CategorySeed] = [
         CategorySeed(name: "餐饮", emoji: "🍜", colorHex: "B4644A"),
+        CategorySeed(name: "买菜", emoji: "🥬", colorHex: "6E8B5B"),
+        CategorySeed(name: "日用", emoji: "🧻", colorHex: "7E8B54"),
         CategorySeed(name: "交通", emoji: "🚇", colorHex: "5B7C99"),
         CategorySeed(name: "打车", emoji: "🚕", colorHex: "6A8BA3"),
-        CategorySeed(name: "加油", emoji: "⛽️", colorHex: "B7863F"),
-        CategorySeed(name: "购物", emoji: "🛍️", colorHex: "A8768C"),
-        CategorySeed(name: "服饰", emoji: "👕", colorHex: "9B6B8A"),
-        CategorySeed(name: "美妆", emoji: "💄", colorHex: "C2868E"),
-        CategorySeed(name: "日用", emoji: "🧻", colorHex: "7E8B54"),
-        CategorySeed(name: "数码", emoji: "💻", colorHex: "55708C"),
-        CategorySeed(name: "家电", emoji: "📺", colorHex: "6C7F8E"),
-        CategorySeed(name: "居住", emoji: "🏠", colorHex: "9C8467"),
-        CategorySeed(name: "房租", emoji: "🔑", colorHex: "A9673C"),
-        CategorySeed(name: "水费", emoji: "🚰", colorHex: "5A6E9B"),
-        CategorySeed(name: "电费", emoji: "⚡", colorHex: "B08A3E"),
-        CategorySeed(name: "燃气费", emoji: "🔥", colorHex: "C0703F"),
-        CategorySeed(name: "物业费", emoji: "🏢", colorHex: "6E7A85"),
-        CategorySeed(name: "维修", emoji: "🔧", colorHex: "7A7F86"),
-        CategorySeed(name: "家政", emoji: "🧹", colorHex: "7F8E7A"),
+        CategorySeed(name: "加油充电", emoji: "⛽️", colorHex: "B7863F"),
+        CategorySeed(name: "房租", emoji: "🏠", colorHex: "9C8467"),
+        CategorySeed(name: "水电燃气", emoji: "💡", colorHex: "5A6E9B"),
+        CategorySeed(name: "居家维修", emoji: "🔧", colorHex: "7A7F86"),
         CategorySeed(name: "通讯", emoji: "📱", colorHex: "5E8A82"),
+        CategorySeed(name: "购物", emoji: "🛍️", colorHex: "A8768C"),
         CategorySeed(name: "娱乐", emoji: "🎮", colorHex: "8A6FA8"),
-        CategorySeed(name: "医疗", emoji: "💊", colorHex: "B07C7C"),
-        CategorySeed(name: "教育", emoji: "📚", colorHex: "4F7C8B"),
-        CategorySeed(name: "书籍", emoji: "📖", colorHex: "8A7B5C"),
-        CategorySeed(name: "人情", emoji: "🎁", colorHex: "B57491"),
-        CategorySeed(name: "旅行", emoji: "✈️", colorHex: "4E8FA8"),
-        CategorySeed(name: "住宿", emoji: "🏨", colorHex: "5E7A8F"),
-        CategorySeed(name: "宠物", emoji: "🐱", colorHex: "8C7B45"),
-        CategorySeed(name: "母婴", emoji: "🍼", colorHex: "C08A96"),
         CategorySeed(name: "订阅服务", emoji: "🔔", colorHex: "7B6E8A"),
         CategorySeed(name: "运动健身", emoji: "🏃", colorHex: "52715C"),
-        CategorySeed(name: "快递", emoji: "📦", colorHex: "8B7E6E"),
-        CategorySeed(name: "捐款", emoji: "🤝", colorHex: "7A8B6A"),
-        CategorySeed(name: "利息支出", emoji: "🏦", colorHex: "8A6F5C"),
-        CategorySeed(name: "手续费", emoji: "🧾", colorHex: "7D8189"),
+        CategorySeed(name: "医疗", emoji: "💊", colorHex: "B07C7C"),
+        CategorySeed(name: "学习", emoji: "📚", colorHex: "4F7C8B"),
+        CategorySeed(name: "旅行", emoji: "✈️", colorHex: "4E8FA8"),
+        CategorySeed(name: "人情", emoji: "🎁", colorHex: "B57491"),
+        CategorySeed(name: "宠物", emoji: "🐱", colorHex: "8C7B45"),
+        CategorySeed(name: "母婴", emoji: "🍼", colorHex: "C08A96"),
         CategorySeed(name: "保险", emoji: "🛡️", colorHex: "5A8A78"),
-        CategorySeed(name: "税费", emoji: "📊", colorHex: "8A7A5C"),
-        CategorySeed(name: "理发", emoji: "💈", colorHex: "8E6F8F"),
+        CategorySeed(name: "金融费用", emoji: "💳", colorHex: "7D8189"),
+        CategorySeed(name: "生活服务", emoji: "✂️", colorHex: "8E6F8F"),
+        CategorySeed(name: "捐款", emoji: "🤝", colorHex: "7A8B6A"),
         CategorySeed(name: "报销差额", emoji: "📎", colorHex: "9AA39E"),
         CategorySeed(name: "其他", emoji: "📦", colorHex: "8E8E93")
+    ]
+
+    /// 旧分类名 → 新分类名（v9 合并表）。名字是唯一可靠的识别键：
+    /// 旧类被软删，历史流水改挂到新类，统计口径与环形图颜色都不跳。
+    static let categoryMerges: [String: String] = [
+        "居住": "房租",
+        "物业费": "房租",
+        "水费": "水电燃气",
+        "电费": "水电燃气",
+        "燃气费": "水电燃气",
+        "维修": "居家维修",
+        "家政": "居家维修",
+        "服饰": "购物",
+        "美妆": "购物",
+        "数码": "购物",
+        "家电": "购物",
+        "快递": "购物",
+        "教育": "学习",
+        "书籍": "学习",
+        "住宿": "旅行",
+        "利息支出": "金融费用",
+        "手续费": "金融费用",
+        "税费": "金融费用",
+        "理发": "生活服务",
+        "加油": "加油充电"
     ]
 
     static let incomeCategories: [CategorySeed] = [
@@ -144,6 +157,9 @@ enum SeedData {
     /// 同时把「还没有主题色」（默认灰蓝或空）的分类补上 seed 色，
     /// 否则统计环形图会全部同色（batch 57 修复的正是这个回退）。
     private static func topUpCategories(context: ModelContext, bookId: UUID) {
+        // 0) v9 合并必须先做：历史流水改挂到新分类、旧分类软删。
+        //    先合并再补缺失，否则下面按 seed 名单补类时会把刚合并掉的旧名字又建一遍。
+        mergeLegacyCategories(context: context, bookId: bookId)
         let existing = ((try? context.fetch(FetchDescriptor<Category>())) ?? []).filter { $0.bookId == bookId }
         // 归档分类也算「已存在」：否则 seed 升级或新建账本时会把归档项复活成同名重复分类。
         let existingExpense = Set(existing.filter { $0.kind == .expense && $0.deletedAt == nil }.map { $0.name })
@@ -158,6 +174,17 @@ enum SeedData {
         where category.colorHex.isEmpty || category.colorHex == "5B7C99" || category.colorHex == "8E8E93" {
             if let hex = colorByName[category.name] {
                 category.colorHex = hex
+                category.updatedAt = Date()
+            }
+        }
+        // 1b) 再补图标：老数据里 iconEmoji 为空的分类（真机上「家政没图标」就是这个）
+        let emojiByName = Dictionary(
+            (expenseCategories + incomeCategories).map { ($0.name, $0.emoji) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        for category in existing where category.iconEmoji.isEmpty {
+            if let emoji = emojiByName[category.name] {
+                category.iconEmoji = emoji
                 category.updatedAt = Date()
             }
         }
@@ -193,5 +220,54 @@ enum SeedData {
         }
 
         PersistenceGuard.save(context, "写入默认数据")
+    }
+
+    /// v9 分类合并：按 `categoryMerges` 把旧分类并到新分类。
+    /// 只认表里写死的旧 seed 名，且只处理「支出 + 未软删」，自建分类不会被误并；
+    /// 流水改挂用 id 比较（不查名字），历史条目一条不丢。
+    private static func mergeLegacyCategories(context: ModelContext, bookId: UUID) {
+        let categories = ((try? context.fetch(FetchDescriptor<Category>())) ?? []).filter { $0.bookId == bookId }
+        var active: [String: Category] = [:]
+        for category in categories where category.kind == .expense && category.deletedAt == nil {
+            active[category.name] = category
+        }
+        guard !active.isEmpty else { return }
+
+        let txns = ((try? context.fetch(FetchDescriptor<Txn>())) ?? []).filter { $0.bookId == bookId }
+        var changed = false
+        for (oldName, newName) in categoryMerges.sorted(by: { $0.key < $1.key }) {
+            guard oldName != newName, let old = active[oldName] else { continue }
+            let target: Category
+            if let existing = active[newName] {
+                target = existing
+            } else if let seed = expenseCategories.first(where: { $0.name == newName }) {
+                let created = Category(
+                    bookId: bookId,
+                    name: seed.name,
+                    kind: .expense,
+                    iconEmoji: seed.emoji,
+                    colorHex: seed.colorHex,
+                    sortOrder: old.sortOrder
+                )
+                context.insert(created)
+                active[newName] = created
+                target = created
+            } else {
+                continue
+            }
+            let oldId = old.id
+            let targetId = target.id
+            for txn in txns where txn.categoryId == oldId {
+                txn.categoryId = targetId
+                txn.updatedAt = Date()
+            }
+            old.deletedAt = Date()
+            old.updatedAt = Date()
+            active[oldName] = nil
+            changed = true
+        }
+        if changed {
+            PersistenceGuard.save(context, "合并分类")
+        }
     }
 }

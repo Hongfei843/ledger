@@ -191,7 +191,8 @@ struct LoanDetailView: View {
         // 利息与手续费：支出
         let cost = item.interestMinor + item.feeMinor
         if cost > 0 {
-            let interestCategory = categories.first { $0.name == "利息支出" && $0.kind == .expense }
+            // v9 起「利息支出 / 手续费」合并为「金融费用」，这里按新名字找；找不到再退回旧名字（兼容未迁移的账本）。
+            let interestCategory = categories.first { ($0.name == "金融费用" || $0.name == "利息支出") && $0.kind == .expense }
             let expense = Txn(
                 bookId: bookId,
                 type: .expense,

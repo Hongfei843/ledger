@@ -9,25 +9,32 @@ enum CategoryMatcher {
         let target: String
     }
 
-    /// 支出侧关键词 → 目标分类
+    /// 支出侧关键词 → 目标分类（目标名必须与 `SeedData.expenseCategories` 完全一致）
     private static let expenseRules: [Rule] = [
-        Rule(keywords: ["餐饮", "美食", "外卖", "咖啡", "奶茶", "零食", "买菜", "水果", "正餐", "早餐", "午餐", "晚餐", "夜宵", "烟酒", "食品"], target: "餐饮"),
-        Rule(keywords: ["交通", "打车", "地铁", "公交", "加油", "停车", "过路", "高铁", "火车", "机票", "滴滴"], target: "交通"),
-        Rule(keywords: ["购物", "服饰", "衣服", "美妆", "化妆", "数码", "电商", "家装", "家具", "家电", "鞋"], target: "购物"),
-        Rule(keywords: ["日用", "生活用品", "超市", "清洁", "纸品"], target: "日用"),
-        Rule(keywords: ["居住", "房租", "物业", "水电", "电费", "水费", "燃气", "宽带", "暖气", "维修"], target: "居住"),
-        Rule(keywords: ["通讯", "话费", "流量", "手机费"], target: "通讯"),
-        Rule(keywords: ["娱乐", "电影", "游戏", "健身", "运动", "演出", "KTV", "旅游娱乐"], target: "娱乐"),
-        Rule(keywords: ["医疗", "药品", "体检", "医院", "挂号", "看病", "牙"], target: "医疗"),
-        Rule(keywords: ["教育", "书籍", "课程", "培训", "学费", "考试", "文具"], target: "教育"),
-        Rule(keywords: ["人情", "礼金", "送礼", "红包", "婚礼", "份子"], target: "人情"),
+        Rule(keywords: ["餐饮", "美食", "外卖", "咖啡", "奶茶", "零食", "正餐", "早餐", "午餐", "晚餐", "夜宵", "烟酒", "食品"], target: "餐饮"),
+        Rule(keywords: ["买菜", "生鲜", "水果", "菜市场", "农贸"], target: "买菜"),
+        Rule(keywords: ["日用", "生活用品", "超市", "清洁", "纸品", "洗护"], target: "日用"),
+        Rule(keywords: ["交通", "地铁", "公交", "停车", "过路", "高铁", "火车", "机票", "滴滴"], target: "交通"),
+        Rule(keywords: ["打车", "网约车", "出租"], target: "打车"),
+        Rule(keywords: ["加油", "充电", "油费"], target: "加油充电"),
+        Rule(keywords: ["房租", "租金", "物业", "房贷"], target: "房租"),
+        Rule(keywords: ["水电", "电费", "水费", "燃气", "暖气"], target: "水电燃气"),
+        Rule(keywords: ["维修", "家政", "搬家", "保洁", "装修"], target: "居家维修"),
+        Rule(keywords: ["通讯", "话费", "流量", "手机费", "宽带"], target: "通讯"),
+        Rule(keywords: ["购物", "服饰", "衣服", "美妆", "化妆", "数码", "电商", "家装", "家具", "家电", "鞋", "快递"], target: "购物"),
+        Rule(keywords: ["娱乐", "电影", "游戏", "演出", "KTV", "酒吧"], target: "娱乐"),
+        Rule(keywords: ["健身", "运动", "瑜伽", "游泳", "球场"], target: "运动健身"),
+        Rule(keywords: ["医疗", "药品", "体检", "医院", "挂号", "看病", "牙", "诊所"], target: "医疗"),
+        Rule(keywords: ["教育", "书籍", "课程", "培训", "学费", "考试", "文具", "书"], target: "学习"),
         Rule(keywords: ["旅行", "旅游", "住宿", "酒店", "民宿", "景点", "门票"], target: "旅行"),
+        Rule(keywords: ["人情", "礼金", "送礼", "红包", "婚礼", "份子"], target: "人情"),
         Rule(keywords: ["宠物", "猫", "狗", "宠物医院"], target: "宠物"),
+        Rule(keywords: ["母婴", "奶粉", "尿布", "婴儿"], target: "母婴"),
         Rule(keywords: ["订阅", "会员", "App", "软件", "服务费"], target: "订阅服务"),
-        Rule(keywords: ["利息", "房贷利息", "贷款利息"], target: "利息支出"),
-        Rule(keywords: ["手续费", "服务手续费", "提现费"], target: "手续费"),
         Rule(keywords: ["保险", "保费"], target: "保险"),
-        Rule(keywords: ["税", "个税", "税费", "罚款"], target: "税费"),
+        Rule(keywords: ["利息", "手续费", "年费", "提现费", "税费", "个税", "税", "罚款", "滞纳金"], target: "金融费用"),
+        Rule(keywords: ["理发", "洗衣", "修鞋", "洗鞋", "美容美发"], target: "生活服务"),
+        Rule(keywords: ["捐款", "捐助", "慈善"], target: "捐款"),
         Rule(keywords: ["报销差额", "差额"], target: "报销差额")
     ]
 

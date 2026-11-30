@@ -5,7 +5,7 @@ final class CategoryMatcherTests: XCTestCase {
     private let bookId = UUID()
 
     private func categories() -> [Ledger.Category] {
-        ["餐饮", "交通", "购物", "居住", "通讯", "娱乐", "医疗", "教育", "人情", "旅行", "宠物", "订阅服务", "手续费", "税费", "其他"]
+        ["餐饮", "买菜", "交通", "打车", "购物", "房租", "水电燃气", "通讯", "娱乐", "医疗", "学习", "人情", "旅行", "宠物", "订阅服务", "金融费用", "生活服务", "其他"]
             .map { Ledger.Category(bookId: bookId, name: $0, kind: .expense) }
     }
 
@@ -19,8 +19,10 @@ final class CategoryMatcherTests: XCTestCase {
         let pool = categories()
         XCTAssertEqual(CategoryMatcher.match(name: "咖啡奶茶", kind: .expense, categories: pool)?.name, "餐饮")
         XCTAssertEqual(CategoryMatcher.match(name: "App 订阅", kind: .expense, categories: pool)?.name, "订阅服务")
-        XCTAssertEqual(CategoryMatcher.match(name: "电费", kind: .expense, categories: pool)?.name, "居住")
-        XCTAssertEqual(CategoryMatcher.match(name: "打车", kind: .expense, categories: pool)?.name, "交通")
+        XCTAssertEqual(CategoryMatcher.match(name: "电费", kind: .expense, categories: pool)?.name, "水电燃气")
+        XCTAssertEqual(CategoryMatcher.match(name: "网约车", kind: .expense, categories: pool)?.name, "打车")
+        XCTAssertEqual(CategoryMatcher.match(name: "理发", kind: .expense, categories: pool)?.name, "生活服务")
+        XCTAssertEqual(CategoryMatcher.match(name: "提现手续费", kind: .expense, categories: pool)?.name, "金融费用")
     }
 
     func testUnknownFallsBackToOther() {
