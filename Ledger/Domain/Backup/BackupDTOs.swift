@@ -1131,3 +1131,56 @@ extension QuickTemplateDTO {
         self.deletedAt = try container.decodeIfPresent(Date.self, forKey: .deletedAt)
     }
 }
+
+// MARK: - Budget
+
+/// 分类预算。加入备份是 batch 83 的修复：1.0.249 之前预算只存在库里，
+/// 导出/恢复会静默丢掉，用户换机后「预算」页会空。`categoryId == nil` 表示全部支出。
+struct BudgetDTO: Codable {
+    var id: UUID
+    var bookId: UUID
+    var categoryId: UUID?
+    var limitMinor: Int64
+    var createdAt: Date
+    var updatedAt: Date
+    var deletedAt: Date?
+
+    enum CodingKeys: String, CodingKey {
+        case id, bookId, categoryId, limitMinor, createdAt, updatedAt, deletedAt
+    }
+}
+
+extension BudgetDTO {
+    init(_ model: Budget) {
+        self.id = model.id
+        self.bookId = model.bookId
+        self.categoryId = model.categoryId
+        self.limitMinor = model.limitMinor
+        self.createdAt = model.createdAt
+        self.updatedAt = model.updatedAt
+        self.deletedAt = model.deletedAt
+    }
+
+    func apply(to model: Budget) {
+        model.id = id
+        model.bookId = bookId
+        model.categoryId = categoryId
+        model.limitMinor = limitMinor
+        model.createdAt = createdAt
+        model.updatedAt = updatedAt
+        model.deletedAt = deletedAt
+    }
+
+    /// 宽容解码：缺失字段用默认值。旧备份没有 `budgets` 键时由 LedgerBackup 的
+    /// 可选字段兜底，所以这里只需要容忍单条记录字段缺失。
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        self.bookId = try container.decodeIfPresent(UUID.self, forKey: .bookId) ?? UUID()
+        self.categoryId = try container.decodeIfPresent(UUID.self, forKey: .categoryId)
+        self.limitMinor = try container.decodeIfPresent(Int64.self, forKey: .limitMinor) ?? 0
+        self.createdAt = try container.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date(timeIntervalSince1970: 0)
+        self.updatedAt = try container.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date(timeIntervalSince1970: 0)
+        self.deletedAt = try container.decodeIfPresent(Date.self, forKey: .deletedAt)
+    }
+}

@@ -19,6 +19,8 @@ struct LedgerBackup: Codable {
     var captureRecords: [CaptureRecordDTO]
     var recurringRules: [RecurringRuleDTO]
     var quickTemplates: [QuickTemplateDTO]
+    /// 可选字段：1.0.252 及更早的备份没有 budgets 键，缺省视为空，保证旧文件仍能恢复。
+    var budgets: [BudgetDTO]? = nil
 }
 
 /// 备份/恢复涉及的数据条数。
@@ -37,6 +39,7 @@ struct BackupCounts: Codable, Equatable {
     var captureRecords = 0
     var recurringRules = 0
     var quickTemplates = 0
+    var budgets = 0
 
     init(backup: LedgerBackup) {
         books = backup.books.count
@@ -53,11 +56,12 @@ struct BackupCounts: Codable, Equatable {
         captureRecords = backup.captureRecords.count
         recurringRules = backup.recurringRules.count
         quickTemplates = backup.quickTemplates.count
+        budgets = backup.budgets?.count ?? 0
     }
 
     var total: Int {
         books + accounts + categories + txns + claims + loans + scheduleItems + statements
-            + reconciliationRuns + debts + merchantRules + captureRecords + recurringRules + quickTemplates
+            + reconciliationRuns + debts + merchantRules + captureRecords + recurringRules + quickTemplates + budgets
     }
 
     /// 给用户看的一句话摘要
@@ -129,7 +133,8 @@ enum BackupService {
             merchantRules: try context.fetch(FetchDescriptor<MerchantRule>()).map(MerchantRuleDTO.init),
             captureRecords: try context.fetch(FetchDescriptor<CaptureRecord>()).map(CaptureRecordDTO.init),
             recurringRules: try context.fetch(FetchDescriptor<RecurringRule>()).map(RecurringRuleDTO.init),
-            quickTemplates: try context.fetch(FetchDescriptor<QuickTemplate>()).map(QuickTemplateDTO.init)
+            quickTemplates: try context.fetch(FetchDescriptor<QuickTemplate>()).map(QuickTemplateDTO.init),
+            budgets: try context.fetch(FetchDescriptor<Budget>()).map(BudgetDTO.init)
         )
     }
 
@@ -300,6 +305,7 @@ enum BackupService {
         for dto in backup.captureRecords { context.insert(dto.makeModel()) }
         for dto in backup.recurringRules { context.insert(dto.makeModel()) }
         for dto in backup.quickTemplates { context.insert(dto.makeModel()) }
+        for dto in backup.budgets ?? [] { context.insert(dto.makeModel()) }
 
         if backup.books.isEmpty {
             context.insert(Book())
@@ -369,6 +375,7 @@ enum BackupService {
         try context.delete(model: CaptureRecord.self)
         try context.delete(model: RecurringRule.self)
         try context.delete(model: QuickTemplate.self)
+        try context.delete(model: Budget.self)
     }
 
     private static func fileNameStamp(_ date: Date) -> String {
@@ -571,6 +578,14 @@ extension QuickTemplateDTO {
             note: note,
             sortOrder: sortOrder
         )
+        apply(to: model)
+        return model
+    }
+}
+
+extension BudgetDTO {
+    func makeModel() -> Budget {
+        let model = Budget(bookId: bookId, categoryId: categoryId, limitMinor: limitMinor)
         apply(to: model)
         return model
     }

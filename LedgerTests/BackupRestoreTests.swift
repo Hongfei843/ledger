@@ -338,4 +338,53 @@ final class BackupRestoreTests: XCTestCase {
         XCTAssertEqual(claim.status, ClaimStatus.draft)
         XCTAssertTrue(try context.fetch(FetchDescriptor<Txn>()).isEmpty)
     }
+
+    /// 预算也必须进备份：1.0.252 及更早的导出漏了 `budgets`，换机恢复后预算页会空。
+    @MainActor
+    func testBudgetSurvivesRoundTrip() throws {
+        let context = makeContext()
+        let book = Book(name: "日常")
+        context.insert(book)
+        let category = Category(bookId: book.id, name: "餐饮", kind: .expense)
+        context.insert(category)
+        let budget = Budget(bookId: book.id, categoryId: category.id, limitMinor: 300_000)
+        context.insert(budget)
+        try context.save()
+
+        let backup = try BackupService.makeBackup(context: context)
+        XCTAssertEqual(BackupCounts(backup: backup).budgets, 1)
+
+        let decoded = try BackupService.decode(try BackupService.encode(backup))
+        XCTAssertEqual(decoded.budgets?.count, 1)
+        let result = try BackupService.restore(decoded, into: context)
+        XCTAssertEqual(result.counts.budgets, 1)
+
+        let budgets = try context.fetch(FetchDescriptor<Budget>())
+        XCTAssertEqual(budgets.count, 1)
+        XCTAssertEqual(budgets.first?.limitMinor, 300_000)
+        XCTAssertEqual(budgets.first?.categoryId, category.id)
+    }
+
+    /// 旧备份（没有 `budgets` 键）仍要能恢复，不能因为新增字段把用户手里的文件废掉。
+    @MainActor
+    func testBackupWithoutBudgetsKeyStillRestores() throws {
+        let context = makeContext()
+        let book = Book(name: "日常")
+        context.insert(book)
+        let account = Account(bookId: book.id, name: "现金", type: .cash)
+        context.insert(account)
+        try context.save()
+
+        let backup = try BackupService.makeBackup(context: context)
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: try BackupService.encode(backup)) as? [String: Any])
+        object.removeValue(forKey: "budgets")
+        let legacy = try JSONSerialization.data(withJSONObject: object)
+
+        let decoded = try BackupService.decode(legacy)
+        XCTAssertNil(decoded.budgets)
+        XCTAssertEqual(BackupCounts(backup: decoded).budgets, 0)
+
+        let result = try BackupService.restore(decoded, into: context)
+        XCTAssertEqual(result.counts.accounts, 1)
+    }
 }
