@@ -13,6 +13,7 @@ final class ScaleDrillTests: XCTestCase {
     /// 刻意放得比真机允许值宽：只用来发现二次复杂度。
     private let statsBudget: Double = 2_000
     private let groupingBudget: Double = 1_000
+    private let insightBudget: Double = 1_500
 
     private let bookId = UUID()
     private let cashId = UUID()
@@ -177,7 +178,7 @@ final class ScaleDrillTests: XCTestCase {
         let trendCost = milliseconds("byMonth(6)") {
             buckets = StatsEngine.byMonth(months: 6, endingAt: Date(), txns: fixture.txns, claims: fixture.claims, caliber: .personal)
         }
-        milliseconds("insight") {
+        let insightCost = milliseconds("insight") {
             insights = InsightEngine.generate(
                 monthAnchor: Date(),
                 txns: fixture.txns,
@@ -201,6 +202,25 @@ final class ScaleDrillTests: XCTestCase {
         }
         XCTAssertGreaterThanOrEqual(advance.expenseMinor, personal.pendingMinor)
 
+        // 三口径合并实现必须与单口径实现逐项一致：这是「一次遍历替代三次」的唯一正确性闸门。
+        var merged = StatsSummaries(
+            personal: StatsSummary(incomeMinor: 0, expenseMinor: 0, pendingMinor: 0),
+            cashFlow: StatsSummary(incomeMinor: 0, expenseMinor: 0, pendingMinor: 0),
+            advance: StatsSummary(incomeMinor: 0, expenseMinor: 0, pendingMinor: 0)
+        )
+        let mergedCost = milliseconds("summaries(3 calibers)") {
+            merged = StatsEngine.summaries(range: range, txns: fixture.txns, claims: fixture.claims)
+        }
+        XCTAssertEqual(merged.personal.incomeMinor, personal.incomeMinor)
+        XCTAssertEqual(merged.personal.expenseMinor, personal.expenseMinor)
+        XCTAssertEqual(merged.personal.pendingMinor, personal.pendingMinor)
+        XCTAssertEqual(merged.cashFlow.incomeMinor, cashFlow.incomeMinor)
+        XCTAssertEqual(merged.cashFlow.expenseMinor, cashFlow.expenseMinor)
+        XCTAssertEqual(merged.cashFlow.pendingMinor, cashFlow.pendingMinor)
+        XCTAssertEqual(merged.advance.incomeMinor, advance.incomeMinor)
+        XCTAssertEqual(merged.advance.expenseMinor, advance.expenseMinor)
+        XCTAssertEqual(merged.advance.pendingMinor, advance.pendingMinor)
+
         // 构成不变式：各片合计 + 差额 == 主卡净支出
         XCTAssertEqual(breakdown.sliceTotalMinor + breakdown.refundOffsetMinor, personal.expenseMinor)
         XCTAssertGreaterThan(breakdown.slices.count, 0)
@@ -211,6 +231,8 @@ final class ScaleDrillTests: XCTestCase {
         XCTAssertLessThan(statsCost, statsBudget, "summary 在 1 万笔上退化成平方复杂度")
         XCTAssertLessThan(breakdownCost, statsBudget, "breakdown 在 1 万笔上退化")
         XCTAssertLessThan(trendCost, statsBudget, "byMonth 在 1 万笔上退化")
+        XCTAssertLessThan(mergedCost, statsBudget, "三口径合并实现在 1 万笔上退化")
+        XCTAssertLessThan(insightCost, insightBudget, "insight 在 1 万笔上退化")
     }
 
     // MARK: - 分组与独立实现对齐

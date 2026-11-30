@@ -22,7 +22,8 @@ enum InsightEngine {
         txns: [Txn],
         categories: [Category],
         claims: [Claim],
-        limit: Int = 4
+        limit: Int = 4,
+        cashFlowSummary: StatsSummary? = nil
     ) -> [Insight] {
         let live = txns.filter { $0.deletedAt == nil }
         // 全量索引建一次：退款要反查原支出、分类名要反查、报销单要反查，
@@ -159,7 +160,9 @@ enum InsightEngine {
         }
 
         // 5. 储蓄率：沿用现金流口径，退款冲减支出且不计收入。
-        let summary = StatsEngine.summary(range: thisRange, caliber: .cashFlow, txns: live, claims: claims)
+        //    统计页调用时会把已经算好的现金流汇总传进来，避免同帧再扫一遍全量流水。
+        let summary = cashFlowSummary
+            ?? StatsEngine.summary(range: thisRange, caliber: .cashFlow, txns: live, claims: claims)
         let income = summary.incomeMinor
         let expense = summary.expenseMinor
         if income > 0 {

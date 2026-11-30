@@ -42,7 +42,10 @@ struct StatsView: View {
         let claims = liveClaims
         let categories = scopedCategories
 
-        let summary = StatsEngine.summary(range: range, caliber: caliber, txns: txns, claims: claims)
+        // 三个口径一次遍历：统计页要「个人消费」和「现金流」两份，洞察还要一份现金流。
+        // 1 万笔时分开调三次会多出两次完整扫描（K30 记录的 933 ms 里有很大一块在这里）。
+        let summaries = StatsEngine.summaries(range: range, txns: txns, claims: claims)
+        let summary = summaries[caliber]
         let breakdown = StatsEngine.breakdown(
             range: range,
             caliber: caliber,
@@ -72,14 +75,13 @@ struct StatsView: View {
             chartSlices = slices
         }
 
-        let cashFlowExpense = StatsEngine
-            .summary(range: range, caliber: .cashFlow, txns: txns, claims: claims)
-            .expenseMinor
+        let cashFlowExpense = summaries.cashFlow.expenseMinor
         let insights = InsightEngine.generate(
             monthAnchor: monthAnchor,
             txns: txns,
             categories: categories,
-            claims: claims
+            claims: claims,
+            cashFlowSummary: summaries.cashFlow
         )
         let buckets = StatsEngine.byMonth(
             months: 6,

@@ -29,6 +29,23 @@ struct StatsSummary {
     }
 }
 
+/// 三个口径的同期汇总。
+/// 统计页一帧里要用到「个人消费」和「现金流」两份，洞察里还要再要一份「现金流」；
+/// 分开调三次 `summary(_:caliber:)` 会把同一批流水扫三遍（1 万笔 debug 下就是三次完整遍历 + 三次建索引）。
+struct StatsSummaries {
+    let personal: StatsSummary
+    let cashFlow: StatsSummary
+    let advance: StatsSummary
+
+    subscript(caliber: StatsCaliber) -> StatsSummary {
+        switch caliber {
+        case .personal: return personal
+        case .cashFlow: return cashFlow
+        case .advance: return advance
+        }
+    }
+}
+
 struct CategorySlice: Identifiable {
     let id: UUID
     let name: String
@@ -129,6 +146,95 @@ enum StatsEngine {
             return txn.claimId == nil
         case .advance:
             return txn.claimId != nil
+        }
+    }
+
+    /// 一次遍历同时算出三个口径。
+    /// 口径规则必须与 `summary(_:caliber:)` 完全一致——测试 `testSummariesMatchSingleCaliberSummary`
+    /// 会在 1 万笔素材上逐项比对两套实现的收入/支出/待报销，任何口径漂移都会当场失败。
+    static func summaries(
+        range: DateInterval,
+        txns: [Txn],
+        claims: [Claim]
+    ) -> StatsSummaries {
+        let open = openClaimIds(claims: claims)
+        let claimsById = Dictionary(claims.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let txnsById = indexById(txns)
+
+        var personal = Partial()
+        var cashFlow = Partial()
+        var advance = Partial()
+        var pending: Int64 = 0
+
+        for txn in txns where txn.deletedAt == nil && range.contains(txn.occurredAt) {
+            let amount = txn.amountMinor
+            let isRefund = RefundService.isRefund(txn)
+
+            // 收入：退款不算收入，它是原支出的冲减。
+            if txn.type == .income, !isRefund {
+                cashFlow.income += amount
+                if txn.claimId == nil {
+                    personal.income += amount
+                } else {
+                    advance.income += amount
+                }
+            }
+
+            // 支出：复用同一个判定函数，避免三份实现各自漂移。
+            if includesExpense(txn, caliber: .cashFlow, openClaims: open, claimsById: claimsById) {
+                cashFlow.expense += amount
+            }
+            if includesExpense(txn, caliber: .personal, openClaims: open, claimsById: claimsById) {
+                personal.expense += amount
+            }
+            if includesExpense(txn, caliber: .advance, openClaims: open, claimsById: claimsById) {
+                advance.expense += amount
+            }
+
+            if txn.type == .expense, txn.isReimbursable,
+               let claimId = txn.claimId, open.contains(claimId) {
+                pending += amount
+            }
+
+            guard isRefund, let originalId = txn.refundOfTxnId,
+                  let original = txnsById[originalId], original.deletedAt == nil else { continue }
+
+            if includesExpense(original, caliber: .cashFlow, openClaims: open, claimsById: claimsById) {
+                cashFlow.refunded += amount
+            }
+            if includesExpense(original, caliber: .personal, openClaims: open, claimsById: claimsById) {
+                personal.refunded += amount
+            }
+            if includesExpense(original, caliber: .advance, openClaims: open, claimsById: claimsById) {
+                advance.refunded += amount
+            }
+            // 待报销只看当期已发生的退款，与单口径实现同一条注释里的规则。
+            if range.contains(original.occurredAt), original.isReimbursable,
+               let claimId = original.claimId, open.contains(claimId) {
+                pending -= amount
+            }
+        }
+
+        let pendingMinor = max(0, pending)
+        return StatsSummaries(
+            personal: personal.summary(pendingMinor: pendingMinor),
+            cashFlow: cashFlow.summary(pendingMinor: pendingMinor),
+            advance: advance.summary(pendingMinor: pendingMinor)
+        )
+    }
+
+    /// 单口径累加器，只给 `summaries(_:txns:claims:)` 用。
+    private struct Partial {
+        var income: Int64 = 0
+        var expense: Int64 = 0
+        var refunded: Int64 = 0
+
+        func summary(pendingMinor: Int64) -> StatsSummary {
+            StatsSummary(
+                incomeMinor: income,
+                expenseMinor: RefundService.netExpense(expenseMinor: expense, refundMinor: refunded),
+                pendingMinor: pendingMinor
+            )
         }
     }
 
