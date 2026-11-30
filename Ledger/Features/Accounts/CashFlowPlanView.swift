@@ -11,19 +11,29 @@ struct CashFlowPlanView: View {
     @Query private var debts: [Debt]
     @Query private var statements: [Statement]
 
+    @AppStorage(BookScope.key) private var bookScopeRaw: String = ""
     @State private var days = 30
 
+    /// P1-9：资金计划只算当前账本的账户与计划，跨账本的钱不能混在一条时间线上。
     private var plan: CashFlowPlan {
-        CashFlowForecast.plan(
+        let booksAccounts = accounts.filter { scoped($0.bookId) && $0.deletedAt == nil }
+        let accountIds = Set(booksAccounts.map(\.id))
+        let booksLoans = loans.filter { scoped($0.bookId) && $0.deletedAt == nil }
+        let loanIds = Set(booksLoans.map(\.id))
+        return CashFlowForecast.plan(
             days: days,
-            accounts: accounts,
-            transactions: allTxns,
-            loans: loans,
-            loanScheduleItems: scheduleItems,
-            recurringRules: recurringRules,
-            debts: debts,
-            statements: statements
+            accounts: booksAccounts,
+            transactions: allTxns.filter { scoped($0.bookId) },
+            loans: booksLoans,
+            loanScheduleItems: scheduleItems.filter { loanIds.contains($0.loanId) },
+            recurringRules: recurringRules.filter { scoped($0.bookId) && $0.deletedAt == nil && !$0.isPaused },
+            debts: debts.filter { scoped($0.bookId) && $0.deletedAt == nil },
+            statements: statements.filter { accountIds.contains($0.accountId) }
         )
+    }
+
+    private func scoped(_ id: UUID?) -> Bool {
+        BookScope.matches(id, raw: bookScopeRaw)
     }
 
     private var groupedEvents: [(day: Date, events: [CashFlowEvent])] {

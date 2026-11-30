@@ -116,6 +116,6 @@ final class BudgetServiceTests: XCTestCase {
         let row = BudgetService.progress(budgets: [budget], txns: txns, period: period).first
         XCTAssertEqual(row?.isOverBudget, true)
         XCTAssertEqual(row?.remainingMinor, -2_000)
-        XCTAssertEqual(row?.usedRatio, 1.2, accuracy: 0.0001)
+        XCTAssertEqual(row?.usedRatio ?? 0, 1.2, accuracy: 0.0001)
     }
 }
