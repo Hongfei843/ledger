@@ -88,7 +88,7 @@ final class ImportExportRoundTripTests: XCTestCase {
         )
 
         XCTAssertEqual(second.inserted, 0, "同一份文件再导一次不能产生新流水")
-        XCTAssertEqual(second.skippedDuplicate, 3)
+        XCTAssertEqual(second.skippedDuplicate, 4, "文件里 4 行（含 1 行重复）全部已知")
     }
 
     @MainActor
