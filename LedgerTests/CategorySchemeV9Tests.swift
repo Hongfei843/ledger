@@ -56,4 +56,15 @@ final class CategorySchemeV9Tests: XCTestCase {
             XCTAssertFalse(sources.contains(new), "「\(old)」的目标「\(new)」本身又被合并，表单有环")
         }
     }
+
+    /// 每个 seed 分类都必须能解到一个真正的 SF Symbol。
+    /// `CategoryIcon.symbol(for:)` 的兜底是 "tag"，一旦落回兜底，用户看到的就是一排灰色标签，
+    /// 这类事故只会发生在「新增分类忘了补图标映射」，所以用测试把它钉住。
+    func testEverySeedCategoryResolvesToRealSymbol() {
+        for seed in SeedData.expenseCategories + SeedData.incomeCategories {
+            let symbol = CategoryIcon.symbol(for: seed.name)
+            XCTAssertNotEqual(symbol, "tag", "「\(seed.name)」没有图标映射，落到了兜底 tag")
+            XCTAssertFalse(symbol.isEmpty, "「\(seed.name)」图标映射为空")
+        }
+    }
 }

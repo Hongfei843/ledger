@@ -74,6 +74,7 @@ enum CategoryIcon {
         "电影": "film",
         "游戏": "gamecontroller.fill",
         "健身": "figure.run",
+        "运动健身": "figure.run",
         "医疗": "cross.case",
         "药品": "pills",
         "体检": "stethoscope",
