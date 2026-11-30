@@ -34,6 +34,9 @@ struct StatsView: View {
         let insights: [Insight]
         let buckets: [MonthBucket]
         let categoriesById: [UUID: Category]
+        /// 去年同月，用于「比去年同月」卡片；去年没有记录时展示「去年无记录」。
+        let previous: StatsSummary
+        let previousInterval: DateInterval
     }
 
     private func makeSnapshot() -> Snapshot {
@@ -83,6 +86,13 @@ struct StatsView: View {
             claims: claims,
             cashFlowSummary: summaries.cashFlow
         )
+        let previousInterval = StatsEngine.previousYearInterval(containing: monthAnchor)
+        let previous = StatsEngine.summary(
+            range: previousInterval,
+            caliber: caliber,
+            txns: txns,
+            claims: claims
+        )
         let buckets = StatsEngine.byMonth(
             months: 6,
             endingAt: monthAnchor,
@@ -103,7 +113,9 @@ struct StatsView: View {
             cashFlowExpense: cashFlowExpense,
             insights: insights,
             buckets: buckets,
-            categoriesById: Dictionary(categories.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            categoriesById: Dictionary(categories.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }),
+            previous: previous,
+            previousInterval: previousInterval
         )
     }
 
@@ -121,6 +133,7 @@ struct StatsView: View {
                         donutSection(snap)
                         rankSection(snap)
                         trendSection(snap)
+                        yearComparisonCard(snap)
                     }
                     .padding(.horizontal, Theme.Spacing.l)
                     .padding(.top, Theme.Spacing.s)
@@ -513,6 +526,65 @@ struct StatsView: View {
         )
     }
 
+    /// 比去年同月：支出、收入两行，各带同比变化。
+    /// 去年同月没有记录时不出百分比，避免「+100%」这类噪音。
+    private func yearComparisonCard(_ snap: Snapshot) -> some View {
+        let previous = snap.previous
+        let expenseRatio = StatsEngine.yearOverYearRatio(current: snap.summary.expenseMinor, previous: previous.expenseMinor)
+        let incomeRatio = StatsEngine.yearOverYearRatio(current: snap.summary.incomeMinor, previous: previous.incomeMinor)
+        let hasBase = previous.expenseMinor != 0 || previous.incomeMinor != 0
+
+        return VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+            HStack {
+                Text("比 \(monthTitle(of: snap.previousInterval.start))")
+                    .font(.subheadline.weight(.semibold))
+                Spacer()
+                if !hasBase {
+                    Text("去年没有记录")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            if hasBase {
+                comparisonRow(title: "支出", value: snap.summary.expenseMinor, ratio: expenseRatio, risingIsBad: true)
+                comparisonRow(title: "收入", value: snap.summary.incomeMinor, ratio: incomeRatio, risingIsBad: false)
+            }
+        }
+        .padding(Theme.Spacing.l)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
+    }
+
+    private func comparisonRow(title: String, value: Int64, ratio: Double?, risingIsBad: Bool) -> some View {
+        HStack(spacing: Theme.Spacing.s) {
+            Text(title)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .frame(width: 32, alignment: .leading)
+            Text(Money.format(value))
+                .font(Theme.Fonts.amountS)
+                .monospacedDigit()
+            Spacer()
+            if let ratio {
+                // 支出涨是坏消息、收入涨是好消息，所以颜色方向按「涨得对不对劲」决定。
+                let rising = ratio > 0
+                let color = rising == risingIsBad ? Theme.warning : Theme.income
+                Text(String(format: "%+.0f%%", ratio * 100))
+                    .font(.footnote.weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(color)
+            } else {
+                Text("—")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func monthTitle(of date: Date) -> String {
+        let comps = AppCalendar.gregorian.dateComponents([.year, .month], from: date)
+        return "\(comps.year ?? 0)年\(comps.month ?? 0)月"
+    }
     private var monthTitle: String {
         let comps = AppCalendar.gregorian.dateComponents([.year, .month], from: monthAnchor)
         return "\(comps.year ?? 0)年\(comps.month ?? 0)月"

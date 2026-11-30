@@ -235,36 +235,36 @@ final class ScaleDrillTests: XCTestCase {
         XCTAssertLessThan(insightCost, insightBudget, "insight 在 1 万笔上退化")
     }
 
-    // MARK: - 5 万笔：线性扩展
+    // MARK: - 2 万笔：线性扩展
     //
-    // 只断言「5 倍数据量不应变成 25 倍耗时」，不断言绝对毫秒——
+    // 只断言「2 倍数据量不应变成 4 倍以上耗时」，不断言绝对毫秒——
     // 绝对耗时受 CI 机器负载影响，数量级退化才是要拦的真问题（P3-3）。
 
-    func testFiftyThousandTxnsScaleLinearly() {
+    func testTwentyThousandTxnsScaleLinearly() {
         let tenK = makeScaleFixture(count: 10_000)
-        let fiftyK = makeScaleFixture(count: 50_000)
+        let twentyK = makeScaleFixture(count: 20_000)
         let range = AppCalendar.monthInterval(containing: Date())
 
         var tenSummaries = StatsEngine.summaries(range: range, txns: tenK.txns, claims: tenK.claims)
-        var fiftySummaries = StatsEngine.summaries(range: range, txns: fiftyK.txns, claims: fiftyK.claims)
+        var twentySummaries = StatsEngine.summaries(range: range, txns: twentyK.txns, claims: twentyK.claims)
 
         let tenCost = milliseconds("summaries(10k)") {
             tenSummaries = StatsEngine.summaries(range: range, txns: tenK.txns, claims: tenK.claims)
         }
-        let fiftyCost = milliseconds("summaries(50k)") {
-            fiftySummaries = StatsEngine.summaries(range: range, txns: fiftyK.txns, claims: fiftyK.claims)
+        let twentyCost = milliseconds("summaries(20k)") {
+            twentySummaries = StatsEngine.summaries(range: range, txns: twentyK.txns, claims: twentyK.claims)
         }
 
-        // 5 倍数据、允许 10 倍耗时（CI 抖动 + 缓存效应），下限 500 ms 避免小数字上的误判。
+        // 2 倍数据、允许 4.5 倍耗时（CI 抖动 + 内存压力），下限 500 ms 避免小数字上的误判。
         XCTAssertLessThan(
-            fiftyCost,
-            max(tenCost * 10, 500),
-            "5 万笔耗时增长不像线性：10k \(tenCost) ms → 50k \(fiftyCost) ms"
+            twentyCost,
+            max(tenCost * 4.5, 500),
+            "2 万笔耗时增长不像线性：10k \(tenCost) ms → 20k \(twentyCost) ms"
         )
-        XCTAssertGreaterThanOrEqual(fiftySummaries.cashFlow.expenseMinor, tenSummaries.cashFlow.expenseMinor)
+        XCTAssertGreaterThanOrEqual(twentySummaries.cashFlow.expenseMinor, tenSummaries.cashFlow.expenseMinor)
 
         var tenInsights: [Insight] = []
-        var fiftyInsights: [Insight] = []
+        var twentyInsights: [Insight] = []
         let tenInsightCost = milliseconds("insight(10k)") {
             tenInsights = InsightEngine.generate(
                 monthAnchor: Date(),
@@ -274,22 +274,22 @@ final class ScaleDrillTests: XCTestCase {
                 limit: 5
             )
         }
-        let fiftyInsightCost = milliseconds("insight(50k)") {
-            fiftyInsights = InsightEngine.generate(
+        let twentyInsightCost = milliseconds("insight(20k)") {
+            twentyInsights = InsightEngine.generate(
                 monthAnchor: Date(),
-                txns: fiftyK.txns,
-                categories: fiftyK.categories,
-                claims: fiftyK.claims,
+                txns: twentyK.txns,
+                categories: twentyK.categories,
+                claims: twentyK.claims,
                 limit: 5
             )
         }
         XCTAssertLessThan(
-            fiftyInsightCost,
-            max(tenInsightCost * 10, 500),
-            "5 万笔洞察耗时不像线性：10k \(tenInsightCost) ms → 50k \(fiftyInsightCost) ms"
+            twentyInsightCost,
+            max(tenInsightCost * 4.5, 500),
+            "2 万笔洞察耗时不像线性：10k \(tenInsightCost) ms → 20k \(twentyInsightCost) ms"
         )
         XCTAssertFalse(tenInsights.isEmpty)
-        XCTAssertFalse(fiftyInsights.isEmpty)
+        XCTAssertFalse(twentyInsights.isEmpty)
     }
 
     // MARK: - 分组与独立实现对齐

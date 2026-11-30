@@ -406,6 +406,21 @@ enum StatsEngine {
     }
 
     /// 最近 N 个月的收支趋势，与当前统计页选择的口径保持一致。
+    /// 去年同月：用于「比去年同月」卡片。
+    /// 用 `calendar.date(byAdding:)` 而不是手算，闰日（2 月 29 日）会自动落到 2 月 28 日。
+    static func previousYearInterval(
+        containing date: Date,
+        calendar: Calendar = AppCalendar.gregorian
+    ) -> DateInterval {
+        let lastYear = calendar.date(byAdding: .year, value: -1, to: date) ?? date
+        return AppCalendar.monthInterval(containing: lastYear)
+    }
+
+    /// 同比变化率；去年同月为 0 时返回 nil（「无基数」不等于 ∞，也不等于 0%）。
+    static func yearOverYearRatio(current: Int64, previous: Int64) -> Double? {
+        guard previous != 0 else { return nil }
+        return Double(current - previous) / Double(abs(previous))
+    }
     static func byMonth(
         months: Int,
         endingAt: Date,
