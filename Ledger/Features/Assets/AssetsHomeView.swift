@@ -259,7 +259,6 @@ struct AssetsHomeView: View {
     }
 
     private func accountSubtitle(_ account: Account) -> String {
-        let balance = balances[account.id] ?? 0
         if account.type.isCreditLike, let info = CreditCardBillService.info(for: account, txns: liveTxns, statements: liveStatements) {
             let due = DateFormatter.ledgerShort.string(from: info.dueDate)
             if let statement = info.registered {

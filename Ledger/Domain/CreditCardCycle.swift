@@ -37,7 +37,6 @@ struct CreditCardCycle {
     /// 当前账单对应的最后还款日
     func dueDate(reference: Date, calendar: Calendar = AppCalendar.gregorian) -> Date? {
         guard let bill = latestBillDate(reference: reference, calendar: calendar), dueDay >= 1 else { return nil }
-        let comps = calendar.dateComponents([.year, .month], from: bill)
         let sameMonth = dueDay > billDay
         let baseMonth = sameMonth ? bill : (calendar.date(byAdding: .month, value: 1, to: bill) ?? bill)
         let baseComps = calendar.dateComponents([.year, .month], from: baseMonth)

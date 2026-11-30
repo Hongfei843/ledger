@@ -66,8 +66,8 @@ struct SettingsView: View {
 
                 Section("资产") {
                     entryGrid {
-                        tile("账户管理", systemImage: "creditcard", route: .accounts)
-                        tile("资产总览", systemImage: "chart.line.uptrend.xyaxis", route: .assetOverview)
+                        // 「账户管理」「资产总览」不再放这里：资产 Tab 已是一级入口，
+                        // 同一件事出现两次只会让用户犹豫（docs\00 P1-7 合并重复入口）。
                         tile("资金计划", systemImage: "calendar", route: .cashPlan)
                         tile("对账", systemImage: "checkmark.circle", route: .reconciliation)
                         tile("借入借出", systemImage: "arrow.left.arrow.right", route: .debts)
