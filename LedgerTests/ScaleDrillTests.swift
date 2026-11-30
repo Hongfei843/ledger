@@ -235,6 +235,63 @@ final class ScaleDrillTests: XCTestCase {
         XCTAssertLessThan(insightCost, insightBudget, "insight 在 1 万笔上退化")
     }
 
+    // MARK: - 5 万笔：线性扩展
+    //
+    // 只断言「5 倍数据量不应变成 25 倍耗时」，不断言绝对毫秒——
+    // 绝对耗时受 CI 机器负载影响，数量级退化才是要拦的真问题（P3-3）。
+
+    func testFiftyThousandTxnsScaleLinearly() {
+        let tenK = makeScaleFixture(count: 10_000)
+        let fiftyK = makeScaleFixture(count: 50_000)
+        let range = AppCalendar.monthInterval(containing: Date())
+
+        var tenSummaries = StatsEngine.summaries(range: range, txns: tenK.txns, claims: tenK.claims)
+        var fiftySummaries = StatsEngine.summaries(range: range, txns: fiftyK.txns, claims: fiftyK.claims)
+
+        let tenCost = milliseconds("summaries(10k)") {
+            tenSummaries = StatsEngine.summaries(range: range, txns: tenK.txns, claims: tenK.claims)
+        }
+        let fiftyCost = milliseconds("summaries(50k)") {
+            fiftySummaries = StatsEngine.summaries(range: range, txns: fiftyK.txns, claims: fiftyK.claims)
+        }
+
+        // 5 倍数据、允许 10 倍耗时（CI 抖动 + 缓存效应），下限 500 ms 避免小数字上的误判。
+        XCTAssertLessThan(
+            fiftyCost,
+            max(tenCost * 10, 500),
+            "5 万笔耗时增长不像线性：10k \(tenCost) ms → 50k \(fiftyCost) ms"
+        )
+        XCTAssertGreaterThanOrEqual(fiftySummaries.cashFlow.expenseMinor, tenSummaries.cashFlow.expenseMinor)
+
+        var tenInsights: [Insight] = []
+        var fiftyInsights: [Insight] = []
+        let tenInsightCost = milliseconds("insight(10k)") {
+            tenInsights = InsightEngine.generate(
+                monthAnchor: Date(),
+                txns: tenK.txns,
+                categories: tenK.categories,
+                claims: tenK.claims,
+                limit: 5
+            )
+        }
+        let fiftyInsightCost = milliseconds("insight(50k)") {
+            fiftyInsights = InsightEngine.generate(
+                monthAnchor: Date(),
+                txns: fiftyK.txns,
+                categories: fiftyK.categories,
+                claims: fiftyK.claims,
+                limit: 5
+            )
+        }
+        XCTAssertLessThan(
+            fiftyInsightCost,
+            max(tenInsightCost * 10, 500),
+            "5 万笔洞察耗时不像线性：10k \(tenInsightCost) ms → 50k \(fiftyInsightCost) ms"
+        )
+        XCTAssertFalse(tenInsights.isEmpty)
+        XCTAssertFalse(fiftyInsights.isEmpty)
+    }
+
     // MARK: - 分组与独立实现对齐
 
     func testGroupingMatchesNaiveReferenceAtScale() {

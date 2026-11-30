@@ -75,7 +75,7 @@ enum AIExportBuilder {
             ZipEntry(name: "04-monthly.csv", data: monthsCSV(months).data(using: .utf8) ?? Data()),
             ZipEntry(name: "05-category.csv", data: categoryCSV(slices).data(using: .utf8) ?? Data()),
             ZipEntry(name: "06-accounts.csv", data: accountsCSV(input: input, liveTxns: liveTxns, names: displayAccounts).data(using: .utf8) ?? Data()),
-            ZipEntry(name: "07-backup.json", data: try backupJSON(input: input))
+            ZipEntry(name: "07-backup.json", data: try backupJSON(input: input, names: displayAccounts))
         ]
     }
 
@@ -314,11 +314,12 @@ enum AIExportBuilder {
         return lines.joined(separator: "\n")
     }
 
-    private static func backupJSON(input: Input) throws -> Data {
+    private static func backupJSON(input: Input, names: AccountNames) throws -> Data {
         let accounts = input.accounts.map { account -> [String: Any] in
             [
                 "id": account.id.uuidString,
-                "name": account.name,
+                // 备份 JSON 也在这个包里，脱敏时必须和 CSV 一样只显示「账户N」。
+                "name": names.name(account.id),
                 "type": account.type.rawValue,
                 "openingBalanceMinor": account.openingBalanceMinor,
                 "cachedBalanceMinor": account.cachedBalanceMinor,
