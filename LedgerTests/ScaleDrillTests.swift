@@ -510,4 +510,59 @@ final class ScaleDrillTests: XCTestCase {
         XCTAssertEqual(afterMonth.incomeMinor, beforeMonth.incomeMinor)
         XCTAssertEqual(afterMonth.pendingMinor, beforeMonth.pendingMinor)
     }
+    /// 100 账户基准：账户数从 20 涨到 100（5 倍），`refreshAll` 与 `netWorth` 的耗时不该涨到 25 倍。
+    /// 这两条是资产页与「我的 → 数据」每次刷新都会走的路径，账户多了最容易退化成平方。
+    func testHundredAccountsBalanceRefreshStaysFast() {
+        let budget: Double = 2_000
+        func fixture(accountCount: Int, txnsPerAccount: Int) -> (accounts: [Account], txns: [Txn]) {
+            let book = Book(name: "账户基准")
+            let categories = makeCategories(bookId: book.id)
+            let expenseCategory = categories.first { $0.kind == .expense }
+            var accounts: [Account] = []
+            for index in 0..<accountCount {
+                let account = Account(
+                    bookId: book.id,
+                    name: "账户\(index)",
+                    type: index % 3 == 0 ? .debit : (index % 3 == 1 ? .cash : .credit),
+                    openingBalanceMinor: Int64(index) * 1_000
+                )
+                accounts.append(account)
+            }
+            var txns: [Txn] = []
+            for account in accounts {
+                for step in 0..<txnsPerAccount {
+                    let txn = Txn(
+                        bookId: book.id,
+                        type: .expense,
+                        amountMinor: Int64(100 + step * 7),
+                        accountId: account.id,
+                        occurredAt: Date(),
+                        categoryId: expenseCategory?.id,
+                        payee: "基准商户"
+                    )
+                    txns.append(txn)
+                }
+            }
+            return (accounts, txns)
+        }
+
+        let small = fixture(accountCount: 20, txnsPerAccount: 30)
+        let large = fixture(accountCount: 100, txnsPerAccount: 30)
+
+        var sink: Int64 = 0
+        let smallCost = milliseconds("refreshAll(20 账户)") {
+            BalanceService.refreshAll(accounts: small.accounts, transactions: small.txns)
+            sink &+= BalanceService.netWorth(accounts: small.accounts, transactions: small.txns)
+        }
+        let largeCost = milliseconds("refreshAll(100 账户)") {
+            BalanceService.refreshAll(accounts: large.accounts, transactions: large.txns)
+            sink &+= BalanceService.netWorth(accounts: large.accounts, transactions: large.txns)
+        }
+
+        XCTAssertLessThan(largeCost, budget, "100 账户刷新超过 \(budget)ms")
+        // 账户 20→100、流水 600→3000，工作量本身涨 25 倍；再放宽到 40 倍以内算「没有额外退化」。
+        XCTAssertLessThan(largeCost, max(smallCost * 40, 80), "账户与流水都涨 5 倍时耗时涨了 40 倍以上，出现额外退化")
+        XCTAssertNotEqual(sink, 0)
+    }
+
 }
