@@ -95,7 +95,7 @@ final class ImportExportRoundTripTests: XCTestCase {
     func testExportedRowsMatchImportedAmountsAndCategories() throws {
         let (account, _) = try importOnce()
         let accounts = try context.fetch(FetchDescriptor<Account>())
-        let categories = try context.fetch(FetchDescriptor<Category>())
+        let categories = try context.fetch(FetchDescriptor<Ledger.Category>())
         let txns = try context.fetch(FetchDescriptor<Txn>())
 
         let input = AIExportBuilder.Input(
@@ -139,7 +139,7 @@ final class ImportExportRoundTripTests: XCTestCase {
     func testExportedAccountColumnFallbackIsNeverRawInternalID() throws {
         let (account, _) = try importOnce()
         let accounts = try context.fetch(FetchDescriptor<Account>())
-        let categories = try context.fetch(FetchDescriptor<Category>())
+        let categories = try context.fetch(FetchDescriptor<Ledger.Category>())
         let txns = try context.fetch(FetchDescriptor<Txn>())
 
         let input = AIExportBuilder.Input(
