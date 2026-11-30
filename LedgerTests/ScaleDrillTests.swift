@@ -513,7 +513,7 @@ final class ScaleDrillTests: XCTestCase {
     /// 100 账户基准：账户数从 20 涨到 100（5 倍），`refreshAll` 与 `netWorth` 的耗时不该涨到 25 倍。
     /// 这两条是资产页与「我的 → 数据」每次刷新都会走的路径，账户多了最容易退化成平方。
     func testHundredAccountsBalanceRefreshStaysFast() {
-        let budget: Double = 2_000
+        let budget: Double = 1_000
         func fixture(accountCount: Int, txnsPerAccount: Int) -> (accounts: [Account], txns: [Txn]) {
             let book = Book(name: "账户基准")
             let categories = makeCategories(bookId: book.id)
@@ -557,6 +557,16 @@ final class ScaleDrillTests: XCTestCase {
         let largeCost = milliseconds("refreshAll(100 账户)") {
             BalanceService.refreshAll(accounts: large.accounts, transactions: large.txns)
             sink &+= BalanceService.netWorth(accounts: large.accounts, transactions: large.txns)
+        }
+
+        // 先钉住正确性：单账户公式必须和批量刷新算出同一个数（改动的是复杂度，不是口径）。
+        for account in large.accounts.prefix(5) {
+            let expected = BalanceService.balance(
+                of: account,
+                transactions: large.txns,
+                openingBalanceMinor: account.openingBalanceMinor
+            )
+            XCTAssertEqual(account.cachedBalanceMinor, expected, "刷新结果与单账户公式不一致：\(account.name)")
         }
 
         XCTAssertLessThan(largeCost, budget, "100 账户刷新超过 \(budget)ms")
