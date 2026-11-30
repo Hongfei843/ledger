@@ -213,9 +213,6 @@ struct AccountDetailView: View {
                         )
                         .foregroundStyle(statement.minimumPaymentMinor > statement.paidAmountMinor ? Theme.warning : .primary)
                     }
-                    if statement.outstandingMinor > 0 {
-                        Button("记还款") { repayingStatement = statement }
-                    }
                 } else {
                     LabeledContent("已出账账单", value: "未登记")
                     Button("按估算登记本期账单") { showStatementEntry = true }
@@ -229,6 +226,10 @@ struct AccountDetailView: View {
                 ).day ?? 0
                 LabeledContent("剩余天数", value: days >= 0 ? "\(days) 天" : "已逾期 \(-days) 天")
                     .foregroundStyle(days < 0 ? Theme.danger : .primary)
+                // 「记还款」放在账单块末尾：夹在「最低还款未还」与「最后还款日」中间会打断阅读顺序。
+                if let statement = info.registered, statement.outstandingMinor > 0 {
+                    Button("记还款") { repayingStatement = statement }
+                }
             } else {
                 Text("设置账单日与还款日后显示")
                     .font(.caption2)
