@@ -523,7 +523,7 @@ struct EntrySheet: View {
     }
 
     private func categoryGridContent(_ items: [Category]) -> some View {
-        LazyVGrid(columns: categoryColumns, alignment: .leading, spacing: 6) {
+        LazyVGrid(columns: categoryColumns, alignment: .leading, spacing: 4) {
             ForEach(items, id: \.id) { category in
                 categoryCell(category)
             }
@@ -551,10 +551,10 @@ struct EntrySheet: View {
             selectedCategoryId = category.id
             Haptics.selection()
         } label: {
-            VStack(spacing: 4) {
-                CategoryIconView(category: category, size: 44)
+            VStack(spacing: 3) {
+                CategoryIconView(category: category, size: 40)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 44 * 0.32, style: .continuous)
+                        RoundedRectangle(cornerRadius: 40 * 0.32, style: .continuous)
                             .strokeBorder(selected ? Theme.accent : Color.clear, lineWidth: 2)
                     )
                 Text(category.name)
@@ -564,7 +564,7 @@ struct EntrySheet: View {
                     .minimumScaleFactor(0.8)
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 2)
+            .padding(.vertical, 1)
             .background(selected ? Theme.accent.opacity(0.07) : Color.clear, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
         }
         .buttonStyle(SoftPressButtonStyle())
