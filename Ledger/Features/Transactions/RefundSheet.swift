@@ -55,6 +55,14 @@ struct RefundSheet: View {
                             .foregroundStyle(.secondary)
                     }
                     .font(.caption)
+                    if amountMinor > remainingMinor {
+                        Label(
+                            "退款不能超过可退剩余 \(Money.format(remainingMinor))",
+                            systemImage: "exclamationmark.triangle.fill"
+                        )
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                    }
                 } footer: {
                     Text("退款会生成一笔收入流水回到原账户，在统计里冲减「\(categoryName)」的支出，不会重复算成收入。")
                 }
