@@ -146,9 +146,8 @@ struct RootTabView: View {
     @State private var importDraft: ScreenshotImportDraft?
     @State private var importHint: String?
 
-    var body: some View {
-        // 不再使用系统 TabView，避免 iOS 26 即使隐藏 tabItem 仍残留空白胶囊背景。
-        // 五页常驻可保留各自的导航与滚动状态，非当前页不接收触摸和辅助功能焦点。
+    /// 五个常驻页面。拆出来是为了把单个表达式拆小，避免类型检查超时。
+    private var tabsView: some View {
         ZStack {
             tabLayer(.transactions) { TransactionListView() }
             tabLayer(.stats) { StatsView() }
@@ -156,12 +155,20 @@ struct RootTabView: View {
             tabLayer(.assets) { AssetsHomeView() }
             tabLayer(.settings) { SettingsView() }
         }
-        .tint(Theme.accent)
-        // 明细页主卡的「净资产」不再压一层资产总览，直接切到资产 Tab。
-        .onReceive(tabRouter.$pending.compactMap { $0 }) { tab in
-            selectedTab = tab
-            tabRouter.consume()
-        }
+    }
+
+    var body: some View {
+        // 不再使用系统 TabView，避免 iOS 26 即使隐藏 tabItem 仍残留空白胶囊背景。
+        // 五页常驻可保留各自的导航与滚动状态，非当前页不接收触摸和辅助功能焦点。
+        // 五页单独拆成 tabsView：整串修饰符放在一个表达式里会让类型检查超时（CI 225 实测）。
+        tabsView
+            .tint(Theme.accent)
+            // 明细页主卡的「净资产」不再压一层资产总览，直接切到资产 Tab。
+            .onChange(of: tabRouter.pending) { _, pending in
+                guard let pending else { return }
+                selectedTab = pending
+                tabRouter.consume()
+            }
         // 自定义 Tab 栏占据底部安全区；子页面悬浮按钮据此避让，不再依赖系统 TabView。
         .safeAreaInset(edge: .bottom, spacing: 0) {
             LedgerFloatingTabBar(selection: $selectedTab)
