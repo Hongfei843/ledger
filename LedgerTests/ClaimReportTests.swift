@@ -27,11 +27,11 @@ final class ClaimReportTests: XCTestCase {
     @discardableResult
     private func makeTxn(_ amount: Int64, day: Int, reimbursable: Bool = true,
                          claimId: UUID? = nil, categoryId: UUID? = nil,
-                         type: TxnType = .expense) -> Txn {
+                         type: TxnType = .expense, month: Int = 11) -> Txn {
         let txn = Txn(
             bookId: bookId,
             type: type,
-            amountMinor: amount,
+            occurredAt: date(2026, month, day),
             accountId: accountId,
             occurredAt: date(2026, 11, day),
             categoryId: categoryId
@@ -107,7 +107,7 @@ final class ClaimReportTests: XCTestCase {
         claim.reimbursedAt = date(2026, 11, 3)
         claim.receivedAmountMinor = 8000
 
-        let txn = makeTxn(8000, day: 18, claimId: claim.id)
+        let txn = makeTxn(8000, day: 18, claimId: claim.id, month: 10)
         // 11 月月报：到账算 11 月；垫付那笔是 10 月的，不算本月垫付
         let november = ClaimReportBuilder.build(
             monthAnchor: date(2026, 11, 15),
