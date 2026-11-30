@@ -56,7 +56,7 @@ enum CategoryIcon {
         "生活服务": "scissors",
         "理发": "scissors",
         "分红": "chart.pie.fill",
-        "卖闲置": "tag",
+        "卖闲置": "shippingbox",
         "家装": "hammer",
         "居住": "house",
         "物业": "building.2",

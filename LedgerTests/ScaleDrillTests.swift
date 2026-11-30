@@ -12,9 +12,9 @@ import Foundation
 final class ScaleDrillTests: XCTestCase {
     /// 刻意放得比真机允许值宽很多：只用来发现「变成平方复杂度」，不用于卡具体毫秒。
     /// CI runner 之间的抖动可达 2–3 倍（2026-12-01 run 247 整套跑了 257s，其它轮 133s），这里留够余量。
-    private let statsBudget: Double = 3_000
+    private let statsBudget: Double = 4_000
     private let groupingBudget: Double = 1_500
-    private let insightBudget: Double = 3_000
+    private let insightBudget: Double = 4_000
     private let bookId = UUID()
     private let cashId = UUID()
     private let cardId = UUID()
