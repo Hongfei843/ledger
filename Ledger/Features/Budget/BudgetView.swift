@@ -156,6 +156,7 @@ struct BudgetView: View {
             budget.updatedAt = Date()
         }
         PersistenceGuard.save(context, "删除预算")
+        NotificationService.reschedule(context: context)
     }
 }
 
@@ -222,6 +223,7 @@ struct BudgetEditSheet: View {
             budget.limitMinor = amount
             budget.updatedAt = Date()
             PersistenceGuard.save(context, "保存预算")
+            NotificationService.reschedule(context: context)
             onSaved(budget)
             dismiss()
             return
@@ -231,6 +233,7 @@ struct BudgetEditSheet: View {
         let created = Budget(bookId: current, categoryId: categoryId, limitMinor: amount)
         context.insert(created)
         PersistenceGuard.save(context, "保存预算")
+        NotificationService.reschedule(context: context)
         onSaved(created)
         Haptics.success()
         dismiss()

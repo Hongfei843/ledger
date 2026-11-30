@@ -64,13 +64,53 @@ enum NotificationService {
         scheduleBackupReminder()
     }
 
-    /// 从数据库一次抓齐四张表再重排；视图里只需要 `reschedule(context:)` 一行。
+    /// 从数据库一次抓齐需要的表再重排；视图里只需要 `reschedule(context:)` 一行。
     static func reschedule(context: ModelContext) {
         let loans = (try? context.fetch(FetchDescriptor<Loan>())) ?? []
         let items = (try? context.fetch(FetchDescriptor<LoanScheduleItem>())) ?? []
         let accounts = (try? context.fetch(FetchDescriptor<Account>())) ?? []
         let rules = (try? context.fetch(FetchDescriptor<RecurringRule>())) ?? []
         reschedule(loans: loans, items: items, accounts: accounts, rules: rules)
+        scheduleBudgetAlerts(context: context)
+    }
+
+    /// 预算提醒：把当月支出与预算比对，80% 与超支各提醒一次。
+    /// 预算条数少（个位数），这里直接全量算，不特殊优化。
+    private static func scheduleBudgetAlerts(context: ModelContext) {
+        let budgets = (try? context.fetch(FetchDescriptor<Budget>())) ?? []
+        guard !budgets.isEmpty else { return }
+        let txns = (try? context.fetch(FetchDescriptor<Txn>())) ?? []
+        let categories = (try? context.fetch(FetchDescriptor<Category>())) ?? []
+        let bookId = BookScope.currentId
+        let liveBudgets = budgets.filter {
+            $0.deletedAt == nil && (bookId == nil || $0.bookId == bookId)
+        }
+        guard !liveBudgets.isEmpty else { return }
+
+        let period = BudgetService.monthRange(for: Date(), calendar: AppCalendar.gregorian)
+        let rows = BudgetService.progress(
+            budgets: liveBudgets,
+            txns: txns,
+            period: period,
+            bookId: bookId
+        )
+        let names = Dictionary(
+            uniqueKeysWithValues: categories.filter { $0.deletedAt == nil }.map { ($0.id, $0.name) }
+        )
+        let alerts = BudgetAlertPlanner.plan(rows: rows, names: names, now: Date(), calendar: AppCalendar.gregorian)
+
+        let calendar = AppCalendar.gregorian
+        for alert in alerts {
+            let content = UNMutableNotificationContent()
+            content.title = alert.title
+            content.body = alert.body
+            content.sound = .default
+            let comps = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: alert.fireDate)
+            let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
+            UNUserNotificationCenter.current().add(
+                UNNotificationRequest(identifier: alert.identifier, content: content, trigger: trigger)
+            )
+        }
     }
 
     /// 周期记账：下次生成日当天 9:00 提醒；提前 3 天的提醒交给 App 打开时自然滚动。
