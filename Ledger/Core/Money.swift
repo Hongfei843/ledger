@@ -33,6 +33,14 @@ enum Money {
         return negative ? "-" + text : text
     }
 
+    /// 123456 -> "1234.56"（无千分位，供 CSV / 机器解析使用）
+    ///
+    /// 为什么单独一个：`formatPlain` 会输出 `1,234.56`，直接拼进 CSV 会把一列拆成两列，
+    /// 用户拿 Excel 打开就看到错位的表；CSV 里金额一律不带分隔符。
+    static func csvText(_ minor: Int64) -> String {
+        rawText(minor)
+    }
+
     private static func groupDigits(_ value: Int64) -> String {
         let digits = String(value)
         guard digits.count > 3 else { return digits }

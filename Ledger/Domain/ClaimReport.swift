@@ -156,10 +156,10 @@ enum ClaimReportBuilder {
         lines.append("")
         lines.append("项目,数值")
         lines.append("本月垫付笔数,\(report.advanceCount)")
-        lines.append("本月垫付金额,\(Money.formatPlain(report.advanceMinor))")
-        lines.append("已提交金额,\(Money.formatPlain(report.submittedMinor))")
-        lines.append("已到账金额,\(Money.formatPlain(report.receivedMinor))")
-        lines.append("未到账余额,\(Money.formatPlain(report.outstandingMinor))")
+        lines.append("本月垫付金额,\(Money.csvText(report.advanceMinor))")
+        lines.append("已提交金额,\(Money.csvText(report.submittedMinor))")
+        lines.append("已到账金额,\(Money.csvText(report.receivedMinor))")
+        lines.append("未到账余额,\(Money.csvText(report.outstandingMinor))")
         if let averageDays = report.averageDays {
             lines.append("平均回款天数,\(averageDays)")
         }
@@ -169,7 +169,7 @@ enum ClaimReportBuilder {
             lines.append("按分类小计")
             lines.append("分类,金额")
             for item in report.categoryTotals {
-                lines.append("\(field(item.0)),\(Money.formatPlain(item.1))")
+                lines.append("\(field(item.0)),\(Money.csvText(item.1))")
             }
             lines.append("")
         }
@@ -183,7 +183,7 @@ enum ClaimReportBuilder {
                 lines.append([
                     field(claim.title),
                     "\(claim.count)",
-                    Money.formatPlain(claim.totalMinor),
+                    Money.csvText(claim.totalMinor),
                     claim.status.displayName,
                     submitted,
                     reimbursed,
@@ -199,7 +199,7 @@ enum ClaimReportBuilder {
             for txn in report.overdueItems {
                 lines.append([
                     DateFormatter.ledgerShort.string(from: txn.occurredAt),
-                    Money.formatPlain(txn.amountMinor),
+                    Money.csvText(txn.amountMinor),
                     field(txn.note ?? "")
                 ].joined(separator: ","))
             }

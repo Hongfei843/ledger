@@ -271,4 +271,20 @@ final class ClaimReportTests: XCTestCase {
         XCTAssertTrue(lines.contains("本月垫付金额,50.00"))
         XCTAssertTrue(lines.contains("已提交金额,20.00"))
     }
+
+    /// 金额过千时也必须是一个字段：`formatPlain` 会写出 `1,000.00`，把 CSV 列拆开。
+    func testCSVAmountsNeverContainThousandsSeparator() {
+        let claim = makeClaim("出差", monthKey: "2026-11", status: .submitted)
+        claim.submittedAt = date(2026, 11, 10)
+        let txns = [makeTxn(123_456, day: 8)]
+        let report = ClaimReportBuilder.build(
+            monthAnchor: date(2026, 11, 20),
+            claims: [claim],
+            txns: txns,
+            categories: []
+        )
+        let lines = ClaimReportBuilder.csv(report).components(separatedBy: "\n")
+        XCTAssertTrue(lines.contains("本月垫付金额,1234.56"), "超过一千也不能出现千分位")
+        XCTAssertFalse(lines.contains { $0.hasPrefix("本月垫付金额,1,") }, "出现逗号说明列被拆开了")
+    }
 }

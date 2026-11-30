@@ -35,4 +35,16 @@ final class MoneyTests: XCTestCase {
         XCTAssertEqual(Money.minor(Decimal(string: "1.005")!), 101)
         XCTAssertEqual(Money.minor(Decimal(string: "1.004")!), 100)
     }
+
+    /// CSV 里金额不能带千分位：`1,234.56` 会把一列拆成两列，Excel 里整张表错位。
+    func testCSVTextHasNoGroupingSeparator() {
+        XCTAssertEqual(Money.csvText(123456), "1234.56")
+        XCTAssertEqual(Money.csvText(100000000), "1000000.00")
+        XCTAssertEqual(Money.csvText(0), "0.00")
+        XCTAssertEqual(Money.csvText(5), "0.05")
+        XCTAssertEqual(Money.csvText(-500), "-5.00")
+        XCTAssertFalse(Money.csvText(123456).contains(","))
+        // 往返：不带分隔符的文本必须还能被 parse 回同一个分值
+        XCTAssertEqual(Money.parse(Money.csvText(123456)), 123456)
+    }
 }

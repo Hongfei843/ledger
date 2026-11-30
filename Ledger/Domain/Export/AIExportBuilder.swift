@@ -263,7 +263,7 @@ enum AIExportBuilder {
                 day,
                 time,
                 txn.type.displayName,
-                Money.formatPlain(txn.amountMinor),
+                Money.csvText(txn.amountMinor),
                 "CNY",
                 names.name(txn.accountId),
                 categoryName(txn.categoryId, categories: input.categories),
@@ -281,7 +281,7 @@ enum AIExportBuilder {
     private static func monthsCSV(_ months: [MonthBucket]) -> String {
         var lines = ["月份,收入,支出"]
         for bucket in months {
-            lines.append([bucket.id, Money.formatPlain(bucket.incomeMinor), Money.formatPlain(bucket.expenseMinor)].map(csvField).joined(separator: ","))
+            lines.append([bucket.id, Money.csvText(bucket.incomeMinor), Money.csvText(bucket.expenseMinor)].map(csvField).joined(separator: ","))
         }
         return lines.joined(separator: "\n")
     }
@@ -291,7 +291,7 @@ enum AIExportBuilder {
         let total = max(1, slices.reduce(Int64(0)) { $0 + $1.amountMinor })
         for slice in slices {
             let ratio = String(format: "%.1f%%", Double(slice.amountMinor) / Double(total) * 100)
-            lines.append([slice.name, Money.formatPlain(slice.amountMinor), "\(slice.count)", ratio].map(csvField).joined(separator: ","))
+            lines.append([slice.name, Money.csvText(slice.amountMinor), "\(slice.count)", ratio].map(csvField).joined(separator: ","))
         }
         return lines.joined(separator: "\n")
     }
@@ -307,7 +307,7 @@ enum AIExportBuilder {
             lines.append([
                 names.name(account.id),
                 account.type.displayName,
-                Money.formatPlain(balance),
+                Money.csvText(balance),
                 account.includeInNetWorth ? "是" : "否"
             ].map(csvField).joined(separator: ","))
         }
