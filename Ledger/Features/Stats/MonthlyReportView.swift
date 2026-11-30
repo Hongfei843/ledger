@@ -9,6 +9,8 @@ struct MonthlyReportView: View {
     @AppStorage(BookScope.key) private var currentBookRaw = ""
 
     @State private var monthAnchor: Date
+    @State private var pdfURL: URL?
+    @State private var shareImage: UIImage?
 
     init(month: Date) {
         _monthAnchor = State(initialValue: month)
@@ -50,13 +52,57 @@ struct MonthlyReportView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                ShareLink(item: shareText(report)) {
+                Menu {
+                    ShareLink(item: shareText(report)) {
+                        Label("分享文字", systemImage: "text.alignleft")
+                    }
+                    if let url = pdfURL {
+                        ShareLink(item: url) {
+                            Label("分享 PDF", systemImage: "doc.richtext")
+                        }
+                    }
+                    if let image = shareImage {
+                        ShareLink(
+                            item: Image(uiImage: image),
+                            preview: SharePreview("轻账月报 \(monthTitle)", image: Image(uiImage: image))
+                        ) {
+                            Label("分享图片", systemImage: "photo")
+                        }
+                    }
+                } label: {
                     Image(systemName: "square.and.arrow.up")
                 }
                 .disabled(!report.hasData)
                 .accessibilityLabel("分享月报")
             }
         }
+        .task(id: monthAnchor) {
+            await refreshShareAssets()
+        }
+    }
+
+    /// 月报的 PDF 与图片都按需生成：关掉页面不占内存，切月自动重算。
+    @MainActor
+    private func refreshShareAssets() async {
+        let report = self.report
+        guard report.hasData else {
+            pdfURL = nil
+            shareImage = nil
+            return
+        }
+        let title = monthTitle
+        let data = MonthlyReportPDF.make(report, monthTitle: title)
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("轻账月报-\(title).pdf")
+        if (try? data.write(to: url, options: .atomic)) != nil {
+            pdfURL = url
+        } else {
+            pdfURL = nil
+        }
+
+        let renderer = ImageRenderer(content: MonthlyReportShareCard(report: report, monthTitle: title))
+        renderer.scale = 2
+        shareImage = renderer.uiImage
     }
 
     private var monthSwitcher: some View {

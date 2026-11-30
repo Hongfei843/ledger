@@ -33,7 +33,8 @@ struct CashFlowPlanView: View {
     }
 
     private func scoped(_ id: UUID?) -> Bool {
-        BookScope.matches(id, raw: bookScopeRaw)
+        guard let id else { return true }
+        return BookScope.matches(id, raw: bookScopeRaw)
     }
 
     private var groupedEvents: [(day: Date, events: [CashFlowEvent])] {
