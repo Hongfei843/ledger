@@ -122,7 +122,7 @@ struct ResetDataView: View {
         BookScope.setCurrent(nil)
         SeedData.bootstrapIfNeeded(context: context)
         // 清掉全部贷款/信用卡提醒，避免旧数据（已删除）的提醒残留到通知中心。
-        NotificationService.reschedule(loans: [], items: [], accounts: [])
+        NotificationService.reschedule(context: context)
 
         countdown = nil
         done = true

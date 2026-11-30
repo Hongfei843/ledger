@@ -7,6 +7,7 @@ struct SettingsView: View {
     @Query private var accounts: [Account]
     @Query private var loans: [Loan]
     @Query private var scheduleItems: [LoanScheduleItem]
+    @Query private var recurringRules: [RecurringRule]
     @AppStorage(CategoryIcon.styleKey) private var iconStyle: String = IconStyle.symbol.rawValue
     @AppStorage(Theme.accentHexKey) private var accentHex: String = Theme.defaultAccentHex
     @AppStorage(NotificationService.enabledKey) private var remindersEnabled = false
@@ -32,11 +33,15 @@ struct SettingsView: View {
 
     private let gridColumns = Array(repeating: GridItem(.flexible(), spacing: Theme.Spacing.xs), count: 4)
 
-    /// 真机排查用：最近一次切页耗时（毫秒）；还没有记录时显示「—」
+    /// 真机排查用：最近一次切页耗时 + 最慢的那一页；还没有记录时显示「—」
     private var tabSwitchCostText: String {
-        guard let last = perf.last("tabSwitch") else { return "—" }
-        let peak = perf.peak("tabSwitch") ?? last
-        return String(format: "最近 %.0f ms · 峰值 %.0f ms", last, peak)
+        let samples = perf.samples.filter { $0.label.hasPrefix("tabSwitch") }
+        guard let last = samples.last else { return "—" }
+        guard let worst = samples.max(by: { $0.milliseconds < $1.milliseconds }) else {
+            return String(format: "%.0f ms", last.milliseconds)
+        }
+        let tabName = worst.label.replacingOccurrences(of: "tabSwitch:", with: "")
+        return String(format: "最近 %.0f ms · 最慢 %.0f ms（%@）", last.milliseconds, worst.milliseconds, tabName)
     }
 
     var body: some View {
@@ -109,7 +114,8 @@ struct SettingsView: View {
                                 NotificationService.reschedule(
                                     loans: loans,
                                     items: scheduleItems,
-                                    accounts: accounts
+                                    accounts: accounts,
+                                    rules: recurringRules
                                 )
                             }
                         }

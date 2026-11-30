@@ -220,7 +220,7 @@ struct LoanDetailView: View {
         }
 
         PersistenceGuard.save(context, "更新贷款")
-        NotificationService.reschedule(loans: allLoans, items: allItems, accounts: accounts)
+        NotificationService.reschedule(context: context)
         refreshBalances()
         Haptics.success()
     }
@@ -374,7 +374,7 @@ struct LoanDetailView: View {
         }
 
         PersistenceGuard.save(context, "更新贷款")
-        NotificationService.reschedule(loans: allLoans, items: allItems, accounts: accounts)
+        NotificationService.reschedule(context: context)
         refreshBalances()
         Haptics.success()
         showPrepay = false

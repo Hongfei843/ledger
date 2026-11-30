@@ -35,6 +35,7 @@ struct RecurringListView: View {
                             rule.deletedAt = Date()
                             rule.updatedAt = Date()
                             PersistenceGuard.save(context, "周期记账")
+                            NotificationService.reschedule(context: context)
                         } label: {
                             Text("删除")
                         }
@@ -42,6 +43,7 @@ struct RecurringListView: View {
                             rule.isPaused.toggle()
                             rule.updatedAt = Date()
                             PersistenceGuard.save(context, "周期记账")
+                            NotificationService.reschedule(context: context)
                         } label: {
                             Text(rule.isPaused ? "启用" : "暂停")
                         }
@@ -258,6 +260,8 @@ struct RecurringEditView: View {
         }
 
         PersistenceGuard.save(context, "周期记账")
+        // 周期规则变了，提醒跟着重排，不然会按旧日期一直提醒。
+        NotificationService.reschedule(context: context)
         Haptics.success()
         dismiss()
     }

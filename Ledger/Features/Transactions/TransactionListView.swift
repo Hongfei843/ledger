@@ -633,8 +633,8 @@ struct TransactionListView: View {
                 heroMetric(title: "昨日支出", value: Money.format(snap.yesterdayExpenseMinor))
             }
 
-            NavigationLink {
-                AssetOverviewView()
+            Button {
+                TabRouter.shared.request(.assets)
             } label: {
                 HStack {
                     Text("净资产")

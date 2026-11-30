@@ -1,7 +1,8 @@
 import Foundation
+import SwiftData
 import UserNotifications
 
-/// 本地通知：还款提醒与对账提醒。
+/// 本地通知：还款提醒、账单提醒、周期记账提醒与对账/备份提醒。
 /// 全部本地调度，不联网、不推送。
 enum NotificationService {
     static let enabledKey = "ui.reminders.enabled"
@@ -19,8 +20,9 @@ enum NotificationService {
         }
     }
 
-    /// 重排所有提醒：贷款剩余期次 + 信用卡还款日
-    static func reschedule(loans: [Loan], items: [LoanScheduleItem], accounts: [Account]) {
+    /// 重排所有提醒：贷款剩余期次 + 信用卡还款日 + 周期记账 + 月度对账/备份。
+    /// - Parameter rules: 周期规则（房租、订阅等）；传空数组等于清掉周期提醒。
+    static func reschedule(loans: [Loan], items: [LoanScheduleItem], accounts: [Account], rules: [RecurringRule]) {
         let center = UNUserNotificationCenter.current()
         center.removeAllPendingNotificationRequests()
         guard isEnabled else { return }
@@ -56,9 +58,54 @@ enum NotificationService {
             )
         }
 
+        scheduleRecurringReminders(rules: rules)
         scheduleMonthlyReconciliation()
         scheduleBillIssuedReminders(accounts: accounts)
         scheduleBackupReminder()
+    }
+
+    /// 从数据库一次抓齐四张表再重排；视图里只需要 `reschedule(context:)` 一行。
+    static func reschedule(context: ModelContext) {
+        let loans = (try? context.fetch(FetchDescriptor<Loan>())) ?? []
+        let items = (try? context.fetch(FetchDescriptor<LoanScheduleItem>())) ?? []
+        let accounts = (try? context.fetch(FetchDescriptor<Account>())) ?? []
+        let rules = (try? context.fetch(FetchDescriptor<RecurringRule>())) ?? []
+        reschedule(loans: loans, items: items, accounts: accounts, rules: rules)
+    }
+
+    /// 周期记账：下次生成日当天 9:00 提醒；提前 3 天的提醒交给 App 打开时自然滚动。
+    /// 全部日期计算在 `RecurringReminderPlanner` 里，便于单测。
+    private static func scheduleRecurringReminders(rules: [RecurringRule]) {
+        let calendar = AppCalendar.gregorian
+        let now = Date()
+        for rule in rules where rule.deletedAt == nil && !rule.isPaused {
+            let reminders = RecurringReminderPlanner.plan(
+                ruleId: rule.id,
+                title: rule.title,
+                amountText: Money.format(rule.amountMinor),
+                nextDate: rule.nextDate,
+                now: now,
+                calendar: calendar
+            )
+            for reminder in reminders {
+                let content = UNMutableNotificationContent()
+                content.title = reminder.title
+                content.body = reminder.body
+                content.sound = .default
+
+                let comps = calendar.dateComponents(
+                    [.year, .month, .day, .hour, .minute],
+                    from: reminder.fireDate
+                )
+                let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
+                let request = UNNotificationRequest(
+                    identifier: reminder.identifier,
+                    content: content,
+                    trigger: trigger
+                )
+                UNUserNotificationCenter.current().add(request)
+            }
+        }
     }
 
     /// 账单日次日提醒登记账单

@@ -41,7 +41,8 @@ struct LedgerFloatingTabBar: View {
                     guard selection != tab else { return }
                     Haptics.selection()
                     // 只在赋值自身做计时；动画只交给下方胶囊，避免整棵树进入动画事务。
-                    PerfMetrics.measureFrameCommit("tabSwitch") {
+                    // 标签带上目标页：设置页据此告诉用户「慢的是哪一页」，否则只知道一个总数没法定位。
+                    PerfMetrics.measureFrameCommit("tabSwitch:\(tab.title)") {
                         selection = tab
                     }
                 } label: {
@@ -124,6 +125,8 @@ struct RootTabView: View {
     /// 锁屏期间来自 Siri / 桌面快捷方式的动作，解锁后再执行，避免余额与表单暴露在锁屏之上。
     @State private var pendingQuickEntry = false
     @State private var selectedTab: LedgerTab = .transactions
+    /// 明细主卡点「净资产」要切到资产页，用这个信号源下发，避免再叠一层资产总览
+    @StateObject private var tabRouter = TabRouter.shared
 
     /// 从系统「分享到本应用」或「用其他应用打开」传进来的文件
     @State private var sharedFile: SharedFile?
@@ -154,6 +157,11 @@ struct RootTabView: View {
             tabLayer(.settings) { SettingsView() }
         }
         .tint(Theme.accent)
+        // 明细页主卡的「净资产」不再压一层资产总览，直接切到资产 Tab。
+        .onReceive(tabRouter.$pending.compactMap { $0 }) { tab in
+            selectedTab = tab
+            tabRouter.consume()
+        }
         // 自定义 Tab 栏占据底部安全区；子页面悬浮按钮据此避让，不再依赖系统 TabView。
         .safeAreaInset(edge: .bottom, spacing: 0) {
             LedgerFloatingTabBar(selection: $selectedTab)
@@ -276,7 +284,7 @@ struct RootTabView: View {
             // 启动兜底：跨天后过期提醒滚动，以及历史上 CRUD 后未重排的提醒在这里统一重建。
             let loans = (try? context.fetch(FetchDescriptor<Loan>())) ?? []
             let loanItems = (try? context.fetch(FetchDescriptor<LoanScheduleItem>())) ?? []
-            NotificationService.reschedule(loans: loans, items: loanItems, accounts: accounts)
+            NotificationService.reschedule(context: context)
             let books = (try? context.fetch(FetchDescriptor<Book>())) ?? []
             let liveBooks = books.filter { $0.deletedAt == nil }
             if let current = BookScope.currentId, liveBooks.contains(where: { $0.id == current }) {

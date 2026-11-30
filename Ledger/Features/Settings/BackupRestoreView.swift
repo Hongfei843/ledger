@@ -528,7 +528,7 @@ struct BackupRestoreView: View {
             Haptics.success()
             clearReceived()
             // 恢复回来的贷款与信用卡账单日不同，提醒必须重建，否则通知中心还挂着旧数据的提醒。
-            NotificationService.reschedule(loans: loans, items: loanItems, accounts: accounts)
+            NotificationService.reschedule(context: context)
             if let pendingSourceURL {
                 FileInbox.consume(pendingSourceURL)
                 self.pendingSourceURL = nil

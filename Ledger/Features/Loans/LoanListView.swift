@@ -325,7 +325,7 @@ struct NewLoanSheet: View {
         // NewLoanSheet 没有 @Query 贷款全集，保存后即时抓取再重排提醒
         let allLoans = (try? context.fetch(FetchDescriptor<Loan>())) ?? []
         let allItems = (try? context.fetch(FetchDescriptor<LoanScheduleItem>())) ?? []
-        NotificationService.reschedule(loans: allLoans, items: allItems, accounts: accounts)
+        NotificationService.reschedule(context: context)
         Haptics.success()
         dismiss()
     }

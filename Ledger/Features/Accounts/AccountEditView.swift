@@ -243,7 +243,7 @@ struct AccountEditView: View {
         BalanceService.refreshAll(accounts: accounts, transactions: all)
         PersistenceGuard.save(context, "账户编辑")
         // 账单日/还款日、账户删除归档都会影响信用卡提醒，立即重排。
-        NotificationService.reschedule(loans: loans, items: loanItems, accounts: allAccounts)
+        NotificationService.reschedule(context: context)
 
         Haptics.success()
         dismiss()

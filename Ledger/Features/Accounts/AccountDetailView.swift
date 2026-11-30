@@ -353,7 +353,7 @@ struct CreditCardSettingsSheet: View {    let account: Account
         account.updatedAt = Date()
         PersistenceGuard.save(context, "账户操作")
         // 账单日/还款日直接影响还款提醒与账单已出提醒。
-        NotificationService.reschedule(loans: loans, items: loanItems, accounts: accounts)
+        NotificationService.reschedule(context: context)
         Haptics.success()
         dismiss()
     }
