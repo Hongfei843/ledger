@@ -31,9 +31,9 @@ final class ClaimReportTests: XCTestCase {
         let txn = Txn(
             bookId: bookId,
             type: type,
-            occurredAt: date(2026, month, day),
+            amountMinor: amount,
             accountId: accountId,
-            occurredAt: date(2026, 11, day),
+            occurredAt: date(2026, month, day),
             categoryId: categoryId
         )
         txn.isReimbursable = reimbursable
