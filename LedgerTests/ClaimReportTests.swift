@@ -229,4 +229,46 @@ final class ClaimReportTests: XCTestCase {
         XCTAssertTrue(csv.contains("\"客户A, 差旅 \"\"上海\"\"\""), "标题里的逗号和引号必须被正确转义")
         XCTAssertTrue(csv.contains("平均回款天数,10"))
     }
+
+    /// 用户会把导出的 CSV 直接丢进 Excel/Numbers：区块顺序和列顺序是硬契约。
+    /// 改了列顺序，用户存好的模板列就对不上，等于静默破坏他的表格。
+    func testCSVSectionAndColumnOrderIsStable() {
+        let food = Category(bookId: bookId, name: "餐饮", kind: .expense, iconEmoji: "🍜", colorHex: "B4644A", sortOrder: 10)
+        let claim = makeClaim("差旅", monthKey: "2026-11", status: .submitted)
+        claim.submittedAt = date(2026, 11, 12)
+        let txns = [
+            makeTxn(2000, day: 5, claimId: claim.id, categoryId: food.id),
+            makeTxn(3000, day: 6, categoryId: food.id),
+            makeTxn(4000, day: 1, month: 9)
+        ]
+        let report = ClaimReportBuilder.build(
+            monthAnchor: date(2026, 11, 20),
+            claims: [claim],
+            txns: txns,
+            categories: [food]
+        )
+        let lines = ClaimReportBuilder.csv(report).components(separatedBy: "\n")
+
+        XCTAssertEqual(lines.first, "报销月报,2026-11")
+
+        let headers = [
+            "项目,数值",
+            "分类,金额",
+            "标题,笔数,合计,状态,提交日,到账日,回款天数",
+            "日期,金额,备注"
+        ]
+        var positions: [Int] = []
+        for header in headers {
+            guard let index = lines.firstIndex(of: header) else {
+                return XCTFail("CSV 缺少固定表头：\(header)")
+            }
+            positions.append(index)
+        }
+        XCTAssertEqual(positions, positions.sorted(), "四个区块的先后顺序不能变")
+
+        // 摘要区是 A 列名目、B 列数值；这两行同时钉住「笔数取净额」和「金额用分转元」
+        XCTAssertTrue(lines.contains("本月垫付笔数,2"))
+        XCTAssertTrue(lines.contains("本月垫付金额,50.00"))
+        XCTAssertTrue(lines.contains("已提交金额,20.00"))
+    }
 }

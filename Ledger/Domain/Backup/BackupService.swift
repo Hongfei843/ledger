@@ -76,6 +76,7 @@ struct BackupCounts: Codable, Equatable {
         if debts > 0 { parts.append("借入借出 \(debts)") }
         if recurringRules > 0 { parts.append("周期记账 \(recurringRules)") }
         if quickTemplates > 0 { parts.append("常用组合 \(quickTemplates)") }
+        if budgets > 0 { parts.append("预算 \(budgets)") }
         if parts.isEmpty { return "空备份" }
         return parts.joined(separator: " · ")
     }
