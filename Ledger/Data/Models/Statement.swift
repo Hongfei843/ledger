@@ -23,6 +23,9 @@ enum StatementStatus: String, CaseIterable, Codable {
 /// 记录银行给的「真实出账金额」，与 App 计算的金额比对，差异才有意义。
 @Model
 final class Statement {
+    // 业务索引（iOS 18 SwiftData `#Index`）：把 @Query 的全表扫描变成索引扫描，K9。
+    #Index<Statement>([\.accountId, \.periodMonth])
+
     @Attribute(.unique) var id: UUID
     var accountId: UUID
     /// 归属月份 "yyyy-MM"

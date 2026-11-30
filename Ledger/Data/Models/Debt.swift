@@ -18,6 +18,9 @@ enum DebtDirection: String, CaseIterable, Codable {
 /// 借入借出。只做跟踪，不自动生成流水，避免和「人情」类支出重复计账。
 @Model
 final class Debt {
+    // 业务索引（iOS 18 SwiftData `#Index`）：把 @Query 的全表扫描变成索引扫描，K9。
+    #Index<Debt>([\.bookId])
+
     @Attribute(.unique) var id: UUID
     var bookId: UUID
     var directionRaw: String

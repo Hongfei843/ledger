@@ -71,6 +71,9 @@ enum LoanStatus: String, CaseIterable, Codable {
 
 @Model
 final class Loan {
+    // 业务索引（iOS 18 SwiftData `#Index`）：把 @Query 的全表扫描变成索引扫描，K9。
+    #Index<Loan>([\.bookId])
+
     @Attribute(.unique) var id: UUID
     var bookId: UUID
     var name: String

@@ -6,6 +6,9 @@ import SwiftData
 /// 只存上限，不存当月花费——花费永远按流水实时算，避免出现「预算表」和「明细」对不上。
 @Model
 final class Budget {
+    // 业务索引（iOS 18 SwiftData `#Index`）：把 @Query 的全表扫描变成索引扫描，K9。
+    #Index<Budget>([\.bookId, \.categoryId])
+
     @Attribute(.unique) var id: UUID
     var bookId: UUID
     /// nil = 全部支出

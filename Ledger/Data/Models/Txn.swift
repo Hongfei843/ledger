@@ -36,6 +36,12 @@ enum TxnSource: String, Codable {
 /// 流水。money 一律 Int64 分，金额恒为正，方向由 type 决定。
 @Model
 final class Txn {
+    // 业务索引（iOS 18 SwiftData `#Index`）：把 @Query 的全表扫描变成索引扫描，K9。
+    #Index<Txn>([\.bookId, \.occurredAt])
+    #Index<Txn>([\.accountId, \.occurredAt])
+    #Index<Txn>([\.categoryId])
+    #Index<Txn>([\.claimId])
+
     @Attribute(.unique) var id: UUID
     var bookId: UUID
     var typeRaw: String

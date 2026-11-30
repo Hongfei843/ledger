@@ -20,6 +20,9 @@ enum ClaimStatus: String, CaseIterable, Codable {
 /// 报销单。条目 = 挂在 claimId 下的 Txn，不单独建表。
 @Model
 final class Claim {
+    // 业务索引（iOS 18 SwiftData `#Index`）：把 @Query 的全表扫描变成索引扫描，K9。
+    #Index<Claim>([\.bookId, \.statusRaw])
+
     @Attribute(.unique) var id: UUID
     var bookId: UUID
     var title: String

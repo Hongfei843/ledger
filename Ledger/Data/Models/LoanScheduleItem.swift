@@ -4,6 +4,9 @@ import SwiftData
 /// 还款计划的一期。
 @Model
 final class LoanScheduleItem {
+    // 业务索引（iOS 18 SwiftData `#Index`）：把 @Query 的全表扫描变成索引扫描，K9。
+    #Index<LoanScheduleItem>([\.loanId, \.dueDate])
+
     @Attribute(.unique) var id: UUID
     var loanId: UUID
     var periodIndex: Int

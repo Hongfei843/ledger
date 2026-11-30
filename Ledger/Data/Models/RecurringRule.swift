@@ -20,6 +20,9 @@ enum RecurrenceFrequency: String, CaseIterable, Codable {
 /// 周期性交易模板（房租、订阅、公积金缴存等）。
 @Model
 final class RecurringRule {
+    // 业务索引（iOS 18 SwiftData `#Index`）：把 @Query 的全表扫描变成索引扫描，K9。
+    #Index<RecurringRule>([\.bookId, \.nextDate])
+
     @Attribute(.unique) var id: UUID
     var bookId: UUID
     var title: String

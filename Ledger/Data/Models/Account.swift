@@ -59,6 +59,9 @@ enum AccountType: String, CaseIterable, Identifiable, Codable {
 /// 账户。余额符号约定：资产为正、负债为负。
 @Model
 final class Account {
+    // 业务索引（iOS 18 SwiftData `#Index`）：把 @Query 的全表扫描变成索引扫描，K9。
+    #Index<Account>([\.bookId])
+
     @Attribute(.unique) var id: UUID
     var bookId: UUID
     var name: String
