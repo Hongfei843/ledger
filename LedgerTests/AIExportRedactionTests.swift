@@ -14,7 +14,7 @@ final class AIExportRedactionTests: XCTestCase {
         let account = Account(
             bookId: bookId,
             name: accountName,
-            type: .savings,
+            type: .debit,
             openingBalanceMinor: 500_000
         )
         let category = Category(bookId: bookId, name: "生活服务", kind: .expense)
