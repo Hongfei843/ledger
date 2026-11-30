@@ -61,6 +61,7 @@ struct SettingsView: View {
                         tile("截图记账", systemImage: "text.viewfinder", route: .screenshotGuide)
                         tile("导入账单", systemImage: "square.and.arrow.down", route: .importBills)
                         tile("账单比对", systemImage: "checklist", route: .billCompare)
+                        tile("预算", systemImage: "gauge.with.dots.needle.50percent", route: .budget)
                     }
                 }
 
@@ -198,7 +199,7 @@ struct SettingsView: View {
     /// 宫格里用按钮 + 单点导航，而不是 List 里的 NavigationLink：
     /// 后者会给每个格子加一个「>」指示符，一行四个格子就变成四个多余的箭头。
     private enum SettingsRoute: String, Hashable, Identifiable {
-        case books, categories, templates, recurring, screenshotGuide, importBills, billCompare
+        case books, categories, templates, recurring, screenshotGuide, importBills, billCompare, budget
         case accounts, assetOverview, cashPlan, reconciliation, debts
         case dataHealth, export, backup
         var id: String { rawValue }
@@ -244,6 +245,7 @@ struct SettingsView: View {
         case .screenshotGuide: ScreenshotGuideView()
         case .importBills: ImportView()
         case .billCompare: BillCompareView()
+        case .budget: BudgetView()
         case .accounts: AccountsView()
         case .assetOverview: AssetOverviewView()
         case .cashPlan: CashFlowPlanView()

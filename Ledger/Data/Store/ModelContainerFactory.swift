@@ -16,7 +16,8 @@ enum ModelContainerFactory {
         QuickTemplate.self,
         MerchantRule.self,
         CaptureRecord.self,
-        RecurringRule.self
+        RecurringRule.self,
+        Budget.self
     ])
 
     /// 创建容器。失败时返回 nil，由界面展示可读的错误页，避免白屏或崩溃。

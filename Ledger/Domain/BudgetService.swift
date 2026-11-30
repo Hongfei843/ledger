@@ -1,0 +1,86 @@
+import Foundation
+
+/// 某条预算在当月的最新进度。
+struct BudgetProgress: Identifiable, Equatable {
+    var budgetId: UUID
+    var categoryId: UUID?
+    var limitMinor: Int64
+    var spentMinor: Int64
+
+    var id: UUID { budgetId }
+    var remainingMinor: Int64 { limitMinor - spentMinor }
+    var isOverBudget: Bool { spentMinor > limitMinor }
+    /// 0…1 之外也允许，UI 自己截断（超额时画满并标红）
+    var usedRatio: Double {
+        guard limitMinor > 0 else { return spentMinor > 0 ? 1 : 0 }
+        return Double(spentMinor) / Double(limitMinor)
+    }
+}
+
+/// 预算口径（纯函数，便于单测）：
+/// - 期间按自然月，使用 `AppCalendar.gregorian`；
+/// - 只算 `type == .expense` 且未删除的流水；
+/// - 退款（`income` 且 `refundOfTxnId != nil`）从对应分类的支出里扣回去；
+/// - 总预算（categoryId == nil）包含所有支出分类，但仍扣退款。
+enum BudgetService {
+    /// 某个时刻所在自然月
+    static func monthRange(for date: Date, calendar: Calendar = AppCalendar.gregorian) -> DateInterval {
+        let comps = calendar.dateComponents([.year, .month], from: date)
+        let start = calendar.date(from: DateComponents(year: comps.year, month: comps.month, day: 1))
+            ?? calendar.startOfDay(for: date)
+        let end = calendar.date(byAdding: .month, value: 1, to: start) ?? start.addingTimeInterval(31 * 86_400)
+        return DateInterval(start: start, end: end)
+    }
+
+    /// 单条预算在给定期间的已花金额（分）。
+    static func spent(
+        categoryId: UUID?,
+        txns: [Txn],
+        period: DateInterval,
+        bookId: UUID? = nil
+    ) -> Int64 {
+        var total: Int64 = 0
+        for txn in txns where txn.deletedAt == nil {
+            if let bookId, txn.bookId != bookId { continue }
+            guard period.contains(txn.occurredAt) else { continue }
+
+            switch txn.type {
+            case .expense:
+                guard categoryId == nil || txn.categoryId == categoryId else { continue }
+                total += txn.amountMinor
+            case .income:
+                // 退款：挂回原支出，冲减对应分类的花费
+                guard txn.refundOfTxnId != nil else { continue }
+                guard categoryId == nil || txn.categoryId == categoryId else { continue }
+                total -= txn.amountMinor
+            default:
+                continue
+            }
+        }
+        return max(0, total)
+    }
+
+    /// 批量算进度，按「已用比例从高到低」排序，总预算永远排第一。
+    static func progress(
+        budgets: [Budget],
+        txns: [Txn],
+        period: DateInterval,
+        bookId: UUID? = nil
+    ) -> [BudgetProgress] {
+        let rows: [BudgetProgress] = budgets
+            .filter { $0.deletedAt == nil }
+            .filter { bookId == nil || $0.bookId == bookId }
+            .map { budget in
+                BudgetProgress(
+                    budgetId: budget.id,
+                    categoryId: budget.categoryId,
+                    limitMinor: budget.limitMinor,
+                    spentMinor: spent(categoryId: budget.categoryId, txns: txns, period: period, bookId: bookId)
+                )
+            }
+        return rows.sorted { lhs, rhs in
+            if (lhs.categoryId == nil) != (rhs.categoryId == nil) { return lhs.categoryId == nil }
+            return lhs.usedRatio > rhs.usedRatio
+        }
+    }
+}
