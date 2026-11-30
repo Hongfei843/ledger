@@ -473,7 +473,7 @@ struct EntrySheet: View {
                     LinearGradient(
                         stops: [
                             .init(color: .black, location: 0),
-                            .init(color: .black, location: 0.92),
+                            .init(color: .black, location: 0.78),
                             .init(color: .clear, location: 1)
                         ],
                         startPoint: .top,
