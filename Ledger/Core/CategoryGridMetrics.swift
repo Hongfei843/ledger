@@ -2,23 +2,35 @@ import CoreGraphics
 
 /// 记一笔分类格的列宽计算。
 ///
-/// 「常用」横条与「全部」网格共用同一套公式，保证两边格子一样大——之前常用条写死 62pt、
-/// 全部网格用 `.flexible()`，同一屏里出现两种格子宽度，看起来像没对齐。
+/// 「常用」常驻一行（不再横滑）与「全部」网格共用同一套公式，保证两边格子一样大、列对齐。
+/// 每行 5 个（常规 iPhone）或 6 个（≥ 430pt 的大屏），由容器宽度决定。
 enum CategoryGridMetrics {
-    /// 全部区固定 4 列
-    static let columns = 4
+    /// 常规 iPhone（如 15/16 的 393pt）每行 5 个
+    static let compactColumns = 5
+    /// 大屏（Pro Max / Plus，≥ 430pt）每行 6 个
+    static let wideColumns = 6
+    /// 切成 6 列的容器宽度阈值
+    static let wideThreshold: CGFloat = 430
 
-    /// 单列宽度：容器宽度减去左右内边距与列间距后四等分。
+    /// 按容器宽度决定每行格数
+    static func columns(for containerWidth: CGFloat) -> Int {
+        containerWidth >= wideThreshold ? wideColumns : compactColumns
+    }
+
+    /// 单列宽度：容器宽度减去左右内边距与列间距后等分。
     /// - Parameters:
     ///   - containerWidth: 分类区可用的总宽度
     ///   - horizontalInset: 左右内边距（与分区标题对齐用）
     ///   - spacing: 列间距
+    ///   - columns: 每行格数（见 `columns(for:)`）
     /// - Returns: 列宽；宽度不够时返回 nil，调用方退回弹性列。
     static func columnWidth(
         containerWidth: CGFloat,
         horizontalInset: CGFloat,
-        spacing: CGFloat
+        spacing: CGFloat,
+        columns: Int
     ) -> CGFloat? {
+        guard columns > 0 else { return nil }
         let available = containerWidth
             - horizontalInset * 2
             - spacing * CGFloat(columns - 1)

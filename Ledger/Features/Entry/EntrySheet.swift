@@ -55,8 +55,10 @@ struct EntrySheet: View {
     @Query private var allTxns: [Txn]
 
     @State private var amountText = "0"
-    /// 分类格统一列宽（常用条与全部网格共用，量到容器宽度后才有值）
+    /// 分类格统一列宽（常用行与全部网格共用，量到容器宽度后才有值）
     @State private var gridColumnWidth: CGFloat = 0
+    /// 每行分类格数：常规 iPhone 5 个、大屏 6 个，由容器宽度决定
+    @State private var gridColumns = CategoryGridMetrics.compactColumns
     /// 简易计算器：累积值（分）+ 待执行运算符。金额运算全部走 Int64 且有溢出饱和。
     @State private var accumMinor: Int64?
     @State private var pendingOp: String?
@@ -446,32 +448,15 @@ struct EntrySheet: View {
         .padding(.bottom, Theme.Spacing.xs)
     }
 
-    /// 分类区：常用压成一行横向条，竖直空间全留给「全部」网格（至少 2 行可见）。
-    /// 两块共用同一套列宽（每列 = (可用宽度 - 3×间距) / 4），保证「常用」与「全部」格子一样大。
-    /// 注意：列宽既然等于 1/4 屏，第 5 格必然正好落在右边界之外（露不出图标），
-    /// 所以「还能横滑」靠标题后的右箭头提示，而不是靠半格露出。
+    /// 分类区：「常用」常驻一行（5–6 个，整行放下、不横滑），下面是「全部」网格。
+    /// 两块共用同一套列宽与列数，保证列对齐；常用只取「每行格数」个，刚好一行。
     private var categoryGrid: some View {
         VStack(alignment: .leading, spacing: 2) {
             if !frequentCategories.isEmpty {
-                HStack(spacing: 3) {
-                    sectionTitle("常用")
-                    if frequentCategories.count > CategoryGridMetrics.columns {
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(.tertiary)
-                    }
-                }
-                .padding(.horizontal, Theme.Spacing.l)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: Theme.Spacing.xs) {
-                        ForEach(frequentCategories, id: \.id) { category in
-                            categoryCell(category)
-                                .frame(width: gridColumnWidth > 1 ? gridColumnWidth : nil)
-                        }
-                    }
-                    .padding(.leading, Theme.Spacing.l)
-                }
-                .frame(maxHeight: 76)
+                sectionTitle("常用")
+                    .padding(.horizontal, Theme.Spacing.l)
+                categoryGridContent(frequentCategories)
+                    .padding(.horizontal, Theme.Spacing.l)
             }
             if !remainingCategories.isEmpty {
                 sectionTitle("全部")
@@ -509,12 +494,15 @@ struct EntrySheet: View {
         }
     }
 
-    /// 4 列等宽：和「全部」网格用同一个公式算出来的列宽
+    /// 列宽与列数都由容器宽度算出来：常用行与全部网格共用同一套参数
     private func updateGridColumnWidth(containerWidth: CGFloat) {
+        let columns = CategoryGridMetrics.columns(for: containerWidth)
+        if columns != gridColumns { gridColumns = columns }
         guard let width = CategoryGridMetrics.columnWidth(
             containerWidth: containerWidth,
             horizontalInset: Theme.Spacing.l,
-            spacing: Theme.Spacing.xs
+            spacing: Theme.Spacing.xs,
+            columns: columns
         ) else { return }
         guard abs(width - gridColumnWidth) > 0.5 else { return }
         gridColumnWidth = width
@@ -522,9 +510,9 @@ struct EntrySheet: View {
     private var categoryColumns: [GridItem] {
         // 首帧还没量到宽度时先退回弹性列，避免 0 宽把网格压扁
         guard gridColumnWidth > 1 else {
-            return Array(repeating: GridItem(.flexible(), spacing: Theme.Spacing.xs), count: 4)
+            return Array(repeating: GridItem(.flexible(), spacing: Theme.Spacing.xs), count: gridColumns)
         }
-        return Array(repeating: GridItem(.fixed(gridColumnWidth), spacing: Theme.Spacing.xs), count: 4)
+        return Array(repeating: GridItem(.fixed(gridColumnWidth), spacing: Theme.Spacing.xs), count: gridColumns)
     }
 
     private func sectionTitle(_ text: String) -> some View {
@@ -542,15 +530,14 @@ struct EntrySheet: View {
         }
     }
 
-    /// 常用：按历史使用频次取前 6 个（正好一行）；都没用过就取默认前 6 个
+    /// 常用：按历史使用频次取前 N 个（N = 每行格数，正好一行放满）；都没用过就取默认前 N 个
     private var frequentCategories: [Category] {
         let counts = usageCounts
         let used = filteredCategories
             .filter { (counts[$0.id] ?? 0) > 0 }
             .sorted { (counts[$0.id] ?? 0) > (counts[$1.id] ?? 0) }
-        // 4 列布局：常用两行 = 8 个，吃完一屏就能看到全部高频项
-        let top = Array(used.prefix(8))
-        return top.isEmpty ? Array(filteredCategories.prefix(8)) : top
+        let top = Array(used.prefix(gridColumns))
+        return top.isEmpty ? Array(filteredCategories.prefix(gridColumns)) : top
     }
 
     private var remainingCategories: [Category] {
