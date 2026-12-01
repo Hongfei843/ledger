@@ -98,4 +98,14 @@ struct AccountHint: Equatable {
             accountType: kind == "信用卡" ? .credit : .debit
         )
     }
+
+    /// 账户名归一：全角括号转半角、去空格、统一小写，用于导入时匹配已有账户。
+    static func normalize(_ name: String) -> String {
+        var text = name.replacingOccurrences(of: "（", with: "(")
+            .replacingOccurrences(of: "）", with: ")")
+            .replacingOccurrences(of: " ", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        text = text.lowercased()
+        return text
+    }
 }

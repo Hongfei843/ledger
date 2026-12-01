@@ -11,6 +11,10 @@ struct ImportView: View {
 
     @State private var showPicker = false
     @State private var records: [CookieRecord] = []
+    /// 支付宝 CSV / 微信 XLSX 解析出的统一行（与 Cookie 通路互斥，谁解析成功就清空另一边）
+    @State private var externalRows: [ImportService.ExternalBillRow] = []
+    @State private var externalNeutral = 0
+    @State private var externalSourceName = ""
     @State private var fileName = ""
     @State private var errorMessage: String?
     @State private var summary: ImportSummary?
@@ -82,7 +86,7 @@ struct ImportView: View {
                         .foregroundStyle(Theme.danger)
                 }
             } footer: {
-                Text("支持 Cookie 记账导出的 CSV（含表头「时间,收支,一级分类…」）。按原始记录 ID 去重，重复导入不会产生重复账。仅导入收入/支出，转账等未建模类型会跳过，请先核对识别条数。")
+                Text("支持支付宝（CSV）、微信支付（XLSX）和 Cookie 记账（CSV）。支付宝/微信会按付款方式自动建账户、按订单号去重；「不计收支」的提现与还款不导入，避免和真实消费重复计数。")
             }
 
             Section {
@@ -144,6 +148,60 @@ struct ImportView: View {
                 }
             } footer: {
                 Text("如果文件选择器里点不动某个文件（微信/QQ 传来的文件常见），先用文本编辑器打开 CSV、全选复制，再点这里。")
+            }
+
+            if !externalRows.isEmpty {
+                Section("识别结果") {
+                    LabeledContent("来源", value: externalSourceName)
+                    LabeledContent("可入账", value: "\(externalRows.filter { $0.kind != nil }.count) 条")
+                    LabeledContent("支出", value: "\(externalRows.filter { $0.kind == .expense }.count) 条")
+                    LabeledContent("收入", value: "\(externalRows.filter { $0.kind == .income }.count) 条")
+                    if externalNeutral > 0 {
+                        LabeledContent("不计收支", value: "\(externalNeutral) 条（转账/还款，不导入）")
+                    }
+                }
+
+                Section("未识别付款方式的记录归入") {
+                    Picker("默认账户", selection: $defaultAccountId) {
+                        Text("请选择").tag(UUID?.none)
+                        ForEach(selectableAccounts, id: \.id) { account in
+                            Text(account.name).tag(UUID?.some(account.id))
+                        }
+                    }
+                }
+
+                Section {
+                    ForEach(Array(externalRows.prefix(8).enumerated()), id: \.offset) { _, row in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(row.payee ?? row.categoryHint)
+                                    .font(.subheadline)
+                                Text("\(dateText(row.occurredAt)) · \(row.categoryHint)\(row.accountRaw.map { " · \($0)" } ?? "")")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Text(row.kind == nil ? "不计" : Money.format(row.amountMinor))
+                                .font(.subheadline)
+                                .monospacedDigit()
+                                .foregroundStyle(row.kind == .income ? Theme.income : (row.kind == nil ? .secondary : .primary))
+                        }
+                    }
+                } header: {
+                    Text("预览")
+                } footer: {
+                    Text("付款方式里的「银行 + 卡种 + 尾号」会自动建成账户，同一张卡两次导入只建一个；账单分类按内置 22 类映射，认不出的先记「其他」。")
+                }
+
+                Section {
+                    Button {
+                        runExternalImport()
+                    } label: {
+                        Text(isWorking ? "导入中…" : "导入 \(externalRows.filter { $0.kind != nil }.count) 条记录")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .disabled(defaultAccountId == nil || isWorking)
+                }
             }
 
             if !records.isEmpty {
@@ -246,6 +304,8 @@ struct ImportView: View {
         )) {
             Button("好") {
                 records = []
+                externalRows = []
+                externalNeutral = 0
                 fileName = ""
             }
         } message: {
@@ -292,19 +352,52 @@ struct ImportView: View {
 
         do {
             let data = try Data(contentsOf: url)
-            guard let text = decode(data) else {
-                errorMessage = "无法识别文件编码"
-                return
-            }
-            let parsed = try CookieCSVImporter.parse(text: text)
-            fileName = url.lastPathComponent
-            records = parsed
-            if parsed.isEmpty {
-                errorMessage = "没有解析到任何记录"
-            }
+            try ingest(data: data, name: url.lastPathComponent)
         } catch {
             errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
+    }
+
+    /// 按扩展名/文件内容分派：.xlsx 走微信，含「支付宝」的 CSV 走支付宝，其余仍按 Cookie 处理。
+    private func ingest(data: Data, name: String) throws {
+        records = []
+        externalRows = []
+        externalNeutral = 0
+        externalSourceName = ""
+
+        if name.lowercased().hasSuffix(".xlsx") {
+            let parsed = try WeChatXLSXImporter.parse(data: data)
+            let converted = ImportService.rows(fromWeChat: parsed)
+            externalRows = converted.rows
+            externalNeutral = converted.skippedNeutral
+            externalSourceName = "微信支付 XLSX"
+            fileName = name
+            if externalRows.isEmpty { errorMessage = "没有解析到任何记录" }
+            return
+        }
+
+        guard let text = ImportTextDecoder.decode(data) else { throw IngestError.undecodable }
+
+        if text.contains("支付宝") && text.contains("交易时间") {
+            let parsed = try AlipayCSVImporter.parse(text: text)
+            let converted = ImportService.rows(fromAlipay: parsed)
+            externalRows = converted.rows
+            externalNeutral = converted.skippedNeutral
+            externalSourceName = "支付宝 CSV"
+            fileName = name
+            if externalRows.isEmpty { errorMessage = "没有解析到任何记录" }
+            return
+        }
+
+        let parsed = try CookieCSVImporter.parse(text: text)
+        fileName = name
+        records = parsed
+        if parsed.isEmpty { errorMessage = "没有解析到任何记录" }
+    }
+
+    private enum IngestError: LocalizedError {
+        case undecodable
+        var errorDescription: String? { "无法识别文件编码" }
     }
 
     private func importFromClipboard() {
@@ -314,7 +407,19 @@ struct ImportView: View {
             return
         }
         do {
+            if text.contains("支付宝") && text.contains("交易时间") {
+                let parsed = try AlipayCSVImporter.parse(text: text)
+                let converted = ImportService.rows(fromAlipay: parsed)
+                records = []
+                externalRows = converted.rows
+                externalNeutral = converted.skippedNeutral
+                externalSourceName = "支付宝 CSV"
+                fileName = "剪贴板内容"
+                errorMessage = externalRows.isEmpty ? "没有解析到任何记录" : nil
+                return
+            }
             let parsed = try CookieCSVImporter.parse(text: text)
+            externalRows = []
             records = parsed
             fileName = "剪贴板内容"
             errorMessage = parsed.isEmpty ? "没有解析到任何记录" : nil
@@ -323,8 +428,33 @@ struct ImportView: View {
         }
     }
 
-    private func decode(_ data: Data) -> String? {
-        ImportTextDecoder.decode(data)
+    private func runExternalImport() {
+        guard let accountId = defaultAccountId,
+              let bookId = targetBookId else {
+            errorMessage = "没有可用的当前账本或默认账户"
+            return
+        }
+        isWorking = true
+        defer { isWorking = false }
+        do {
+            let result = try ImportService.importExternalRows(
+                externalRows,
+                skippedNeutral: externalNeutral,
+                defaultAccountId: accountId,
+                bookId: bookId,
+                context: context
+            )
+            summary = result
+            errorMessage = nil
+            if let pendingInboxFile {
+                FileInbox.consume(pendingInboxFile)
+                self.pendingInboxFile = nil
+                refreshInbox()
+            }
+        } catch {
+            errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            Haptics.warning()
+        }
     }
 
     private func runImport() {

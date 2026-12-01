@@ -5,15 +5,21 @@ struct ImportSummary {
     var inserted: Int = 0
     var skippedDuplicate: Int = 0
     var skippedInvalid: Int = 0
+    var skippedNeutral: Int = 0
     var categoriesCreated: Int = 0
     var categoriesMatched: Int = 0
+    var unmatchedCategory: Int = 0
     var accountsCreated: Int = 0
+    var unmatchedAccount: Int = 0
 
     var description: String {
         var parts = ["导入 \(inserted) 条"]
         if categoriesMatched > 0 { parts.append("\(categoriesMatched) 类自动归类") }
         if categoriesCreated > 0 { parts.append("新建 \(categoriesCreated) 类") }
+        if unmatchedCategory > 0 { parts.append("\(unmatchedCategory) 条未见过的分类，先记「其他」") }
+        if accountsCreated > 0 { parts.append("新建 \(accountsCreated) 个账户") }
         if skippedDuplicate > 0 { parts.append("重复跳过 \(skippedDuplicate) 条") }
+        if skippedNeutral > 0 { parts.append("\(skippedNeutral) 条转账/还款类未计入收支") }
         if skippedInvalid > 0 { parts.append("无效 \(skippedInvalid) 条") }
         return parts.joined(separator: "，")
     }
@@ -171,8 +177,7 @@ enum ImportService {
         return summary
     }
 
-    /// 补录「账单里有、App 里没有」的行
-    /// 一次账单导入的结果。以前只返回「插入了几条」，
+    /// 补录「账单里有、App 里没有」的行    /// 一次账单导入的结果。以前只返回「插入了几条」，
     /// 于是「有多少条因为重复被跳过」「有多少条退款找不到原支出」全都不可见（K26）。
     struct BillImportSummary: Equatable {
         let inserted: Int
@@ -331,6 +336,221 @@ enum ImportService {
             return nil
         }
         return best
+    }
+
+    // MARK: - 支付宝 / 微信账单（1.0.27x）
+
+    /// 支付宝、微信两份导出格式不同，但落库语义一样，先归一成这一种。
+    struct ExternalBillRow {
+        let occurredAt: Date
+        let externalId: String?
+        let amountMinor: Int64
+        /// 金额方向：支出/收入进统计，中性（不计收支）不落账。
+        let kind: CategoryKind?
+        /// 账单自带的分类（支付宝有、微信是交易类型），只作为归类提示。
+        let categoryHint: String
+        let payee: String?
+        /// 商品说明 / 备注，写进流水备注。
+        let note: String?
+        /// 原始付款方式，用来认账户。
+        let accountRaw: String?
+    }
+
+    /// 支付宝 CSV → 统一行
+    static func rows(fromAlipay records: [AlipayCSVImporter.Record]) -> (rows: [ExternalBillRow], skippedNeutral: Int) {
+        var rows: [ExternalBillRow] = []
+        var neutral = 0
+        for record in records {
+            let kind: CategoryKind?
+            switch record.direction {
+            case .expense: kind = .expense
+            case .income: kind = .income
+            case .neutral:
+                kind = nil
+                neutral += 1
+            }
+            rows.append(
+                ExternalBillRow(
+                    occurredAt: record.occurredAt,
+                    externalId: record.externalId,
+                    amountMinor: record.amountMinor,
+                    kind: kind,
+                    categoryHint: record.category,
+                    payee: record.counterparty.isEmpty ? nil : record.counterparty,
+                    note: [record.product, record.note]
+                        .compactMap { $0 }
+                        .filter { !$0.isEmpty }
+                        .joined(separator: " · "),
+                    accountRaw: record.accountRaw
+                )
+            )
+        }
+        return (rows, neutral)
+    }
+
+    /// 微信 XLSX → 统一行
+    static func rows(fromWeChat records: [WeChatXLSXImporter.Record]) -> (rows: [ExternalBillRow], skippedNeutral: Int) {
+        var rows: [ExternalBillRow] = []
+        var neutral = 0
+        for record in records {
+            let kind: CategoryKind?
+            switch record.direction {
+            case .expense: kind = .expense
+            case .income: kind = .income
+            case .neutral:
+                kind = nil
+                neutral += 1
+            }
+            rows.append(
+                ExternalBillRow(
+                    occurredAt: record.occurredAt,
+                    externalId: record.externalId,
+                    amountMinor: record.amountMinor,
+                    kind: kind,
+                    categoryHint: record.tradeType,
+                    payee: record.counterparty.isEmpty ? nil : record.counterparty,
+                    note: [record.product, record.note]
+                        .compactMap { $0 }
+                        .filter { !$0.isEmpty }
+                        .joined(separator: " · "),
+                    accountRaw: record.accountRaw
+                )
+            )
+        }
+        return (rows, neutral)
+    }
+
+    /// 导入支付宝/微信的统一行：按付款方式自动建账户、按账单分类映射到内置分类、靠订单号去重。
+    /// 中性行（不计收支：提现、还款、理财申赎）不落账，只计数——它们是账户之间的搬运，缺对方账户时记进来会双计支出。
+    @discardableResult
+    static func importExternalRows(
+        _ rows: [ExternalBillRow],
+        skippedNeutral: Int,
+        defaultAccountId: UUID,
+        bookId: UUID,
+        context: ModelContext
+    ) throws -> ImportSummary {
+        var summary = ImportSummary()
+        summary.skippedNeutral = skippedNeutral
+
+        let allAccounts = (try? context.fetch(FetchDescriptor<Account>())) ?? []
+        guard allAccounts.contains(where: {
+            $0.id == defaultAccountId && $0.bookId == bookId
+                && $0.deletedAt == nil && !$0.isArchived && !$0.isSystem
+        }) else {
+            throw ImportError.invalidDefaultAccount
+        }
+
+        let existingTxns = (try? context.fetch(FetchDescriptor<Txn>())) ?? []
+        var knownExternalIds = Set(existingTxns.filter { $0.deletedAt == nil }.compactMap { $0.externalId })
+
+        let allCategories = ((try? context.fetch(FetchDescriptor<Category>())) ?? [])
+            .filter { $0.bookId == bookId && $0.deletedAt == nil && !$0.isArchived }
+        var accountIndex: [String: Account] = [:]
+        for account in allAccounts where account.bookId == bookId && account.deletedAt == nil && !account.isArchived {
+            accountIndex[AccountHint.normalize(account.name)] = account
+        }
+
+        for row in rows {
+            guard let kind = row.kind else { continue }
+            if let externalId = row.externalId {
+                if knownExternalIds.contains(externalId) {
+                    summary.skippedDuplicate += 1
+                    continue
+                }
+            }
+
+            let account = resolveAccount(
+                raw: row.accountRaw,
+                fallbackId: defaultAccountId,
+                bookId: bookId,
+                context: context,
+                index: &accountIndex,
+                summary: &summary
+            )
+
+            let category = CategoryMatcher.match(name: row.categoryHint, kind: kind, categories: allCategories)
+            if category == nil {
+                summary.unmatchedCategory += 1
+            }
+
+            let subcategory = SeedData.subcategory(of: category?.name ?? row.categoryHint, text: row.note ?? row.categoryHint)
+            var note = row.note ?? ""
+            if let subcategory, !note.contains(subcategory) {
+                note = note.isEmpty ? subcategory : "\(subcategory) · \(note)"
+            }
+
+            let txn = Txn(
+                bookId: bookId,
+                type: kind == .income ? .income : .expense,
+                amountMinor: row.amountMinor,
+                accountId: account.id,
+                occurredAt: row.occurredAt,
+                categoryId: category?.id,
+                payee: row.payee,
+                note: note.isEmpty ? nil : note,
+                source: .imported
+            )
+            txn.externalId = row.externalId
+            context.insert(txn)
+            if let externalId = row.externalId {
+                knownExternalIds.insert(externalId)
+            }
+            summary.inserted += 1
+        }
+
+        guard PersistenceGuard.save(context, "导入账单") else {
+            throw ImportError.saveFailed("保存失败，已回滚")
+        }
+
+        let allTxns = (try? context.fetch(FetchDescriptor<Txn>())) ?? []
+        let refreshedAccounts = (try? context.fetch(FetchDescriptor<Account>())) ?? []
+        BalanceService.refreshAll(accounts: refreshedAccounts, transactions: allTxns)
+        do {
+            try context.save()
+        } catch {
+            context.rollback()
+            throw ImportError.balanceRefreshFailed(error.localizedDescription)
+        }
+
+        return summary
+    }
+
+    /// 认账户：先按付款方式的展示名精确找，找不到就按提示建（银行+卡种+尾号 / 钱包 / 先买后付）。
+    private static func resolveAccount(
+        raw: String?,
+        fallbackId: UUID,
+        bookId: UUID,
+        context: ModelContext,
+        index: inout [String: Account],
+        summary: inout ImportSummary
+    ) -> Account {
+        guard let raw, let hint = AccountHint.parse(raw) else {
+            if let fallback = index.values.first(where: { $0.id == fallbackId }) {
+                return fallback
+            }
+            summary.unmatchedAccount += 1
+            let created = Account(bookId: bookId, name: "现金", type: .cash, iconEmoji: "💵", sortOrder: 99)
+            context.insert(created)
+            index[AccountHint.normalize(created.name)] = created
+            return created
+        }
+        let key = AccountHint.normalize(hint.displayName)
+        if let existing = index[key] {
+            return existing
+        }
+        let created = Account(
+            bookId: bookId,
+            name: hint.displayName,
+            type: hint.accountType,
+            iconEmoji: hint.accountType == .credit ? "💳" : "🏦",
+            sortOrder: 90
+        )
+        created.bankId = hint.bankName.flatMap { BankPreset.match(name: $0)?.id }
+        context.insert(created)
+        index[key] = created
+        summary.accountsCreated += 1
+        return created
     }
 
     static func inferAccountType(from name: String) -> AccountType {        if name.contains("信用卡") { return .credit }
