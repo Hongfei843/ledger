@@ -135,6 +135,7 @@ struct OnboardingView: View {
                             bankId: account.bankId,
                             fallbackEmoji: account.iconEmoji,
                             fallbackColorHex: account.colorHex,
+                            accountType: account.type,
                             size: 28
                         )
                         TextField("账户名", text: nameBinding(account))

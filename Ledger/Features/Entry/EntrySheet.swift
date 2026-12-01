@@ -618,6 +618,7 @@ struct EntrySheet: View {
                     bankId: account.bankId,
                     fallbackEmoji: account.iconEmoji,
                     fallbackColorHex: account.colorHex,
+                    accountType: account.type,
                     size: 16
                 )
                 Text(account.displayName)
