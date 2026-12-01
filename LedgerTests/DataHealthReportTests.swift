@@ -117,7 +117,9 @@ final class DataHealthReportTests: XCTestCase {
         // 20/40 = 50% 未分类：既触发 5% 提示，也触发「过半无备注」
         XCTAssertTrue(tenth.issues.contains { $0.id == "uncategorized" })
         XCTAssertTrue(tenth.issues.contains { $0.id == "note" })
-        XCTAssertEqual(tenth.score, 100 - 25 - 0, "未分类按比例最多扣 25 分；无备注不扣分")
+        // 未分类按比例最多扣 25 分；另外这 40 条两两同日同额同备注，还会被判成 20 组重复再扣 5 分。
+        XCTAssertEqual(tenth.score, 100 - 25 - 5)
+        XCTAssertTrue(tenth.issues.contains { $0.id == "duplicate" })
 
         let clean = (0..<25).map { makeTxn(1_000, on: day(-$0), categoryId: UUID(), note: "午饭") }
         let report = DataHealthReport.make(
