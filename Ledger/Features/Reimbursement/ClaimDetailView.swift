@@ -210,7 +210,7 @@ struct ClaimDetailView: View {
             amountMinor: amount,
             accountId: accountId,
             shortfallCategoryId: categories.first {
-                $0.bookId == claim.bookId && $0.name == "报销差额" && $0.kind == .expense
+                $0.bookId == claim.bookId && ($0.name == "报销" || $0.name == "报销差额") && $0.kind == .expense
                     && $0.deletedAt == nil && !$0.isArchived
             }?.id,
             context: context

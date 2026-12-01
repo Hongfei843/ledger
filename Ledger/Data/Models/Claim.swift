@@ -145,7 +145,7 @@ enum ReimbursementSettlementService {
             let accountId = claim.receivedAccountId ?? related.first(where: { $0.type == .expense })?.accountId
             guard let accountId else { continue }
             let categoryId = categories.first {
-                $0.bookId == claim.bookId && $0.kind == .expense && $0.name == "报销差额" && $0.deletedAt == nil
+                $0.bookId == claim.bookId && $0.kind == .expense && ($0.name == "报销" || $0.name == "报销差额") && $0.deletedAt == nil
             }?.id
             let shortfall = Txn(
                 bookId: claim.bookId,

@@ -75,11 +75,11 @@ final class ScreenshotRendererTests: XCTestCase {
         _ = txn(.expense, 128_00, debit, -3, category: "餐饮", note: "聚餐 · 海底捞")
         _ = txn(.expense, 12_00, cash, -4, category: "交通", note: "地铁")
         _ = txn(.expense, 89_90, credit, -5, category: "购物", note: "优衣库 · 卫衣")
-        _ = txn(.expense, 2_680_00, debit, -9, category: "房租", note: "11 月房租")
-        _ = txn(.expense, 39_90, debit, -11, category: "订阅服务", note: "视频会员")
+        _ = txn(.expense, 2_680_00, debit, -9, category: "居住", note: "11 月房租")
+        _ = txn(.expense, 39_90, debit, -11, category: "娱乐", note: "视频会员")
         _ = txn(.expense, 156_00, credit, -15, category: "医疗", note: "感冒药")
         _ = txn(.expense, 660_00, debit, -19, category: "旅行", note: "机票 · 上海")
-        _ = txn(.expense, 245_00, debit, -21, category: "人情", note: "同事结婚")
+        _ = txn(.expense, 245_00, debit, -21, category: "人情往来", note: "同事结婚")
         _ = txn(.expense, 35_00, cash, -25, category: "娱乐", note: "电影票")
         _ = txn(.transfer, 3_000_00, debit, -1, counter: credit)
         let refundSource = txn(.expense, 89_90, credit, -5, category: "购物", note: "优衣库 · 卫衣")
@@ -143,7 +143,7 @@ final class ScreenshotRendererTests: XCTestCase {
             frequency: .monthly,
             startDate: day(-9)
         )
-        recurring.categoryId = cat("房租")
+        recurring.categoryId = cat("居住")
         recurring.note = "每月房租"
         context.insert(recurring)
 

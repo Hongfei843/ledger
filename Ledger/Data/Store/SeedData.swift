@@ -13,79 +13,209 @@ enum SeedData {
     }
 
     private static let versionKey = "seed.categories.version"
-    /// 9：分类体系重做（2026-11-30）——39 → 26 支出，按「餐饮 / 居家 / 生活 / 财务」四段排序，
-    /// 低频小额与语义重叠的旧分类按 `categoryMerges` 合并，历史条目改挂到新分类。
-    static let currentVersion = 9
+    /// 10：分类体系 v3（2026-12-01）——26 → 22 个支出一级，
+    /// 一级只保留「生活里天天会遇到的钱包出口」，二级用 subcategoryHints 做提示而不建父子关系。
+    static let currentVersion = 10
 
-    /// 支出分类：26 个。原则（用户 2026-11-30）：一个分类要能被一句话说清；
-    /// 低频小额不单独占位（理发→生活服务、快递→购物）；语义重叠一律合并（维修+家政、水电燃气三项、教育+书籍、利息+手续费+税费）。
+    /// 支出分类：22 个一级（v10）。原则：覆盖全、不过分细、按真实频率与金额。
+    /// 一级是统计与环形图的粒度；二级（早餐/外卖/打车…）只作为记账时的提示，不单独建分类。
     static let expenseCategories: [CategorySeed] = [
         CategorySeed(name: "餐饮", emoji: "🍜", colorHex: "B4644A"),
-        CategorySeed(name: "买菜", emoji: "🥬", colorHex: "6E8B5B"),
         CategorySeed(name: "日用", emoji: "🧻", colorHex: "7E8B54"),
         CategorySeed(name: "交通", emoji: "🚇", colorHex: "5B7C99"),
-        CategorySeed(name: "打车", emoji: "🚕", colorHex: "6A8BA3"),
-        CategorySeed(name: "加油充电", emoji: "⛽️", colorHex: "B7863F"),
-        CategorySeed(name: "房租", emoji: "🏠", colorHex: "9C8467"),
-        CategorySeed(name: "水电燃气", emoji: "💡", colorHex: "5A6E9B"),
-        CategorySeed(name: "居家维修", emoji: "🔧", colorHex: "7A7F86"),
+        CategorySeed(name: "居住", emoji: "🏠", colorHex: "9C8467"),
         CategorySeed(name: "通讯", emoji: "📱", colorHex: "5E8A82"),
         CategorySeed(name: "购物", emoji: "🛍️", colorHex: "A8768C"),
         CategorySeed(name: "娱乐", emoji: "🎮", colorHex: "8A6FA8"),
-        CategorySeed(name: "订阅服务", emoji: "🔔", colorHex: "7B6E8A"),
-        CategorySeed(name: "运动健身", emoji: "🏃", colorHex: "52715C"),
         CategorySeed(name: "医疗", emoji: "💊", colorHex: "B07C7C"),
-        CategorySeed(name: "学习", emoji: "📚", colorHex: "4F7C8B"),
+        CategorySeed(name: "教育", emoji: "📚", colorHex: "4F7C8B"),
+        CategorySeed(name: "人情往来", emoji: "🎁", colorHex: "B57491"),
         CategorySeed(name: "旅行", emoji: "✈️", colorHex: "4E8FA8"),
-        CategorySeed(name: "人情", emoji: "🎁", colorHex: "B57491"),
+        CategorySeed(name: "数码", emoji: "💻", colorHex: "6E7FA8"),
         CategorySeed(name: "宠物", emoji: "🐱", colorHex: "8C7B45"),
         CategorySeed(name: "母婴", emoji: "🍼", colorHex: "C08A96"),
         CategorySeed(name: "保险", emoji: "🛡️", colorHex: "5A8A78"),
-        CategorySeed(name: "金融费用", emoji: "💳", colorHex: "6F757F"),
+        CategorySeed(name: "金融", emoji: "💳", colorHex: "6F757F"),
         CategorySeed(name: "生活服务", emoji: "✂️", colorHex: "8E6F8F"),
-        CategorySeed(name: "捐款", emoji: "🤝", colorHex: "78996E"),
-        CategorySeed(name: "报销差额", emoji: "📎", colorHex: "9AA39E"),
+        CategorySeed(name: "装修家居", emoji: "🔧", colorHex: "7A7F86"),
+        CategorySeed(name: "运动健身", emoji: "💪", colorHex: "52715C"),
+        CategorySeed(name: "报销", emoji: "📎", colorHex: "9AA39E"),
+        CategorySeed(name: "转账", emoji: "🔄", colorHex: "78909C"),
         CategorySeed(name: "其他", emoji: "📦", colorHex: "8E8E93")
     ]
 
-    /// 旧分类名 → 新分类名（v9 合并表）。名字是唯一可靠的识别键：
+    /// 旧分类名 → 新分类名（v10 合并表）。名字是唯一可靠的识别键：
     /// 旧类被软删，历史流水改挂到新类，统计口径与环形图颜色都不跳。
     static let categoryMerges: [String: String] = [
-        "居住": "房租",
-        "物业费": "房租",
-        "水费": "水电燃气",
-        "电费": "水电燃气",
-        "燃气费": "水电燃气",
-        "维修": "居家维修",
-        "家政": "居家维修",
-        "服饰": "购物",
-        "美妆": "购物",
-        "数码": "购物",
-        "家电": "购物",
-        "快递": "购物",
-        "教育": "学习",
-        "书籍": "学习",
+        "买菜": "日用",
+        "服饰": "日用",
+        "美妆": "日用",
+        "家居": "日用",
+        "加油": "交通",
+        "加油充电": "交通",
+        "打车": "交通",
+        "房租": "居住",
+        "物业费": "居住",
+        "水费": "居住",
+        "电费": "居住",
+        "燃气费": "居住",
+        "宽带": "通讯",
+        "读书": "教育",
+        "文具": "教育",
+        "学习": "教育",
+        "书籍": "教育",
+        "人情": "人情往来",
         "住宿": "旅行",
-        "利息支出": "金融费用",
-        "手续费": "金融费用",
-        "税费": "金融费用",
-        "理发": "生活服务",
-        "加油": "加油充电"
+        "居家维修": "装修家居",
+        "维修": "装修家居",
+        "家政": "装修家居",
+        "装修": "装修家居",
+        "金融费用": "金融",
+        "报销差额": "报销"
+    ]
+
+    /// 旧收入分类 → 新收入分类（v10）。收入侧同样要合并，否则升级后会多出「分红」「卖闲置」等孤儿分类。
+    static let incomeMerges: [String: String] = [
+        "分红": "投资收益",
+        "利息收入": "投资收益",
+        "卖闲置": "其他收入",
+        "红包": "红包收入",
+        "其他": "其他收入"
     ]
 
     static let incomeCategories: [CategorySeed] = [
         CategorySeed(name: "工资", emoji: "💰", colorHex: "4F7C6B"),
         CategorySeed(name: "奖金", emoji: "🏆", colorHex: "B08A3E"),
         CategorySeed(name: "兼职", emoji: "💼", colorHex: "6389A6"),
-        CategorySeed(name: "报销收入", emoji: "🧾", colorHex: "6E8A9B"),
         CategorySeed(name: "投资收益", emoji: "📈", colorHex: "4E6D63"),
-        CategorySeed(name: "分红", emoji: "🍰", colorHex: "A97C3F"),
-        CategorySeed(name: "利息收入", emoji: "🏦", colorHex: "8A7A5C"),
-        CategorySeed(name: "红包", emoji: "🧧", colorHex: "C0605A"),
+        CategorySeed(name: "报销收入", emoji: "🧾", colorHex: "6E8A9B"),
         CategorySeed(name: "退款", emoji: "↩️", colorHex: "6E7A85"),
-        CategorySeed(name: "卖闲置", emoji: "🏷️", colorHex: "7A8B6A"),
-        CategorySeed(name: "其他", emoji: "📦", colorHex: "7D8189")
+        CategorySeed(name: "租金收入", emoji: "🏠", colorHex: "8A7A5C"),
+        CategorySeed(name: "红包收入", emoji: "🧧", colorHex: "C0605A"),
+        CategorySeed(name: "转账收入", emoji: "💸", colorHex: "7A8B6A"),
+        CategorySeed(name: "其他收入", emoji: "📦", colorHex: "7D8189")
     ]
+
+    /// 一级分类 → 二级提示（v10）。二级**不是**数据库里的父子分类，只用于：
+    /// 1) 导入账单时给「待确认」的流水一个更贴近的名字；
+    /// 2) 记一笔时按商户名给快捷标签；
+    /// 3) 详情页显示「餐饮 · 外卖」这种细读。
+    /// 这样既有一眼看懂的层次，又不用为二级分类改迁移、筛选和统计。
+    static let subcategoryHints: [String: [(keywords: [String], name: String)]] = [
+        "餐饮": [
+            (["早餐", "包子", "豆浆", "油条"], "早餐"),
+            (["午餐", "午饭", "快餐", "盒饭"], "午餐"),
+            (["晚餐", "晚饭"], "晚餐"),
+            (["夜宵", "烧烤", "小龙虾"], "夜宵"),
+            (["咖啡", "奶茶", "星巴克", "瑞幸", "喜茶", "蜜雪"], "咖啡奶茶"),
+            (["外卖", "美团", "饿了么"], "外卖")
+        ],
+        "日用": [
+            (["超市", "盒马", "永辉", "沃尔玛", "便利店"], "超市"),
+            (["纸巾", "洗衣液", "洗护", "清洁"], "日用消耗"),
+            (["水果", "生鲜", "菜市场", "农贸"], "买菜")
+        ],
+        "交通": [
+            (["地铁", "公交", "公交卡"], "公共交通"),
+            (["滴滴", "打车", "出租", "网约车"], "打车"),
+            (["加油", "中石化", "中石油", "充电"], "加油充电"),
+            (["停车", "高速", "ETC", "过路"], "停车过路"),
+            (["共享单车", "哈啰", "青桔"], "共享单车")
+        ],
+        "居住": [
+            (["房租", "租金", "房东"], "房租"),
+            (["物业", "物业费"], "物业"),
+            (["水费", "电费", "燃气", "国家电网", "水务"], "水电燃气"),
+            (["取暖", "暖气"], "取暖")
+        ],
+        "通讯": [
+            (["话费", "中国移动", "中国联通", "中国电信"], "话费"),
+            (["宽带", "流量"], "宽带流量")
+        ],
+        "购物": [
+            (["淘宝", "天猫", "京东", "拼多多", "闲鱼"], "网购"),
+            (["衣服", "服饰", "鞋", "包"], "服饰"),
+            (["化妆品", "美妆", "护肤"], "美妆")
+        ],
+        "娱乐": [
+            (["电影", "影院", "演出", "话剧"], "影音演出"),
+            (["游戏", "Steam", "充值"], "游戏"),
+            (["KTV", "酒吧", "桌游", "剧本杀"], "聚会")
+        ],
+        "医疗": [
+            (["医院", "挂号", "门诊"], "门诊"),
+            (["药", "药房", "药店"], "买药"),
+            (["体检", "洗牙", "牙科"], "体检齿科")
+        ],
+        "教育": [
+            (["学费", "培训", "课程", "网课"], "课程"),
+            (["书", "图书", "当当"], "书籍")
+        ],
+        "人情往来": [
+            (["红包", "礼金", "份子"], "红包礼金"),
+            (["礼物", "送礼"], "送礼")
+        ],
+        "旅行": [
+            (["机票", "航班"], "机票"),
+            (["酒店", "民宿", "住宿"], "住宿"),
+            (["门票", "景区", "景点"], "门票")
+        ],
+        "数码": [
+            (["手机", "电脑", "笔记本", "平板"], "硬件"),
+            (["耳机", "相机", "键盘", "显示器"], "配件")
+        ],
+        "宠物": [
+            (["猫粮", "狗粮", "宠物医院", "驱虫"], "口粮医疗")
+        ],
+        "母婴": [
+            (["奶粉", "尿不湿", "尿布", "婴儿"], "奶粉尿布")
+        ],
+        "保险": [
+            (["保费", "重疾", "医疗险", "车险"], "保费")
+        ],
+        "金融": [
+            (["手续费", "利息", "年费", "税费", "服务费"], "手续费利息"),
+            (["罚息", "滞纳金", "罚款"], "罚息")
+        ],
+        "生活服务": [
+            (["理发", "美发", "剪发"], "理发"),
+            (["洗衣", "洗鞋", "干洗"], "洗衣"),
+            (["家政", "保洁", "钟点工"], "家政"),
+            (["快递", "顺丰", "菜鸟", "寄件"], "快递")
+        ],
+        "装修家居": [
+            (["装修", "建材", "地板", "窗帘"], "装修"),
+            (["家具", "沙发", "床垫"], "家具"),
+            (["家电", "冰箱", "洗衣机", "空调"], "家电"),
+            (["维修", "上门维修", "换锁"], "维修")
+        ],
+        "运动健身": [
+            (["健身", "私教", "健身房"], "健身房"),
+            (["羽毛球", "篮球", "游泳", "球场"], "场地")
+        ],
+        "报销": [
+            (["报销差额", "差额"], "差额")
+        ],
+        "转账": [
+            (["还款", "信用卡还款", "花呗"], "还款"),
+            (["提现", "转账", "转出"], "转账"),
+            (["投资", "理财", "余额宝", "基金"], "投资理财")
+        ]
+    ]
+
+    /// 按一级分类 + 文本给出二级提示；匹配不上返回 nil（UI 直接不显示）。
+    static func subcategory(of primary: String, text: String) -> String? {
+        guard let hints = subcategoryHints[primary] else { return nil }
+        var best: (name: String, length: Int)?
+        for hint in hints {
+            for keyword in hint.keywords where text.contains(keyword) {
+                if best == nil || keyword.count > best!.length {
+                    best = (hint.name, keyword.count)
+                }
+            }
+        }
+        return best?.name
+    }
 
     /// 幂等：首次建库，或按版本号补齐分类。
     /// 开发期不保留历史数据迁移逻辑，避免包袱；正式使用前会清库重来。
@@ -226,25 +356,39 @@ enum SeedData {
     /// 只认表里写死的旧 seed 名，且只处理「支出 + 未软删」，自建分类不会被误并；
     /// 流水改挂用 id 比较（不查名字），历史条目一条不丢。
     private static func mergeLegacyCategories(context: ModelContext, bookId: UUID) {
+        mergeCategories(context: context, bookId: bookId, kind: .expense, merges: categoryMerges, seeds: expenseCategories)
+
+        mergeCategories(context: context, bookId: bookId, kind: .income, merges: incomeMerges, seeds: incomeCategories)
+    }
+
+    /// 按 kind 合并旧分类：只认表里写死的旧 seed 名，自建分类不会被误并；
+    /// 流水改挂用 id 比较（不查名字），历史条目一条不丢。
+    private static func mergeCategories(
+        context: ModelContext,
+        bookId: UUID,
+        kind: CategoryKind,
+        merges: [String: String],
+        seeds: [CategorySeed]
+    ) {
         let categories = ((try? context.fetch(FetchDescriptor<Category>())) ?? []).filter { $0.bookId == bookId }
         var active: [String: Category] = [:]
-        for category in categories where category.kind == .expense && category.deletedAt == nil {
+        for category in categories where category.kind == kind && category.deletedAt == nil {
             active[category.name] = category
         }
         guard !active.isEmpty else { return }
 
         let txns = ((try? context.fetch(FetchDescriptor<Txn>())) ?? []).filter { $0.bookId == bookId }
         var changed = false
-        for (oldName, newName) in categoryMerges.sorted(by: { $0.key < $1.key }) {
+        for (oldName, newName) in merges.sorted(by: { $0.key < $1.key }) {
             guard oldName != newName, let old = active[oldName] else { continue }
             let target: Category
             if let existing = active[newName] {
                 target = existing
-            } else if let seed = expenseCategories.first(where: { $0.name == newName }) {
+            } else if let seed = seeds.first(where: { $0.name == newName }) {
                 let created = Category(
                     bookId: bookId,
                     name: seed.name,
-                    kind: .expense,
+                    kind: kind,
                     iconEmoji: seed.emoji,
                     colorHex: seed.colorHex,
                     sortOrder: old.sortOrder

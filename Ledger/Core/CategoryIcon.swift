@@ -94,6 +94,12 @@ enum CategoryIcon {
         "报销差额": "paperclip",
         "税费": "percent",
         "其他": "shippingbox",
+        // v10 一级分类
+        "人情往来": "gift",
+        "装修家居": "hammer",
+        "转账": "arrow.left.arrow.right",
+        "金融": "creditcard",
+        "报销": "paperclip",
         // 收入
         "工资": "banknote",
         "奖金": "trophy",
@@ -105,6 +111,9 @@ enum CategoryIcon {
         "红包": "gift",
         "退款": "arrow.uturn.backward",
         "礼金": "envelope",
+        "租金收入": "house",
+        "转账收入": "arrow.down.circle",
+        "红包收入": "gift",
         "其他收入": "shippingbox"
     ]
 }
