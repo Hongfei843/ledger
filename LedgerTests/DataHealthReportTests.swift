@@ -90,9 +90,9 @@ final class DataHealthReportTests: XCTestCase {
         let submitted = Claim(bookId: bookId, title: "已提交", periodMonth: AppCalendar.monthKey(now))
         submitted.status = .submitted
 
-        let oldDraft = makeTxn(30_000, on: day(-60), categoryId: nil, reimb: true, claimId: draft.id)
-        let oldSubmitted = makeTxn(50_000, on: day(-60), categoryId: nil, reimb: true, claimId: submitted.id)
-        let recent = makeTxn(10_000, on: day(-5), categoryId: nil, reimb: true, claimId: draft.id)
+        let oldDraft = makeTxn(30_000, on: day(-60), categoryId: UUID(), reimb: true, claimId: draft.id)
+        let oldSubmitted = makeTxn(50_000, on: day(-60), categoryId: UUID(), reimb: true, claimId: submitted.id)
+        let recent = makeTxn(10_000, on: day(-5), categoryId: UUID(), reimb: true, claimId: draft.id)
 
         let report = DataHealthReport.make(
             txns: [oldDraft, oldSubmitted, recent],
