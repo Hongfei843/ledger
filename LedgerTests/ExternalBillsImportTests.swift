@@ -120,4 +120,62 @@ final class ExternalBillsImportTests: XCTestCase {
         XCTAssertEqual(second.skippedDuplicate, 2)
         XCTAssertEqual(second.accountsCreated, 0, "第二次不能再建同名卡")
     }
+
+    // MARK: - 微信
+
+    func testWeChatImportMapsCategoriesAndReusesAccounts() throws {
+        let records = try WeChatXLSXImporter.parse(grid: weChatGrid())
+        let converted = ImportService.rows(fromWeChat: records)
+        let summary = try ImportService.importExternalRows(
+            converted.rows,
+            skippedNeutral: converted.skippedNeutral,
+            defaultAccountId: cashId,
+            bookId: bookId,
+            context: context
+        )
+
+        XCTAssertEqual(summary.inserted, 3, "两笔支出 + 一笔红包收入")
+        XCTAssertEqual(summary.skippedNeutral, 1, "零钱提现=账户搬运")
+
+        let categories = try context.fetch(FetchDescriptor<Ledger.Category>())
+        let txns = try context.fetch(FetchDescriptor<Txn>()).filter { $0.deletedAt == nil }
+        let breakfast = try XCTUnwrap(txns.first { $0.amountMinor == 1200 })
+        XCTAssertEqual(categories.first { $0.id == breakfast.categoryId }?.name, "餐饮")
+        XCTAssertTrue(breakfast.note?.contains("早餐") == true, "二级提示写进备注：\(breakfast.note ?? "nil")")
+        XCTAssertEqual(breakfast.payee, "惜食魔法袋")
+
+        let redPacket = try XCTUnwrap(txns.first { $0.amountMinor == 6600 })
+        XCTAssertEqual(redPacket.type, .income)
+        XCTAssertEqual(categories.first { $0.id == redPacket.categoryId }?.name, "红包收入")
+
+        let accounts = try context.fetch(FetchDescriptor<Account>())
+        XCTAssertNotNil(accounts.first { AccountHint.normalize($0.name) == AccountHint.normalize("中信银行信用卡(5173)") })
+        XCTAssertNotNil(accounts.first { AccountHint.normalize($0.name) == "微信零钱" })
+    }
+
+    func testAlipayAndWeChatShareTheSameCardAccount() throws {
+        let alipay = try AlipayCSVImporter.parse(text: alipayCSV)
+        let first = ImportService.rows(fromAlipay: alipay)
+        _ = try ImportService.importExternalRows(
+            first.rows,
+            skippedNeutral: first.skippedNeutral,
+            defaultAccountId: cashId,
+            bookId: bookId,
+            context: context
+        )
+
+        let weChat = try WeChatXLSXImporter.parse(grid: weChatGrid())
+        let second = ImportService.rows(fromWeChat: weChat)
+        _ = try ImportService.importExternalRows(
+            second.rows,
+            skippedNeutral: second.skippedNeutral,
+            defaultAccountId: cashId,
+            bookId: bookId,
+            context: context
+        )
+
+        let accounts = try context.fetch(FetchDescriptor<Account>())
+        let sameCard = accounts.filter { $0.name.contains("招商银行储蓄卡") && $0.name.contains("4163") }
+        XCTAssertEqual(sameCard.count, 1, "两份账单里的同一张卡必须是同一个账户")
+    }
 }

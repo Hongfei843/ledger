@@ -369,13 +369,16 @@ enum ImportService {
                 kind = nil
                 neutral += 1
             }
+            // 支付宝收入行的「交易分类」一律是「收入」，光看它会全落到「其他收入」；
+            // 收入改看商品说明（「10 月工资」「房租」），支出仍先看账单分类。
+            let hint = kind == .income && !record.product.isEmpty ? record.product : record.category
             rows.append(
                 ExternalBillRow(
                     occurredAt: record.occurredAt,
                     externalId: record.externalId,
                     amountMinor: record.amountMinor,
                     kind: kind,
-                    categoryHint: record.category,
+                    categoryHint: hint,
                     payee: record.counterparty.isEmpty ? nil : record.counterparty,
                     note: [record.product, record.note]
                         .compactMap { $0 }
@@ -407,7 +410,9 @@ enum ImportService {
                     externalId: record.externalId,
                     amountMinor: record.amountMinor,
                     kind: kind,
-                    categoryHint: record.tradeType,
+                    categoryHint: record.tradeType == "商户消费" || record.tradeType.isEmpty
+                        ? [record.product, record.counterparty].filter { !$0.isEmpty }.joined(separator: " ")
+                        : record.tradeType,
                     payee: record.counterparty.isEmpty ? nil : record.counterparty,
                     note: [record.product, record.note]
                         .compactMap { $0 }
