@@ -43,6 +43,8 @@ final class PaymentMethodDetectorTests: XCTestCase {
         XCTAssertNil(PaymentMethodDetector.detect(texts: ["收款方：星巴克", "¥35.00", "交易成功"]))
     }
 
+}
+
 final class CategorySeedTests: XCTestCase {
     /// v10（2026-12-01）收敛到 22 个支出一级：这里只守底线（不重名、不回流旧名），
     /// 具体名单与数量断言归 CategorySchemeTests。
