@@ -11,8 +11,17 @@ final class StatsSummariesTests: XCTestCase {
 
     private var calendar: Calendar { AppCalendar.gregorian }
 
+    /// 夹具锚点：本月 10 号 12:00。
+    /// 直接用 `Date()` 做锚点会在每月 1 号翻车——`day(-1)` 会落到上个月，
+    /// 落在区间外，断言里的金额就变成 0（CI 在 12-01 00:11Z 真实踩到过）。
+    private var anchor: Date {
+        let start = AppCalendar.startOfMonth(Date())
+        let midMonth = calendar.date(byAdding: .day, value: 9, to: start) ?? start
+        return calendar.date(byAdding: .hour, value: 12, to: midMonth) ?? midMonth
+    }
+
     private func day(_ offset: Int) -> Date {
-        calendar.date(byAdding: .day, value: offset, to: Date()) ?? Date()
+        calendar.date(byAdding: .day, value: offset, to: anchor) ?? anchor
     }
 
     private func makeTxn(
@@ -81,7 +90,7 @@ final class StatsSummariesTests: XCTestCase {
     }
 
     private var thisMonth: DateInterval {
-        AppCalendar.monthInterval(containing: Date())
+        AppCalendar.monthInterval(containing: anchor)
     }
 
     func testEmptyInputYieldsZeroSummaries() {
@@ -120,7 +129,7 @@ final class StatsSummariesTests: XCTestCase {
     /// 跨月退款：退款落在本月，原支出在上月。支出在到账月冲减，但待报销不能倒扣上月。
     func testRefundFromPreviousMonth() {
         let draft = makeClaim(.draft)
-        let lastMonth = calendar.date(byAdding: .month, value: -1, to: Date()) ?? Date()
+        let lastMonth = calendar.date(byAdding: .month, value: -1, to: anchor) ?? anchor
         let original = makeTxn(.expense, 40_000, on: lastMonth, reimb: true, claimId: draft.id)
         let refund = makeTxn(.income, 10_000, on: day(0), refundOf: original.id)
         let txns = [original, refund]

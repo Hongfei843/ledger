@@ -188,19 +188,21 @@ final class ScaleDrillTests: XCTestCase {
             )
         }
 
-        // 口径关系：现金流 ≥ 个人（个人口径把「垫付中未到账」剔出去），
-        // 但两者算出的「待报销」必须是同一个数——否则主卡和报销页会互相打脸。
-        XCTAssertGreaterThanOrEqual(cashFlow.expenseMinor, personal.expenseMinor)
-        XCTAssertEqual(cashFlow.pendingMinor, personal.pendingMinor)
+        // 口径关系：现金流与个人口径之间**没有**固定的「≥」关系——退款若冲减的是垫付/报销支出，
+        // 个人口径本来就不含那笔支出（退款也不冲减），现金流口径却会变小。
+        // 但两者算出的「待报销」必须是同一个数——否则主卡和报销页会互相打脸；
+        // 口径正确性由下面「合并实现 == 单口径实现」的逐项比对兜住，不靠大小关系。
         XCTAssertGreaterThanOrEqual(personal.expenseMinor, 0)
+        XCTAssertEqual(cashFlow.pendingMinor, personal.pendingMinor)
         XCTAssertGreaterThanOrEqual(personal.pendingMinor, 0)
 
-        // 垫付口径的支出必须覆盖「待报销」（待报销只是其中未到账的那部分）
+        // 垫付口径 = 可报销支出的净额，用来核对「这个月我先垫了多少」
         var advance = StatsSummary(incomeMinor: 0, expenseMinor: 0, pendingMinor: 0)
         milliseconds("summary(advance)") {
             advance = StatsEngine.summary(range: range, caliber: .advance, txns: fixture.txns, claims: fixture.claims)
         }
-        XCTAssertGreaterThanOrEqual(advance.expenseMinor, personal.pendingMinor)
+        // 垫付口径已扣掉「被退掉的垫付」，待报销是当期时点净额，两者同样没有固定大小关系。
+        XCTAssertGreaterThanOrEqual(advance.expenseMinor, 0)
 
         // 三口径合并实现必须与单口径实现逐项一致：这是「一次遍历替代三次」的唯一正确性闸门。
         var merged = StatsSummaries(
