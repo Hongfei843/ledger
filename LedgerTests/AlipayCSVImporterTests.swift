@@ -34,11 +34,12 @@ final class AlipayCSVImporterTests: XCTestCase {
         XCTAssertEqual(records[0].accountRaw, "招商银行储蓄卡(4163)")
         XCTAssertEqual(records[0].externalId, "2026110322001")
 
-        XCTAssertEqual(records[2].direction, .income)
-        XCTAssertEqual(records[2].amountMinor, 1_800_000)
+        // 解析结果按交易时间正序：11-03 支出 / 11-05 收入 / 11-08 中性 / 11-20 支出
+        XCTAssertEqual(records[1].direction, .income)
+        XCTAssertEqual(records[1].amountMinor, 1_800_000)
 
-        XCTAssertEqual(records[1].direction, .neutral, "余额宝转入不计收支，不能算消费")
-        XCTAssertEqual(records[1].amountMinor, 500_000)
+        XCTAssertEqual(records[2].direction, .neutral, "余额宝转入不计收支，不能算消费")
+        XCTAssertEqual(records[2].amountMinor, 500_000)
 
         XCTAssertEqual(records[3].amountMinor, 12_850)
         XCTAssertEqual(records[3].accountRaw, "账户余额")
@@ -59,7 +60,7 @@ final class AlipayCSVImporterTests: XCTestCase {
     func testAccountHintIntegration() throws {
         let records = try AlipayCSVImporter.parse(text: sample)
         XCTAssertEqual(AccountHint.parse(records[0].accountRaw)?.displayName, "招商银行储蓄卡(4163)")
-        XCTAssertEqual(AccountHint.parse(records[1].accountRaw)?.walletName, "余额宝")
+        XCTAssertEqual(AccountHint.parse(records[2].accountRaw)?.walletName, "余额宝")
         XCTAssertEqual(AccountHint.parse(records[3].accountRaw)?.walletName, "支付宝余额")
     }
 }
