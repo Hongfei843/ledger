@@ -10,13 +10,15 @@ struct DataHealthView: View {
     @Query private var accounts: [Account]
     @Query private var claims: [Claim]
     @Query private var statements: [Statement]
+    @AppStorage(BookScope.key) private var currentBookRaw = ""
 
     private var report: DataHealthReport {
         DataHealthReport.make(
             txns: allTxns,
             accounts: accounts,
             claims: claims,
-            statements: statements
+            statements: statements,
+            bookId: UUID(uuidString: currentBookRaw)
         )
     }
 

@@ -30,18 +30,26 @@ struct DataHealthReport: Equatable {
     let unclassifiedRatio: Double
 
     /// 建议阈值：未对账 30 天、垫付 45 天、未分类 5%、无备注 50%。
+    /// - Parameter bookId: 只看这个账本的数据；传 nil 表示不区分账本（仅测试用）。
     static func make(
         txns: [Txn],
         accounts: [Account],
         claims: [Claim],
         statements: [Statement],
+        bookId: UUID? = nil,
         now: Date = Date(),
         calendar: Calendar = AppCalendar.gregorian
     ) -> DataHealthReport {
-        let liveTxns = txns.filter { $0.deletedAt == nil }
-        let liveAccounts = accounts.filter { $0.deletedAt == nil && !$0.isArchived && !$0.isSystem }
-        let liveClaims = Dictionary(claims.filter { $0.deletedAt == nil }.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let liveStatements = statements.filter { $0.deletedAt == nil }
+        let inBook: (UUID) -> Bool = { id in bookId == nil || id == bookId }
+        let liveTxns = txns.filter { $0.deletedAt == nil && inBook($0.bookId) }
+        let liveAccounts = accounts.filter { $0.deletedAt == nil && !$0.isArchived && !$0.isSystem && inBook($0.bookId) }
+        let liveClaims = Dictionary(
+            claims.filter { $0.deletedAt == nil && inBook($0.bookId) }.map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        // 账单没有 bookId，只能按「属于本账本的账户」反查
+        let accountIds = Set(liveAccounts.map(\.id))
+        let liveStatements = statements.filter { $0.deletedAt == nil && accountIds.contains($0.accountId) }
 
         let classifiable = liveTxns.filter { $0.type.countsAsCashFlow }
         let uncategorized = classifiable.filter { $0.categoryId == nil }

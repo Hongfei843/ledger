@@ -172,4 +172,52 @@ final class DataHealthReportTests: XCTestCase {
         XCTAssertTrue(report.issues.contains { $0.id == "statement" })
         XCTAssertEqual(report.score, 90)
     }
+
+    func testOnlyCurrentBookIsInspected() {
+        let otherBook = UUID()
+        let mine = makeAccount("我的现金", opening: 100_000, reconciledDaysAgo: 90)
+        let other = Account(bookId: otherBook, name: "别人的卡", type: .debit, openingBalanceMinor: 50_000)
+        other.lastReconciledAt = day(-90)
+        let otherTxn = Txn(
+            bookId: otherBook,
+            type: .expense,
+            amountMinor: 9_900,
+            accountId: other.id,
+            occurredAt: day(-1),
+            categoryId: nil
+        )
+
+        let all = DataHealthReport.make(
+            txns: [otherTxn], accounts: [mine, other], claims: [], statements: [], now: now
+        )
+        XCTAssertEqual(all.accountCount, 2, "不传 bookId 时看全部账本")
+
+        let scoped = DataHealthReport.make(
+            txns: [otherTxn], accounts: [mine, other], claims: [], statements: [],
+            bookId: bookId, now: now
+        )
+        XCTAssertEqual(scoped.accountCount, 1, "只统计当前账本的账户")
+        XCTAssertEqual(scoped.txnCount, 0, "别的账本的流水不计入")
+        XCTAssertEqual(scoped.issues.first?.id, "stale", "只剩我自己那个未对账账户")
+        XCTAssertEqual(scoped.score, 90)
+    }
+
+    func testStatementOnlyCountsWhenItsAccountIsInScope() {
+        let otherBook = UUID()
+        let foreignCard = Account(bookId: otherBook, name: "外账信用卡", type: .credit, openingBalanceMinor: 0)
+        let statement = Statement(
+            accountId: foreignCard.id,
+            periodMonth: "2027-01",
+            billAmountMinor: 300_000,
+            minimumPaymentMinor: 30_000,
+            dueDate: day(10)
+        )
+
+        let scoped = DataHealthReport.make(
+            txns: [], accounts: [], claims: [], statements: [statement], bookId: bookId, now: now
+        )
+        XCTAssertFalse(scoped.issues.contains { $0.id == "statement" })
+        XCTAssertEqual(scoped.score, 100)
+    }
 }
+
