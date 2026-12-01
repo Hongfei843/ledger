@@ -1,10 +1,123 @@
 import XCTest
+import SwiftData
 @testable import Ledger
 
-/// 暂时停用：CI 277/278 在测试阶段卡死（疑似本文件里的新导入通路）。
-/// 先用空壳确认 CI 恢复，再逐个恢复用例定位。原文件备份在 worker\staging\ExternalBillsImportTests.swift.bak。
+/// 支付宝 CSV / 微信 XLSX 两条导入通路：账户自动建立、分类映射、去重、中性行不落账。
+@MainActor
 final class ExternalBillsImportTests: XCTestCase {
-    func testDisabledForBisect() {
-        XCTAssertTrue(true)
+    private var container: ModelContainer!
+    private var context: ModelContext!
+    private var cashId: UUID!
+    private var bookId: UUID!
+
+    override func setUp() async throws {
+        container = ModelContainerFactory.preview()
+        context = container.mainContext
+        SeedData.bootstrapIfNeeded(context: context)
+        let accounts = try context.fetch(FetchDescriptor<Account>())
+        let cash = try XCTUnwrap(accounts.first { $0.name == "现金" })
+        cashId = cash.id
+        bookId = cash.bookId
+    }
+
+    private let alipayCSV = """
+    ------------------------------------------------------------------------------------
+    导出信息：
+    姓名：测试用户
+    支付宝账户：test@example.com
+    起始时间：[2026-11-01 00:00:00]    终止时间：[2026-12-01 00:00:00]
+    导出时间：[2026-12-01 09:00:00]
+    共 3 笔记录
+    ---------------------------------交易记录明细列表------------------------------------
+    交易时间,交易分类,交易对方,对方账号,商品说明,收/支,金额,收/付款方式,交易状态,交易订单号,商家订单号,备注
+    2026-11-03 08:15:20,餐饮美食,星巴克咖啡,,拿铁,"支出","¥32.00",招商银行储蓄卡(4163),交易成功,2026110322001,1699,
+    2026-11-05 09:12:00,收入,某某公司,,10 月工资,"收入","¥18000.00",招商银行储蓄卡(4163),交易成功,2026110522002,,
+    2026-11-08 10:00:00,投资理财,余额宝,,余额宝-转入,"不计收支","¥5000.00",余额宝,交易成功,2026110822003,,
+    """
+
+    private func weChatGrid() -> [[String]] {
+        var rows: [[String]] = []
+        for _ in 0..<8 {
+            rows.append(["微信支付账单明细", "", "", "", "", "", "", "", "", "", ""])
+        }
+        rows.append(["收入：1 笔 66.00 元", "", "", "", "", "", "", "", "", "", ""])
+        rows.append(["支出：2 笔 140.50 元", "", "", "", "", "", "", "", "", "", ""])
+        rows.append(["中性交易：1 笔 3000.00 元", "", "", "", "", "", "", "", "", "", ""])
+        rows.append([
+            "交易时间", "交易类型", "交易对方", "商品", "收/支", "金额(元)",
+            "支付方式", "当前状态", "交易单号", "商户单号", "备注"
+        ])
+        rows.append([
+            "2026-11-03 08:15:20", "商户消费", "惜食魔法袋", "早餐", "支出", "¥12.00",
+            "零钱", "支付成功", "4200000000202611031234567", "1699000001", "/"
+        ])
+        rows.append([
+            "2026-11-06 19:40:00", "商户消费", "盒马鲜生", "买菜", "支出", "¥128.50",
+            "中信银行信用卡(5173)", "支付成功", "4200000000202611061234568", "1699000002", "/"
+        ])
+        rows.append([
+            "2026-11-09 10:00:00", "零钱提现", "招商银行储蓄卡(4163)", "提现", "/", "¥3000.00",
+            "零钱", "提现已到账", "4200000000202611091234569", "/", "/"
+        ])
+        rows.append([
+            "2026-11-12 09:00:00", "微信红包", "张三", "红包", "收入", "¥66.00",
+            "零钱", "已存入零钱", "1000050001202611121234570", "100001", "生日红包"
+        ])
+        return rows
+    }
+
+    // MARK: - 支付宝
+
+    func testAlipayImportSkipsNeutralRowsAndCreatesCardAccount() throws {
+        let records = try AlipayCSVImporter.parse(text: alipayCSV)
+        let converted = ImportService.rows(fromAlipay: records)
+        let summary = try ImportService.importExternalRows(
+            converted.rows,
+            skippedNeutral: converted.skippedNeutral,
+            defaultAccountId: cashId,
+            bookId: bookId,
+            context: context
+        )
+
+        XCTAssertEqual(summary.inserted, 2, "支出 + 收入各一条落账")
+        XCTAssertEqual(summary.skippedNeutral, 1, "余额宝转入是不计收支，不能当消费")
+        XCTAssertEqual(summary.accountsCreated, 1, "招商银行储蓄卡(4163) 自动建卡")
+
+        let accounts = try context.fetch(FetchDescriptor<Account>())
+        let card = try XCTUnwrap(accounts.first {
+            AccountHint.normalize($0.name) == AccountHint.normalize("招商银行储蓄卡(4163)")
+        })
+        XCTAssertEqual(card.type, .debit)
+
+        let txns = try context.fetch(FetchDescriptor<Txn>()).filter { $0.deletedAt == nil }
+        XCTAssertEqual(txns.count, 2)
+        let categories = try context.fetch(FetchDescriptor<Ledger.Category>())
+        let coffee = try XCTUnwrap(txns.first { $0.amountMinor == 3200 })
+        XCTAssertEqual(categories.first { $0.id == coffee.categoryId }?.name, "餐饮")
+        let salary = try XCTUnwrap(txns.first { $0.amountMinor == 1_800_000 })
+        XCTAssertEqual(categories.first { $0.id == salary.categoryId }?.name, "工资")
+    }
+
+    func testReimportingAlipayFileSkipsEverything() throws {
+        let records = try AlipayCSVImporter.parse(text: alipayCSV)
+        let converted = ImportService.rows(fromAlipay: records)
+        _ = try ImportService.importExternalRows(
+            converted.rows,
+            skippedNeutral: converted.skippedNeutral,
+            defaultAccountId: cashId,
+            bookId: bookId,
+            context: context
+        )
+        let second = try ImportService.importExternalRows(
+            converted.rows,
+            skippedNeutral: converted.skippedNeutral,
+            defaultAccountId: cashId,
+            bookId: bookId,
+            context: context
+        )
+
+        XCTAssertEqual(second.inserted, 0)
+        XCTAssertEqual(second.skippedDuplicate, 2)
+        XCTAssertEqual(second.accountsCreated, 0, "第二次不能再建同名卡")
     }
 }
