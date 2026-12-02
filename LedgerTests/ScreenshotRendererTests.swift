@@ -277,7 +277,9 @@ final class ScreenshotRendererTests: XCTestCase {
                 // 备份与恢复页没有自己的 Tab，却常被吐槽「字号大小不一、排版乱」，
                 // 放进截图管线才能每轮 CI 直接看，而不是等用户装完再发现。
                 ("09-backup-\(suffix)", withContainer(AnyView(BackupRestoreView()))),
-                ("10-categories-\(suffix)", withContainer(AnyView(CategoryManageView()))),
+                ("11-budget-\(suffix)", withContainer(AnyView(BudgetView()))),
+            ("12-monthly-report-\(suffix)", withContainer(AnyView(MonthlyReportView(month: Date())))),
+            ("10-categories-\(suffix)", withContainer(AnyView(CategoryManageView()))),
             ]
             // 深色只抽查 4 个主力页：整套 20 张的窗口切换是卡死高发区，
             // 光色检查（对比度、卡片层级）在 01/02/05/06 上就够。
