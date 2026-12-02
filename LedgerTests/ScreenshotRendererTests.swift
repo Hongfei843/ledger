@@ -157,8 +157,27 @@ final class ScreenshotRendererTests: XCTestCase {
 
     // MARK: - 渲染
 
-    /// ImageRenderer 无法渲染 List/Form（UIKit 支撑，产出黄色占位图）。
-    /// 方案：把 SwiftUI 视图放进 UIHostingController，挂到真实 UIWindowScene 上再 drawHierarchy 快照。
+    /// 复用同一个 UIWindow：每页都新建窗口再 makeKeyAndVisible 时，模拟器上
+    /// drawHierarchy(afterScreenUpdates:) 偶发卡死（CI 275/277/285/290/291 都是它），
+    /// 把整套测试晾在「Run unit tests」里。现在窗口只建一次、逐页换 rootViewController。
+    @MainActor
+    private static var captureWindow: UIWindow?
+
+    @MainActor
+    private func windowForCapture() -> UIWindow {
+        if let existing = Self.captureWindow { return existing }
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let window: UIWindow
+        if let scene = scenes.first(where: { $0.activationState != .background }) ?? scenes.first {
+            window = UIWindow(windowScene: scene)
+        } else {
+            window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        }
+        window.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+        Self.captureWindow = window
+        return window
+    }
+
     @MainActor
     private func render(_ name: String, scheme: ColorScheme, content: AnyView) -> Bool {
         let root = ZStack {
@@ -171,29 +190,27 @@ final class ScreenshotRendererTests: XCTestCase {
         let hosting = UIHostingController(rootView: root)
         hosting.overrideUserInterfaceStyle = scheme == .dark ? .dark : .light
 
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        let window: UIWindow
-        if let scene = scenes.first(where: { $0.activationState != .background }) ?? scenes.first {
-            window = UIWindow(windowScene: scene)
-        } else {
-            window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
-        }
-        window.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+        let window = windowForCapture()
         window.rootViewController = hosting
-        window.makeKeyAndVisible()
+        window.isHidden = false
+        defer {
+            window.rootViewController = nil
+            window.isHidden = true
+        }
+
         // 等布局与 @Query 数据就绪
-        RunLoop.main.run(until: Date().addingTimeInterval(0.7))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
         hosting.view.setNeedsLayout()
         hosting.view.layoutIfNeeded()
 
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 2
-        let renderer = UIGraphicsImageRenderer(bounds: window.bounds, format: format)
-        let image = renderer.image { _ in
-            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        let image: UIImage = autoreleasepool {
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 2
+            let renderer = UIGraphicsImageRenderer(bounds: window.bounds, format: format)
+            return renderer.image { _ in
+                window.drawHierarchy(in: window.bounds, afterScreenUpdates: false)
+            }
         }
-        window.isHidden = true
-        window.rootViewController = nil
 
         guard let data = image.pngData() else { return false }
         do {
@@ -262,7 +279,14 @@ final class ScreenshotRendererTests: XCTestCase {
                 ("09-backup-\(suffix)", withContainer(AnyView(BackupRestoreView()))),
                 ("10-categories-\(suffix)", withContainer(AnyView(CategoryManageView()))),
             ]
+            // 深色只抽查 4 个主力页：整套 20 张的窗口切换是卡死高发区，
+            // 光色检查（对比度、卡片层级）在 01/02/05/06 上就够。
+            let darkSubset: Set<String> = ["01-transactions", "02-stats", "05-settings", "06-entry"]
             for (name, view) in pages {
+                if scheme == .dark {
+                    let baseName = name.replacingOccurrences(of: "-dark", with: "")
+                    if !darkSubset.contains(baseName) { continue }
+                }
                 results.append((name, render(name, scheme: scheme, content: view)))
             }
         }
