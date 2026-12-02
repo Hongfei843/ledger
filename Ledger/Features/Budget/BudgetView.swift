@@ -64,7 +64,7 @@ struct BudgetView: View {
                     Button {
                         showingNew = true
                     } label: {
-                        Image(systemName: "plus")
+                        Image(systemName: "plus").toolbarCapsuleLabel()
                     }
                     .accessibilityLabel("新增预算")
                 }

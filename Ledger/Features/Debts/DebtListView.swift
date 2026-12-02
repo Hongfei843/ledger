@@ -69,7 +69,7 @@ struct DebtListView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button { showAdd = true } label: { Image(systemName: "plus") }
+                Button { showAdd = true } label: { Image(systemName: "plus").toolbarCapsuleLabel() }
             }
         }
         .sheet(isPresented: $showAdd) {

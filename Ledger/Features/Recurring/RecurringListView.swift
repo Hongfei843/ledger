@@ -59,7 +59,7 @@ struct RecurringListView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button { showNew = true } label: { Image(systemName: "plus") }
+                Button { showNew = true } label: { Image(systemName: "plus").toolbarCapsuleLabel() }
             }
         }
         .sheet(isPresented: $showNew) {

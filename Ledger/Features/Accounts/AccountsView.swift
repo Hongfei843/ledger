@@ -100,7 +100,7 @@ struct AccountsView: View {
                 Button {
                     showAdd = true
                 } label: {
-                    Image(systemName: "plus")
+                    Image(systemName: "plus").toolbarCapsuleLabel()
                 }
             }
         }
