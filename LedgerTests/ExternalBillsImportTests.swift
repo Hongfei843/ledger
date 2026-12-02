@@ -150,7 +150,7 @@ final class ExternalBillsImportTests: XCTestCase {
 
         let accounts = try context.fetch(FetchDescriptor<Account>())
         XCTAssertNotNil(accounts.first { AccountHint.normalize($0.name) == AccountHint.normalize("中信银行信用卡(5173)") })
-        XCTAssertNotNil(accounts.first { AccountHint.normalize($0.name) == "微信零钱" })
+        XCTAssertNotNil(accounts.first { AccountHint.canonicalKey($0.name) == AccountHint.canonicalKey("微信零钱") })
     }
 
     /// 微信导出的「交易时间」是 Excel 序列日期（数值），不是字符串——1.0.281 就是这里读成全 0 条。

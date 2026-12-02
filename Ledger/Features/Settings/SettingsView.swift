@@ -224,7 +224,7 @@ struct SettingsView: View {
         Button {
             route = target
         } label: {
-            VStack(spacing: 5) {
+            VStack(alignment: .leading, spacing: 5) {
                 LedgerIconBadge(systemImage: systemImage, size: 38)
                 Text(title)
                     .font(.system(size: 11, weight: .medium))
@@ -232,7 +232,7 @@ struct SettingsView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, 6)
             .contentShape(Rectangle())
         }
