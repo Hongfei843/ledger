@@ -224,6 +224,21 @@ enum SeedData {
     ]
 
     /// 按一级分类 + 文本给出二级提示；匹配不上返回 nil（UI 直接不显示）。
+    /// 全部分类的二级标签名（跨一级去重），用于从备注里识别「二级 · 备注」这种写法。
+    static var allSubcategoryNames: Set<String> {
+        Set(subcategoryHints.values.flatMap { hints in hints.map(\.name) })
+    }
+
+    /// 从备注里取出开头的二级标签（「咖啡奶茶 · 拿铁」→「咖啡奶茶」）。
+    static func subcategoryTag(in note: String?) -> String? {
+        guard let note, !note.isEmpty else { return nil }
+        for name in allSubcategoryNames.sorted(by: { $0.count > $1.count }) {
+            if note == name { return name }
+            if note.hasPrefix(name + " · ") { return name }
+        }
+        return nil
+    }
+
     static func subcategory(of primary: String, text: String) -> String? {
         guard let hints = subcategoryHints[primary] else { return nil }
         var best: (name: String, length: Int)?

@@ -35,6 +35,7 @@ struct MonthlyReportView: View {
                 monthSwitcher
                 summaryCard(report)
                 if report.hasData {
+                    compareStrip(report)
                     savingsCard(report)
                     categorySection(report)
                     trendSection(report)
@@ -106,89 +107,96 @@ struct MonthlyReportView: View {
     }
 
     private var monthSwitcher: some View {
-        HStack {
-            Button { shiftMonth(-1) } label: {
-                Image(systemName: "chevron.left").frame(width: 32, height: 32)
-            }
-            .buttonStyle(.plain)
-            Spacer()
-            Text(monthTitle)
-                .font(.headline)
-            Spacer()
-            Button { shiftMonth(1) } label: {
-                Image(systemName: "chevron.right").frame(width: 32, height: 32)
-            }
-            .buttonStyle(.plain)
-            .disabled(isCurrentMonth)
-        }
-        .padding(.top, Theme.Spacing.xs)
+        LedgerMonthSwitcher(monthAnchor: $monthAnchor)
+            .padding(.top, Theme.Spacing.xs)
     }
 
     private func summaryCard(_ report: MonthlyReport) -> some View {
-        VStack(spacing: Theme.Spacing.m) {
-            HStack(alignment: .top, spacing: Theme.Spacing.m) {
-                summaryTile(title: "收入", amount: report.incomeMinor, color: Theme.income, change: report.incomeChangePercent, previousHasData: report.previousHasData)
-                summaryTile(title: "支出", amount: report.expenseMinor, color: .primary, change: report.expenseChangePercent, previousHasData: report.previousHasData)
-            }
-
-            Divider()
-
+        VStack(alignment: .leading, spacing: Theme.Spacing.m) {
             HStack(alignment: .firstTextBaseline) {
-                Text("结余")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Spacer(minLength: Theme.Spacing.s)
-                Text(Money.format(report.netMinor))
-                    .font(Font.system(size: 20, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(report.netMinor < 0 ? Theme.danger : .primary)
-            }
-
-            HStack(spacing: 6) {
-                Label("\(report.txnsCount) 笔流水", systemImage: "list.bullet")
-                if let rate = report.savingsRatePercent {
-                    Text("·")
-                    Label("储蓄率 \(rate)%", systemImage: "percent")
-                }
+                Text("本月支出")
+                    .font(.caption.weight(.semibold))
+                    .tracking(1.2)
+                    .foregroundStyle(.white.opacity(0.72))
                 Spacer(minLength: 0)
+                Text("\(report.txnsCount) 笔流水")
+                    .font(.caption2)
+                    .foregroundStyle(.white.opacity(0.6))
             }
-            .font(.caption2)
-            .foregroundStyle(.secondary)
 
-            Text("按现金流口径统计：含待报销垫付，与统计页「个人消费」可能不同")
-                .font(.caption2)
-                .foregroundStyle(.tertiary)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            Text(Money.format(report.expenseMinor))
+                .font(Font.system(size: 38, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+
+            HStack(alignment: .top, spacing: Theme.Spacing.l) {
+                heroColumn("收入", Money.format(report.incomeMinor), tint: .white.opacity(0.92))
+                heroColumn("结余", Money.format(report.netMinor), tint: report.netMinor < 0 ? Color(hexString: "FFB4A2") : .white.opacity(0.92))
+                heroColumn("储蓄率", report.savingsRatePercent.map { "\($0)%" } ?? "—", tint: .white.opacity(0.92))
+            }
         }
-        .cardStyle(padding: Theme.Spacing.m)
+        .padding(Theme.Spacing.l)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
+        .overlay(alignment: .topTrailing) {
+            Circle()
+                .strokeBorder(.white.opacity(0.10), lineWidth: 1)
+                .frame(width: 150, height: 150)
+                .offset(x: 52, y: -58)
+                .allowsHitTesting(false)
+        }
     }
 
-    private func summaryTile(title: String, amount: Int64, color: Color, change: Int?, previousHasData: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+    private func heroColumn(_ title: String, _ value: String, tint: Color) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
             Text(title)
                 .font(.caption2)
-                .foregroundStyle(.secondary)
-            Text(Money.format(amount))
-                .font(Font.system(size: 17, weight: .semibold, design: .rounded))
+                .foregroundStyle(.white.opacity(0.6))
+            Text(value)
+                .font(Font.system(size: 15, weight: .semibold, design: .rounded))
                 .monospacedDigit()
-                .foregroundStyle(color)
+                .foregroundStyle(tint)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-            if let change {
-                Text(change >= 0 ? "较上月 +\(change)%" : "较上月 \(change)%")
-                    .font(.caption2)
-                    .foregroundStyle(change >= 0 ? Theme.income : Theme.danger)
-            } else {
-                Text(previousHasData ? "上月无同类数据" : "上月无数据")
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// 月报里每一块内容：标题 + 内容，卡片内边距与标题字号统一，
-    /// 避免「钱花在哪」用 headline、「一句话总结」用 caption 这种同一页两种标题。
+    private func compareStrip(_ report: MonthlyReport) -> some View {
+        HStack(spacing: Theme.Spacing.l) {
+            compareItem("支出", report.expenseChangePercent, report.previousHasData)
+            compareItem("收入", report.incomeChangePercent, report.previousHasData)
+            Spacer(minLength: 0)
+            Text("对比上月")
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+        }
+        .padding(.horizontal, Theme.Spacing.xs)
+    }
+
+    private func compareItem(_ title: String, _ change: Int?, _ hasPrevious: Bool) -> some View {
+        HStack(spacing: 4) {
+            Text(title)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+            if let change {
+                Image(systemName: change >= 0 ? "arrow.up.right" : "arrow.down.right")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(change >= 0 ? Theme.income : Theme.danger)
+                Text("\(abs(change))%")
+                    .font(.caption2.weight(.medium))
+                    .monospacedDigit()
+                    .foregroundStyle(change >= 0 ? Theme.income : Theme.danger)
+            } else {
+                Text(hasPrevious ? "无同类" : "无数据")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+            }
+        }
+    }
+
     private func sectionCard<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s) {
             Text(title)
@@ -201,13 +209,20 @@ struct MonthlyReportView: View {
     }
 
     private func savingsCard(_ report: MonthlyReport) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("一句话总结")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Text(summaryLine(report))
-                .font(.callout)
-                .fixedSize(horizontal: false, vertical: true)
+        HStack(alignment: .top, spacing: Theme.Spacing.m) {
+            Capsule()
+                .fill(Theme.accent.opacity(0.55))
+                .frame(width: 3)
+            VStack(alignment: .leading, spacing: 5) {
+                Text("一句话总结")
+                    .font(.caption2.weight(.semibold))
+                    .tracking(1.0)
+                    .foregroundStyle(.secondary)
+                Text(summaryLine(report))
+                    .font(Font.system(size: 15, weight: .regular, design: .default))
+                    .lineSpacing(3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardStyle(padding: Theme.Spacing.m)
@@ -218,6 +233,9 @@ struct MonthlyReportView: View {
             ForEach(report.categories) { category in
                 HStack(spacing: Theme.Spacing.s) {
                     Text(category.emoji)
+                        .font(.system(size: 15))
+                        .frame(width: 30, height: 30)
+                        .background(Color(hexString: category.colorHex).opacity(0.14), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
                             Text(category.name).font(.subheadline)

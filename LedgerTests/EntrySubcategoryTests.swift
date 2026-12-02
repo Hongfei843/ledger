@@ -62,4 +62,12 @@ final class EntrySubcategoryTests: XCTestCase {
             "盒饭"
         )
     }
+    func testSubcategoryTagReadsLeadingLabel() {
+        XCTAssertEqual(SeedData.subcategoryTag(in: "咖啡奶茶 · 拿铁"), "咖啡奶茶")
+        XCTAssertEqual(SeedData.subcategoryTag(in: "外卖"), "外卖")
+        XCTAssertEqual(SeedData.subcategoryTag(in: "外卖 · 加班"), "外卖")
+        XCTAssertNil(SeedData.subcategoryTag(in: "和朋友吃饭"))
+        XCTAssertNil(SeedData.subcategoryTag(in: nil))
+    }
+
 }

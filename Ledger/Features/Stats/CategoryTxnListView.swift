@@ -47,6 +47,19 @@ struct CategoryTxnListView: View {
         return max(0, gross - refunds)
     }
 
+    /// 同一分类下的二级分布：从备注前缀取标签，没打标签的归到「未标注」。
+    private var subcategoryBreakdown: [(name: String, minor: Int64, count: Int)] {
+        var buckets: [String: (minor: Int64, count: Int)] = [:]
+        for txn in expenseItems {
+            let tag = SeedData.subcategoryTag(in: txn.note) ?? "未标注"
+            let current = buckets[tag] ?? (0, 0)
+            buckets[tag] = (current.0 + txn.amountMinor, current.1 + 1)
+        }
+        return buckets
+            .map { (name: $0.key, minor: $0.value.minor, count: $0.value.count) }
+            .sorted { $0.minor > $1.minor }
+    }
+
     var body: some View {
         List {
             Section {
@@ -68,6 +81,21 @@ struct CategoryTxnListView: View {
                         Spacer()
                         Text(Money.format(totalMinor / Int64(expenseItems.count)))
                             .monospacedDigit()
+                    }
+                }
+            }
+
+            if subcategoryBreakdown.count > 1 || subcategoryBreakdown.first?.name != "未标注" {
+                Section("二级分布") {
+                    ForEach(subcategoryBreakdown, id: \.name) { row in
+                        HStack {
+                            Text(row.name).font(.subheadline)
+                            Spacer()
+                            Text("\(row.count) 笔").font(.caption2).foregroundStyle(.secondary)
+                            Text(Money.format(row.minor))
+                                .font(.subheadline)
+                                .monospacedDigit()
+                        }
                     }
                 }
             }

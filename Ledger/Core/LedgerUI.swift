@@ -97,3 +97,91 @@ struct LedgerAmount: View {
             .foregroundStyle(color)
     }
 }
+
+/// 五个页面共用的月份切换条：左右箭头 + 月份胶囊（点开可选最近 13 个月）。
+/// 之前明细、统计、报销、月报各写一份，箭头粗细、胶囊宽度、字号都不一致。
+struct LedgerMonthSwitcher: View {
+    @Binding var monthAnchor: Date
+    var showsYear: Bool = true
+    var onPrevious: (() -> Void)? = nil
+    var onNext: (() -> Void)? = nil
+
+    private var title: String {
+        let formatter = DateFormatter()
+        formatter.calendar = AppCalendar.gregorian
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.dateFormat = showsYear ? "yyyy年M月" : "M月"
+        return formatter.string(from: monthAnchor)
+    }
+
+    private var months: [Date] {
+        let start = AppCalendar.monthInterval(containing: Date()).start
+        return (0..<13).compactMap { offset in
+            AppCalendar.gregorian.date(byAdding: .month, value: -offset, to: start)
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: Theme.Spacing.xs) {
+            arrow("chevron.left", disabled: false) {
+                if let onPrevious { onPrevious() } else { shift(-1) }
+            }
+            Menu {
+                ForEach(months, id: \.self) { month in
+                    Button {
+                        monthAnchor = month
+                    } label: {
+                        if AppCalendar.gregorian.isDate(month, equalTo: monthAnchor, toGranularity: .month) {
+                            Label(monthLabel(month), systemImage: "checkmark")
+                        } else {
+                            Text(monthLabel(month))
+                        }
+                    }
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(title)
+                        .font(.callout.weight(.semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(Theme.accent)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(Theme.accent.opacity(0.7))
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .frame(minWidth: 74)
+            }
+            arrow("chevron.right", disabled: false) {
+                if let onNext { onNext() } else { shift(1) }
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func monthLabel(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.calendar = AppCalendar.gregorian
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.dateFormat = "yyyy年M月"
+        return formatter.string(from: date)
+    }
+
+    private func arrow(_ symbol: String, disabled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(disabled ? Color.secondary.opacity(0.35) : Theme.accent)
+                .frame(width: 30, height: 30)
+                .background(Theme.subtleBackground, in: Circle())
+        }
+        .buttonStyle(.plain)
+        .disabled(disabled)
+    }
+
+    private func shift(_ delta: Int) {
+        if let next = AppCalendar.gregorian.date(byAdding: .month, value: delta, to: monthAnchor) {
+            monthAnchor = next
+        }
+    }
+}
