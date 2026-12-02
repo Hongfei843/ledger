@@ -114,6 +114,15 @@ enum Theme {
         /// 辅助金额
         static let amountS = Font.system(size: 13, weight: .medium, design: .rounded)
 
+        /// 最小号辅助字（角标、极短的说明），10pt 是这套字号阶梯的底。
+        static let micro = Font.system(size: 10, weight: .medium)
+        /// 12pt 辅助字：比系统 caption 略大，中文更耐看。
+        static let small = Font.system(size: 12, weight: .regular)
+        /// 15pt 正文：列表主标题与表单值统一用它，避免 14/15/16 三种混用。
+        static let body = Font.system(size: 15, weight: .regular)
+        /// 15pt 正文（强调）
+        static let bodyEmphasis = Font.system(size: 15, weight: .semibold)
+
         /// 自定义圆体金额（用于输入框等特例）
         static func amount(_ size: CGFloat, weight: Font.Weight = .semibold) -> Font {
             .system(size: size, weight: weight, design: .rounded)

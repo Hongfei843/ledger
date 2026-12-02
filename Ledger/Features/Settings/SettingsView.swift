@@ -191,7 +191,7 @@ struct SettingsView: View {
             }
             Spacer()
             Label("本机私密", systemImage: "lock.shield")
-                .font(.system(size: 11, weight: .medium))
+                .font(Theme.Fonts.micro)
                 .foregroundStyle(Theme.accent)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 5)
@@ -233,7 +233,7 @@ struct SettingsView: View {
             VStack(spacing: 6) {
                 LedgerIconBadge(systemImage: systemImage, size: 38)
                 Text(title)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(Theme.Fonts.micro)
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
