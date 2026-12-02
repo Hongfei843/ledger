@@ -220,7 +220,7 @@ struct StatsView: View {
     /// 这里用「胶囊里滑一块白片」的做法，跟悬浮 Tab 栏是同一套动效。
     private var caliberPicker: some View {
         HStack(spacing: 2) {
-            ForEach(StatsCaliber.allCases) { item in
+            ForEach(StatsCaliber.allCases, id: \.self) { item in
                 let selected = caliber == item
                 Button {
                     guard !selected else { return }
