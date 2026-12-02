@@ -1,0 +1,99 @@
+import SwiftUI
+
+/// 会话级的视觉件：卡片、图标底、分区标题、按压反馈。
+///
+/// 为什么单独开一个文件：这三类是「一改就要全站一致」的东西，散落在各页面里就会慢慢走形
+/// （之前就出现过 5 种字号、3 种图标底、2 种卡片内边距）。这里只放结构，不放业务。
+extension View {
+    /// 标准卡片：纸白底 + 0.5pt 描边 + 极轻投影。
+    ///
+    /// 投影只给浅色：深色背景下投影看不出层次，反而会在卡片周围糊一圈灰。
+    func ledgerSurface(
+        radius: CGFloat = Theme.Radius.card,
+        padding: CGFloat? = nil
+    ) -> some View {
+        modifier(LedgerSurfaceModifier(radius: radius, padding: padding))
+    }
+}
+
+private struct LedgerSurfaceModifier: ViewModifier {
+    let radius: CGFloat
+    let padding: CGFloat?
+
+    @Environment(\.colorScheme) private var scheme
+
+    func body(content: Content) -> some View {
+        content
+            .padding(padding ?? 0)
+            .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .strokeBorder(Theme.divider.opacity(scheme == .dark ? 0.7 : 1), lineWidth: 0.5)
+            }
+            .shadow(color: .black.opacity(scheme == .dark ? 0 : 0.035), radius: 10, x: 0, y: 4)
+    }
+}
+
+/// 图标底：统一 12pt 圆角 + 12% 同色底，让 emoji/线条图标与品牌色图标看起来是同一套。
+struct LedgerIconTile: View {
+    let symbol: String
+    var tint: Color = Theme.accent
+    var size: CGFloat = 36
+    var symbolSize: CGFloat = 15
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: symbolSize, weight: .semibold))
+            .foregroundStyle(tint)
+            .frame(width: size, height: size)
+            .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: size * 0.32, style: .continuous))
+    }
+}
+
+/// 分区标题：全站统一成「小、稳、灰」的一行，不再用系统 Section header 的大写字距。
+struct LedgerSectionLabel: View {
+    let title: String
+    var detail: String?
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.s) {
+            Text(title)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.secondary)
+            if let detail {
+                Text(detail)
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, Theme.Spacing.xs)
+    }
+}
+
+/// 按压反馈：0.97 缩放 + 轻微降透明度，替代默认的灰色高亮，点击手感更「有回应」。
+struct PressableStyle: ButtonStyle {
+    var scale: CGFloat = 0.97
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? scale : 1)
+            .opacity(configuration.isPressed ? 0.86 : 1)
+            .animation(.spring(response: 0.24, dampingFraction: 0.7), value: configuration.isPressed)
+    }
+}
+
+/// 数值列：中等字重 + 等宽数字，金额行统一走这个，避免各页面字重乱跳。
+struct LedgerAmount: View {
+    let text: String
+    var size: CGFloat = 15
+    var weight: Font.Weight = .semibold
+    var color: Color = .primary
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: size, weight: weight, design: .rounded))
+            .monospacedDigit()
+            .foregroundStyle(color)
+    }
+}

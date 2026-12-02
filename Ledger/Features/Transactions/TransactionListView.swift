@@ -27,6 +27,7 @@ struct TransactionListView: View {
     @State private var toastAction: (() -> Void)?
     /// 连续删除时累积待撤销记录，撤销一次全部恢复，避免第一笔永久丢失。
     @State private var deletedBuffer: [Txn] = []
+    @State private var cachedSnapshot: Snapshot?
     @State private var toastTask: Task<Void, Never>?
     @ObservedObject private var undoCenter = UndoCenter.shared
     @State private var screenshotItem: PhotosPickerItem?
@@ -67,6 +68,7 @@ struct TransactionListView: View {
         let accountsById: [UUID: Account]
         let dueReminders: [DueReminder]
         let staleAccounts: [Account]
+        let netWorthMinor: Int64
 
         var isEmpty: Bool { groups.isEmpty && dueReminders.isEmpty && staleAccounts.isEmpty }
     }
@@ -111,7 +113,12 @@ struct TransactionListView: View {
             categoriesById: Dictionary(categories.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }),
             accountsById: Dictionary(accounts.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }),
             dueReminders: dueReminders(activeTxns: live),
-            staleAccounts: staleAccounts(activeTxns: live)
+            staleAccounts: staleAccounts(activeTxns: live),
+            netWorthMinor: BalanceService.totals(
+                accounts: accounts,
+                transactions: allTxns,
+                bookId: BookScope.currentId
+            ).netWorthMinor
         )
     }
 
@@ -175,9 +182,17 @@ struct TransactionListView: View {
         return result.sorted { $0.days < $1.days }
     }
 
+    /// 父视图重排时不再重算分组与汇总：命中缓存就直接用。
+    /// 缓存键是「期间 + 本账本 + 流水条数与最新写入时间」，任何一笔改动都会让它失效。
+    private var snapshotKey: String {
+        let stamp = allTxns.reduce(0.0) { $0 + $1.updatedAt.timeIntervalSince1970 }
+        return "\(period.kind.rawValue)|\(Int(period.anchor.timeIntervalSince1970))|\(currentBookRaw)|\(allTxns.count)|\(stamp)|\(loans.count)|\(statements.count)"
+    }
+
     var body: some View {
-        // 一次 body 只算一份派生数据，下面的子视图全部读这一份。
-        let snap = makeSnapshot()
+        // 一次 body 只算一份派生数据，下面的子视图全部读这一份；
+        // 首次进入还没有缓存时现算，之后由 task 提前算好放进来。
+        let snap = cachedSnapshot ?? makeSnapshot()
         return NavigationStack {
             // 完全自定义顶部栏，不再使用系统 Toolbar，避免 iOS 给 ToolbarItem 再加一层边框。
             VStack(spacing: 0) {
@@ -191,6 +206,9 @@ struct TransactionListView: View {
 
                     entryButton
                 }
+            }
+            .task(id: snapshotKey) {
+                if cachedSnapshot == nil { cachedSnapshot = makeSnapshot() }
             }
             .overlay(alignment: .top) {
                 if let toast {
@@ -608,11 +626,13 @@ struct TransactionListView: View {
     }
 
     private func monthSummaryCard(_ snap: Snapshot) -> some View {
-        let netWorth = BalanceService.totals(accounts: accounts, transactions: allTxns, bookId: BookScope.currentId).netWorthMinor
-        return VStack(alignment: .leading, spacing: Theme.Spacing.l) {
+        let netWorth = snap.netWorthMinor
+        return VStack(alignment: .leading, spacing: Theme.Spacing.m) {
             HStack {
-                Label("本期支出", systemImage: "arrow.up.right")
-                    .font(.subheadline.weight(.medium))
+                Text(periodCardTitle)
+                    .font(.caption.weight(.semibold))
+                    .tracking(1.2)
+                    .foregroundStyle(.white.opacity(0.62))
                 Spacer()
                 if let change = monthOverMonth(snap) {
                     LedgerBadge(
@@ -631,10 +651,13 @@ struct TransactionListView: View {
                 .minimumScaleFactor(0.58)
                 .contentTransition(.numericText())
 
-            HStack(spacing: Theme.Spacing.xl) {
+            HStack(alignment: .top, spacing: Theme.Spacing.xl) {
                 heroMetric(title: "收入", value: Money.format(snap.totals.incomeMinor))
                 heroMetric(title: "结余", value: Money.format(snap.totals.incomeMinor - snap.totals.expenseMinor))
-                heroMetric(title: "昨日支出", value: Money.format(snap.yesterdayExpenseMinor))
+                Spacer(minLength: 0)
+                Text("昨日支出 \(Money.format(snap.yesterdayExpenseMinor))")
+                    .font(.caption2)
+                    .foregroundStyle(.white.opacity(0.6))
             }
 
             Button {
@@ -782,6 +805,23 @@ struct TransactionListView: View {
     }
 
     /// 按当前时段打招呼（借鉴 Cookie 的时间感知设计）
+    /// 主卡左上角的小标题：随周期粒度变化，比固定写「本期支出」更像一句人话。
+    private var periodCardTitle: String {
+        let calendar = AppCalendar.gregorian
+        switch period.kind {
+        case .day:
+            return "当日支出"
+        case .week:
+            return "本周支出"
+        case .month:
+            return "\(calendar.component(.month, from: period.anchor))月支出"
+        case .year:
+            return "\(calendar.component(.year, from: period.anchor))年支出"
+        case .custom:
+            return "区间支出"
+        }
+    }
+
     private var greeting: String {
         let hour = AppCalendar.gregorian.component(.hour, from: Date())
         switch hour {
@@ -888,6 +928,8 @@ struct TransactionListView: View {
         refreshBalances()
         Haptics.success()
     }
+
+    private func invalidateSnapshot() { cachedSnapshot = nil }
 
     private func refreshBalances() {
         let all = (try? context.fetch(FetchDescriptor<Txn>())) ?? []

@@ -130,6 +130,7 @@ struct RootTabView: View {
     /// 锁屏期间来自 Siri / 桌面快捷方式的动作，解锁后再执行，避免余额与表单暴露在锁屏之上。
     @State private var pendingQuickEntry = false
     @State private var selectedTab: LedgerTab = .transactions
+    @State private var visitedTabs: Set<LedgerTab> = [.transactions]
     /// 明细主卡点「净资产」要切到资产页，用这个信号源下发，避免再叠一层资产总览
     @StateObject private var tabRouter = TabRouter.shared
 
@@ -241,6 +242,9 @@ struct RootTabView: View {
             }
         }
         .persistenceFailureBanner()
+        .onChange(of: selectedTab) { _, newTab in
+            visitedTabs.insert(newTab)
+        }
         .onChange(of: scenePhase) { _, phase in
             handleScenePhase(phase)
         }
@@ -420,13 +424,23 @@ struct RootTabView: View {
 
     // MARK: - 截图 / 文件入口
 
+    /// 只有进过的页才真正建视图树：首次启动不再一次性渲染五个 Tab 的全部 List。
+    /// 未进过的页先占一个等大的透明层，打开时再补上。
     private func tabLayer<Content: View>(_ tab: LedgerTab, @ViewBuilder content: () -> Content) -> some View {
-        TabContentHost(content: content())
+        ZStack {
+            if visitedTabs.contains(tab) {
+                TabContentHost(content: content())
+            } else {
+                Color.clear
+            }
+        }
             .opacity(selectedTab == tab ? 1 : 0)
             // 页面瞬时切换：不再改动 zIndex（改层级会让五页都重建图层），
             // 非当前页透明且不接收触摸，叠放顺序固定即可。
-            // 0.12s 交叉淡入：之前改成 nil，切页是硬切，看起来像「没动画还卡」
-            .animation(.easeInOut(duration: 0.12), value: selectedTab)
+            // 0.12s 交叉淡入：之前改成 nil，切页是硬切，看起来像「没动画还卡」。
+            // 只给「正在显示的页」挂动画：离开的那页直接消失，
+            // 否则每次切页都要给五个图层各算一次透明度动画，真机上就是那 200ms 的浪费。
+            .animation(selectedTab == tab ? .easeInOut(duration: 0.12) : nil, value: selectedTab)
             .allowsHitTesting(selectedTab == tab)
             .accessibilityHidden(selectedTab != tab)
     }

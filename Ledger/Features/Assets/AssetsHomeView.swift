@@ -23,6 +23,43 @@ struct AssetsHomeView: View {
         return statements.filter { accountIds.contains($0.accountId) }
     }
     private var liveDebts: [Debt] { debts.filter { $0.deletedAt == nil && bookMatches($0.bookId) } }
+    /// 派生数据一次算完：账户余额、净值、投资组合、信用卡欠款、贷款余额。
+    /// 切页时父视图会重排，命中缓存就不再遍历流水（原来是每账户一次全表扫描）。
+    private struct Totals {
+        let balances: [UUID: Int64]
+        let netWorth: NetWorthTotals
+        let portfolio: InvestmentPortfolio
+        let creditDebtMinor: Int64
+        let loanOutstandingMinor: Int64
+    }
+
+    @State private var cachedTotals: Totals?
+
+    private var snapshotKey: String {
+        let stamp = allTxns.reduce(0.0) { $0 + $1.updatedAt.timeIntervalSince1970 }
+        return "\(currentBookRaw)|\(accounts.count)|\(allTxns.count)|\(stamp)|\(loans.count)|\(statements.count)|\(debts.count)"
+    }
+
+    private var totals: Totals { cachedTotals ?? makeTotals() }
+
+    private func makeTotals() -> Totals {
+        var credit: Int64 = 0
+        for account in liveAccounts where account.type.isCreditLike {
+            guard let info = CreditCardBillService.info(for: account, txns: liveTxns, statements: liveStatements) else { continue }
+            credit += max(0, info.registered?.outstandingMinor ?? info.estimatedAmountMinor)
+        }
+        let outstanding = loans
+            .filter { $0.deletedAt == nil && $0.status == .active && bookMatches($0.bookId) }
+            .reduce(Int64(0)) { $0 + $1.outstandingPrincipalMinor }
+        return Totals(
+            balances: balances,
+            netWorth: netWorthTotals,
+            portfolio: portfolio,
+            creditDebtMinor: credit,
+            loanOutstandingMinor: outstanding
+        )
+    }
+
     private var balances: [UUID: Int64] {
         var map: [UUID: Int64] = [:]
         for account in liveAccounts {
@@ -43,21 +80,9 @@ struct AssetsHomeView: View {
     private var liabilityTotalMinor: Int64 { netWorthTotals.liabilitiesMinor }
     private var displayAccounts: [Account] { liveAccounts.filter { !$0.isSystem } }
 
-    private var creditDebtMinor: Int64 {
-        liveAccounts.filter { $0.type.isCreditLike }.reduce(Int64(0)) { partial, account in
-            guard let info = CreditCardBillService.info(for: account, txns: liveTxns, statements: liveStatements) else {
-                return partial
-            }
-            let amount = info.registered?.outstandingMinor ?? info.estimatedAmountMinor
-            return partial + max(0, amount)
-        }
-    }
+    private var creditDebtMinor: Int64 { totals.creditDebtMinor }
 
-    private var loanOutstandingMinor: Int64 {
-        loans
-            .filter { $0.deletedAt == nil && $0.status == .active && bookMatches($0.bookId) }
-            .reduce(Int64(0)) { $0 + $1.outstandingPrincipalMinor }
-    }
+    private var loanOutstandingMinor: Int64 { totals.loanOutstandingMinor }
 
     private var debtSummary: (receivable: Int64, payable: Int64) {
         DebtService.summary(liveDebts)
@@ -67,9 +92,7 @@ struct AssetsHomeView: View {
         netWorthTotals.netWorthMinor
     }
 
-    private var portfolio: InvestmentPortfolio {
-        InvestmentService.portfolio(accounts: liveAccounts, txns: liveTxns)
-    }
+    private var portfolio: InvestmentPortfolio { totals.portfolio }
 
     var body: some View {
         NavigationStack {
@@ -88,6 +111,9 @@ struct AssetsHomeView: View {
             }
             .background(Theme.pageBackground)
             .ledgerTabBarClearance()
+            .task(id: snapshotKey) {
+                if cachedTotals == nil { cachedTotals = makeTotals() }
+            }
             .navigationTitle("资产")
             .navigationBarTitleDisplayMode(.inline)
             .tint(Theme.accent)
