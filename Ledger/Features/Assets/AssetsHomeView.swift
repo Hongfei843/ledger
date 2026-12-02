@@ -96,7 +96,7 @@ struct AssetsHomeView: View {
                     NavigationLink {
                         AccountsView()
                     } label: {
-                        Image(systemName: "slider.horizontal.3")
+                        Image(systemName: "slider.horizontal.3").toolbarCapsuleLabel()
                     }
                     .accessibilityLabel("管理账户")
                 }

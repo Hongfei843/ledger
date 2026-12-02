@@ -228,16 +228,16 @@ final class ExternalBillsImportTests: XCTestCase {
     /// 同一张花呗在两个平台叫法不同时只能建一个账户（用户实测出现过「花呗 + 蚂蚁花呗」）。
     func testWeChatAndAlipayWalletAliasesShareOneAccount() throws {
         let alipayRows = [
-            ExternalBillRow(occurredAt: Date(timeIntervalSince1970: 1_800_000_000), externalId: "alias-1",
+            ImportService.ExternalBillRow(occurredAt: Date(timeIntervalSince1970: 1_800_000_000), externalId: "alias-1",
                              amountMinor: 1_200, kind: .expense, categoryHint: "日用百货",
                              payee: "便利店", note: nil, accountRaw: "蚂蚁花呗"),
-            ExternalBillRow(occurredAt: Date(timeIntervalSince1970: 1_800_000_600), externalId: "alias-2",
+            ImportService.ExternalBillRow(occurredAt: Date(timeIntervalSince1970: 1_800_000_600), externalId: "alias-2",
                              amountMinor: 1_500, kind: .expense, categoryHint: "餐饮美食",
                              payee: "面馆", note: nil, accountRaw: "花呗"),
-            ExternalBillRow(occurredAt: Date(timeIntervalSince1970: 1_800_001_200), externalId: "alias-3",
+            ImportService.ExternalBillRow(occurredAt: Date(timeIntervalSince1970: 1_800_001_200), externalId: "alias-3",
                              amountMinor: 2_000, kind: .expense, categoryHint: "日用百货",
                              payee: "超市", note: nil, accountRaw: "支付宝余额"),
-            ExternalBillRow(occurredAt: Date(timeIntervalSince1970: 1_800_001_800), externalId: "alias-4",
+            ImportService.ExternalBillRow(occurredAt: Date(timeIntervalSince1970: 1_800_001_800), externalId: "alias-4",
                              amountMinor: 2_500, kind: .expense, categoryHint: "日用百货",
                              payee: "小店", note: nil, accountRaw: "账户余额")
         ]

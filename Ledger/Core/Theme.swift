@@ -248,6 +248,12 @@ extension View {
     }
 
     /// 顶部工具栏胶囊：周期控件与右侧操作组共用同一容器，消除边框/高度/留白不一致。
+    /// 系统工具栏按钮的胶囊底：让「报销 / 资产 / 账户」这些页的角上按钮
+    /// 和明细页、统计页自绘顶部栏的胶囊观感一致（1.0.296 统一）。
+    func toolbarCapsuleLabel() -> some View {
+        modifier(ToolbarCapsuleLabel())
+    }
+
     func toolbarCapsuleStyle() -> some View {
         modifier(ToolbarCapsuleStyle())
     }
@@ -373,5 +379,15 @@ struct SoftPressButtonStyle: ButtonStyle {
             .scaleEffect(configuration.isPressed ? 0.975 : 1)
             .opacity(configuration.isPressed ? 0.88 : 1)
             .animation(.spring(response: 0.24, dampingFraction: 0.78), value: configuration.isPressed)
+    }
+}
+
+private struct ToolbarCapsuleLabel: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(Theme.cardBackground, in: Capsule())
+            .overlay(Capsule().strokeBorder(Color.primary.opacity(0.05), lineWidth: 0.5))
     }
 }

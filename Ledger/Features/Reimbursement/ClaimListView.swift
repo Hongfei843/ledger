@@ -117,12 +117,12 @@ struct ClaimListView: View {
                     NavigationLink {
                         ClaimReportView()
                     } label: {
-                        Image(systemName: "doc.text.magnifyingglass")
+                        Image(systemName: "doc.text.magnifyingglass").toolbarCapsuleLabel()
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { createClaim() } label: {
-                        Image(systemName: "plus")
+                        Image(systemName: "plus").toolbarCapsuleLabel()
                     }
                 }
             }
