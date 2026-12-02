@@ -92,7 +92,11 @@ struct AssetsHomeView: View {
         netWorthTotals.netWorthMinor
     }
 
-    private var portfolio: InvestmentPortfolio { totals.portfolio }
+    /// 直接算，不能走 `totals`：`makeTotals()` 里要用 portfolio，
+    /// 一旦这里回头读 totals 就是无限递归（CI 截图页 03-assets 崩栈的根因）。
+    private var portfolio: InvestmentPortfolio {
+        InvestmentService.portfolio(accounts: liveAccounts, txns: liveTxns)
+    }
 
     var body: some View {
         NavigationStack {
