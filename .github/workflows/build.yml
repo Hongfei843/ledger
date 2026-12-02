@@ -83,7 +83,9 @@ jobs:
           bash scripts/build-ipa.sh
 
       # 真正跑一遍单测：金额与摊销算错比编译不过更可怕
+      # 测试正常 90–190 秒；给 12 分钟上限，挂起时快速失败，而不是把 40 分钟的 job 跑满
       - name: Run unit tests
+        timeout-minutes: 12
         shell: bash
         run: |
           set -euo pipefail
