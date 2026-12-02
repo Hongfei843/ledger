@@ -50,8 +50,10 @@ struct RecurringListView: View {
         return .later
     }
 
-    private func rules(in bucket: DueBucket) -> [RecurringRule] {
-        activeRules.filter { bucket(of: $0) == bucket }
+    /// 注意：参数别叫 bucket——它会遮住同名的 bucket(of:)，
+    /// 编译器会报 "cannot call value of non-function type DueBucket"。
+    private func rules(in due: DueBucket) -> [RecurringRule] {
+        activeRules.filter { bucket(of: $0) == due }
     }
 
     var body: some View {
