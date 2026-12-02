@@ -123,9 +123,13 @@ struct AccountsView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(account.displayName)
                     .lineLimit(1)
-                Text(account.type.displayName)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                // 现金账户的名字和类型都叫「现金」，副标题再写一遍是废话；
+                // 只在两者不同时显示类型。
+                if account.type.displayName != account.displayName {
+                    Text(account.type.displayName)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
             }
             Spacer()
             // 余额一律显示内部符号：负债为负、资产为正，与净资产口径一致。
