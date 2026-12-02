@@ -610,6 +610,7 @@ struct EntrySheet: View {
                 accountChip(account, selection: $selectedAccountId)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, Theme.Spacing.l)
         .padding(.top, Theme.Spacing.s)
     }
