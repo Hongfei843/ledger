@@ -51,8 +51,10 @@ final class CategorySeedTests: XCTestCase {
     func testExpenseCategoryNamesUnique() {
         let names = SeedData.expenseCategories.map { $0.name }
         XCTAssertEqual(names.count, Set(names).count, "支出分类不能重名")
-        XCTAssertTrue(names.contains("居住"), "房租/水电燃气合并成「居住」")
-        XCTAssertFalse(names.contains("水电燃气"))
+        XCTAssertTrue(names.contains("居住"), "房租/物业水电合并成「居住」")
+        XCTAssertTrue(names.contains("水电燃气"), "v11 起水电燃气独立一级")
+        XCTAssertFalse(names.contains("水费"), "水费并进「水电燃气」")
+        XCTAssertFalse(names.contains("电费"), "电费并进「水电燃气」")
         XCTAssertFalse(names.contains("利息支出"), "利息已并入「金融」")
         XCTAssertFalse(names.contains("理发"), "理发已并入「生活服务」")
         XCTAssertFalse(names.contains("买菜"), "买菜已并入「日用」")

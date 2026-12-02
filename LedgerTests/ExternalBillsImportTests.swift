@@ -165,9 +165,9 @@ final class ExternalBillsImportTests: XCTestCase {
         calendar.timeZone = TimeZone(identifier: "Asia/Shanghai") ?? .current
         let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: records[0].occurredAt)
         XCTAssertEqual(parts.year, 2026)
-        XCTAssertEqual(parts.month, 12)
-        XCTAssertEqual(parts.day, 1)
-        XCTAssertEqual(parts.hour, 21, "46356.886 是 2026-12-01 21:16（上海）")
+        XCTAssertEqual(parts.month, 11)
+        XCTAssertEqual(parts.day, 30)
+        XCTAssertEqual(parts.hour, 21, "46356.886 是 2026-11-30 21:16（上海）")
         XCTAssertEqual(records[0].amountMinor, 8860)
     }
 

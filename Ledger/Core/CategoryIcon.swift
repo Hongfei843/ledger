@@ -96,6 +96,9 @@ enum CategoryIcon {
         "其他": "shippingbox",
         // v10 一级分类
         "人情往来": "gift",
+        "订阅": "bell",
+        "闲置": "arrow.2.squarepath",
+        "闲置收入": "tag",
         "装修家居": "hammer",
         "转账": "arrow.left.arrow.right",
         "金融": "creditcard",
