@@ -969,7 +969,7 @@ struct TxnRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 5) {
                     Text(primaryTitle)
-                        .font(.system(size: 14, weight: .medium))
+                        .font(.system(size: 15, weight: .medium))
                         .lineLimit(1)
                     if txn.isRefund {
                         Text("退款")
@@ -990,11 +990,13 @@ struct TxnRow: View {
             Spacer()
 
             Text(amountPrefix + Money.format(Money.absMinor(txn.amountMinor)))
-                .font(Theme.Fonts.amountM)
+                .font(.system(size: 17, weight: .semibold, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(amountColor)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, 6)
     }
 
     private var primaryTitle: String {
