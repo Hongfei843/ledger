@@ -5,7 +5,7 @@ import UIKit
 enum Theme {
     /// 强调色存储键（UserDefaults / AppStorage 共用）
     static let accentHexKey = "ui.accentHex"
-    static let defaultAccentHex = "526B60"
+    static let defaultAccentHex = "2F4A40"
 
     /// 当前强调色（跟随设置；深色模式下自动提亮，保证在深色背景上可读）
     static var accentHex: String {
@@ -142,6 +142,7 @@ enum Theme {
     }
 
     static let presets: [Preset] = [
+        Preset(id: "pine", name: "墨绿", hex: 0x2F4A40),
         Preset(id: "sage", name: "苔绿", hex: 0x526B60),
         Preset(id: "mist", name: "雾蓝", hex: 0x5B7C99),
         Preset(id: "bean", name: "豆绿", hex: 0x1F6F5C),
