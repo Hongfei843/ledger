@@ -126,30 +126,35 @@ struct MonthlyReportView: View {
 
     private func summaryCard(_ report: MonthlyReport) -> some View {
         VStack(spacing: Theme.Spacing.m) {
-            HStack(spacing: Theme.Spacing.m) {
+            HStack(alignment: .top, spacing: Theme.Spacing.m) {
                 summaryTile(title: "收入", amount: report.incomeMinor, color: Theme.income, change: report.incomeChangePercent, previousHasData: report.previousHasData)
                 summaryTile(title: "支出", amount: report.expenseMinor, color: .primary, change: report.expenseChangePercent, previousHasData: report.previousHasData)
             }
-            HStack {
+
+            Divider()
+
+            HStack(alignment: .firstTextBaseline) {
                 Text("结余")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Spacer()
+                Spacer(minLength: Theme.Spacing.s)
                 Text(Money.format(report.netMinor))
-                    .font(Theme.Fonts.amountM)
+                    .font(Font.system(size: 20, weight: .semibold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(report.netMinor < 0 ? Theme.danger : .primary)
             }
-            Divider()
-            HStack {
+
+            HStack(spacing: 6) {
                 Label("\(report.txnsCount) 笔流水", systemImage: "list.bullet")
-                Spacer()
                 if let rate = report.savingsRatePercent {
+                    Text("·")
                     Label("储蓄率 \(rate)%", systemImage: "percent")
                 }
+                Spacer(minLength: 0)
             }
             .font(.caption2)
             .foregroundStyle(.secondary)
+
             Text("按现金流口径统计：含待报销垫付，与统计页「个人消费」可能不同")
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
@@ -182,6 +187,19 @@ struct MonthlyReportView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    /// 月报里每一块内容：标题 + 内容，卡片内边距与标题字号统一，
+    /// 避免「钱花在哪」用 headline、「一句话总结」用 caption 这种同一页两种标题。
+    private func sectionCard<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.primary)
+            content()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardStyle(padding: Theme.Spacing.m)
+    }
+
     private func savingsCard(_ report: MonthlyReport) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("一句话总结")
@@ -196,9 +214,7 @@ struct MonthlyReportView: View {
     }
 
     private func categorySection(_ report: MonthlyReport) -> some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-            Text("钱花在哪")
-                .font(.headline)
+        sectionCard("钱花在哪") {
             ForEach(report.categories) { category in
                 HStack(spacing: Theme.Spacing.s) {
                     Text(category.emoji)
@@ -225,7 +241,7 @@ struct MonthlyReportView: View {
                         .frame(height: 5)
                     }
                 }
-                .padding(.vertical, 3)
+                .padding(.vertical, 4)
             }
             if report.refundOffsetMinor < 0 {
                 Text("另有退款冲减 \(Money.format(-report.refundOffsetMinor)) 未分摊到分类，支出已按净额计算")
@@ -234,13 +250,10 @@ struct MonthlyReportView: View {
                     .padding(.top, 2)
             }
         }
-        .cardStyle(padding: Theme.Spacing.m)
     }
 
     private func trendSection(_ report: MonthlyReport) -> some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-            Text("每日支出")
-                .font(.headline)
+        sectionCard("每日支出") {
             Chart(report.days) { day in
                 BarMark(
                     x: .value("日期", day.day, unit: .day),
@@ -256,13 +269,10 @@ struct MonthlyReportView: View {
             }
             .frame(height: 130)
         }
-        .cardStyle(padding: Theme.Spacing.m)
     }
 
     private func topExpensesSection(_ report: MonthlyReport) -> some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-            Text("本月最大几笔")
-                .font(.headline)
+        sectionCard("本月最大几笔") {
             ForEach(report.topExpenses) { item in
                 HStack(spacing: Theme.Spacing.s) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -278,10 +288,9 @@ struct MonthlyReportView: View {
                         .font(.subheadline)
                         .monospacedDigit()
                 }
-                .padding(.vertical, 2)
+                .padding(.vertical, 3)
             }
         }
-        .cardStyle(padding: Theme.Spacing.m)
     }
 
     private var emptyState: some View {
