@@ -158,14 +158,16 @@ struct AssetsHomeView: View {
 
             // 资产/负债占比条：一眼看出杠杆高低，比再摆两个数字直观
             VStack(spacing: 5) {
-                Capsule()
-                    .fill(.white.opacity(0.16))
-                    .frame(height: 5)
-                    .overlay(alignment: .leading) {
+                GeometryReader { proxy in
+                    ZStack(alignment: .leading) {
+                        Capsule()
+                            .fill(.white.opacity(0.16))
                         Capsule()
                             .fill(.white.opacity(0.88))
-                            .containerRelativeFrame(.horizontal, count: 100, span: assetSharePercent, spacing: 0)
+                            .frame(width: proxy.size.width * CGFloat(assetSharePercent) / 100)
                     }
+                }
+                .frame(height: 5)
                 HStack {
                     Text("资产占比 \(assetSharePercent)%")
                     Spacer()
