@@ -148,22 +148,60 @@ struct AccountDetailView: View {
         }
     }
 
+    /// 账户详情头部与明细/统计/资产同一套 hero：深绿底、大号金额、右上角圆弧。
     private var header: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-            Text(account.type.displayName)
-                .font(.caption2)
-                .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(account.displayName)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                Spacer(minLength: Theme.Spacing.s)
+                Text(account.type.displayName)
+                    .font(.caption2)
+                    .foregroundStyle(.white.opacity(0.6))
+            }
+
             Text(Money.format(balance))
                 .font(Theme.Fonts.amountXL)
                 .monospacedDigit()
-                .foregroundStyle(balance < 0 ? Theme.danger : .primary)
-            if account.type.isCreditLike, let limit = account.creditLimitMinor {
-                Text("可用额度 \(Money.format(limit + balance)) / \(Money.format(limit))")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+
+            HStack(alignment: .top, spacing: Theme.Spacing.xl) {
+                if account.type.isCreditLike, let limit = account.creditLimitMinor {
+                    headerMetric("可用额度", Money.format(limit + balance))
+                    headerMetric("额度", Money.format(limit))
+                } else {
+                    headerMetric("期初", Money.format(account.openingBalanceMinor))
+                }
+                Spacer(minLength: 0)
             }
         }
-        .padding(.vertical, Theme.Spacing.s)
+        .padding(Theme.Spacing.xl)
+        .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
+        .overlay(alignment: .topTrailing) {
+            Circle()
+                .fill(.white.opacity(0.07))
+                .frame(width: 150, height: 150)
+                .offset(x: 54, y: -64)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
+        .listRowInsets(EdgeInsets(top: Theme.Spacing.s, leading: Theme.Spacing.l, bottom: Theme.Spacing.s, trailing: Theme.Spacing.l))
+        .listRowBackground(Color.clear)
+    }
+
+    private func headerMetric(_ title: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.caption2)
+                .foregroundStyle(.white.opacity(0.6))
+            Text(value)
+                .font(.footnote.weight(.medium))
+                .monospacedDigit()
+                .foregroundStyle(.white)
+        }
     }
 
     private var investmentSection: some View {
