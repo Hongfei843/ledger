@@ -184,6 +184,7 @@ struct StatsView: View {
 
             Text(monthTitle)
                 .font(.system(size: 16, weight: .semibold, design: .rounded))
+                .foregroundStyle(Theme.accent)
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
                 .frame(minWidth: 96)
@@ -586,8 +587,8 @@ struct StatsView: View {
         return "\(comps.year ?? 0)年\(comps.month ?? 0)月"
     }
     private var monthTitle: String {
-        let comps = AppCalendar.gregorian.dateComponents([.year, .month], from: monthAnchor)
-        return "\(comps.year ?? 0)年\(comps.month ?? 0)月"
+        let comps = AppCalendar.gregorian.dateComponents([.month], from: monthAnchor)
+        return "\(comps.month ?? 1)月"
     }
 
     /// 趋势图横轴标签去掉前导零（"01月" → "1月"）

@@ -584,31 +584,36 @@ struct EntrySheet: View {
             Text(title)
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: Theme.Spacing.s) {
-                    ForEach(list, id: \.id) { account in
-                        accountChip(account, selection: selection)
-                    }
+            LazyVGrid(
+                columns: [GridItem(.adaptive(minimum: 104), spacing: Theme.Spacing.s, alignment: .leading)],
+                alignment: .leading,
+                spacing: Theme.Spacing.xs
+            ) {
+                ForEach(list, id: \.id) { account in
+                    accountChip(account, selection: selection)
                 }
             }
         }
     }
 
+    /// 账户条：自适应换行（账户多时自动排成两行），按记账笔数排序在 baseAccounts 里已完成。
     private var accountStrip: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: Theme.Spacing.s) {
-                ForEach(filteredAccounts, id: \.id) { account in
-                    accountChip(account, selection: $selectedAccountId)
-                }
+        LazyVGrid(
+            columns: [GridItem(.adaptive(minimum: 104), spacing: Theme.Spacing.s, alignment: .leading)],
+            alignment: .leading,
+            spacing: Theme.Spacing.xs
+        ) {
+            ForEach(filteredAccounts, id: \.id) { account in
+                accountChip(account, selection: $selectedAccountId)
             }
-            .padding(.horizontal, Theme.Spacing.l)
         }
+        .padding(.horizontal, Theme.Spacing.l)
         .padding(.top, Theme.Spacing.s)
     }
 
+    /// 账户 chip：只显示账户名（余额在资产页看，这里多一行会把一行挤成两个）。
     private func accountChip(_ account: Account, selection: Binding<UUID?>) -> some View {
         let selected = selection.wrappedValue == account.id
-        let balance = balanceCache[account.id] ?? account.cachedBalanceMinor
         return Button {
             selection.wrappedValue = account.id
             Haptics.selection()
@@ -627,10 +632,6 @@ struct EntrySheet: View {
                 if account.type.isLiability {
                     Text("负债").font(.system(size: 10)).foregroundStyle(.secondary)
                 }
-                Text(AccountUsageService.subtitle(account: account, balanceMinor: balance))
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
@@ -661,19 +662,22 @@ struct EntrySheet: View {
         .padding(.top, Theme.Spacing.xs)
     }
 
-    /// 商家 / 备注 / 报销挤在一行，视觉上比三行表单轻，也少占 60pt。
+    /// 商家 / 备注 / 报销挤在一行；转账没有「对方」，只留备注。
+    /// 三个控件高度统一按 32pt（报销是不可输入按钮，但矮一截会显得没对齐）。
     private var inputRow: some View {
         HStack(spacing: Theme.Spacing.s) {
-            TextField("商家 / 对方", text: $payee)
-                .font(.caption)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 7)
-                .background(Theme.subtleBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
+            if selectedType != .transfer {
+                TextField("商家 / 对方", text: $payee)
+                    .font(.caption)
+                    .padding(.horizontal, 10)
+                    .frame(height: 32)
+                    .background(Theme.subtleBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
+            }
 
             TextField("备注", text: $note)
                 .font(.caption)
                 .padding(.horizontal, 10)
-                .padding(.vertical, 7)
+                .frame(height: 32)
                 .background(Theme.subtleBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
 
             if selectedType == .expense {
@@ -682,10 +686,13 @@ struct EntrySheet: View {
                     Haptics.selection()
                 } label: {
                     Text("报销")
-                        .font(.caption2.weight(.medium))
+                        .font(.caption.weight(.medium))
                         .padding(.horizontal, 10)
-                        .padding(.vertical, 7)
-                        .background(isReimbursable ? Theme.accent.opacity(0.16) : Theme.subtleBackground, in: Capsule())
+                        .frame(height: 32)
+                        .background(
+                            isReimbursable ? Theme.accent.opacity(0.16) : Theme.subtleBackground,
+                            in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous)
+                        )
                         .foregroundStyle(isReimbursable ? Theme.accent : .secondary)
                 }
                 .buttonStyle(.plain)

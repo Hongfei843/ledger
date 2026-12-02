@@ -90,6 +90,7 @@ struct AssetsHomeView: View {
             .ledgerTabBarClearance()
             .navigationTitle("资产")
             .navigationBarTitleDisplayMode(.inline)
+            .tint(Theme.accent)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     NavigationLink {

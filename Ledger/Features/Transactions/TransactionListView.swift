@@ -555,7 +555,7 @@ struct TransactionListView: View {
                     .font(.system(size: 17, weight: .semibold, design: .rounded))
                     .lineLimit(1)
                     .minimumScaleFactor(0.78)
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(Theme.accent)
                 Image(systemName: "chevron.down")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(Color.secondary)

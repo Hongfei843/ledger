@@ -76,13 +76,18 @@ struct SettingsView: View {
                 }
 
                 Section("数据") {
-                    metricsRow
-                        .listRowSeparator(.hidden)
-                    entryGrid {
-                        tile("数据健康", systemImage: "heart.text.square", route: .dataHealth)
-                        tile("导出分析包", systemImage: "square.and.arrow.up", route: .export)
-                        tile("备份与恢复", systemImage: "externaldrive", route: .backup)
+                    // 概览数字与三个入口放在同一行里：分成两个 List 行时中间会多出
+                    // 「上一行下边距 + 下一行上边距」，看起来像断层，图标也会比上面两组偏左。
+                    VStack(spacing: Theme.Spacing.m) {
+                        metricsRow
+                        LazyVGrid(columns: gridColumns, spacing: Theme.Spacing.xs) {
+                            tile("数据健康", systemImage: "heart.text.square", route: .dataHealth)
+                            tile("导出分析包", systemImage: "square.and.arrow.up", route: .export)
+                            tile("备份与恢复", systemImage: "externaldrive", route: .backup)
+                        }
                     }
+                    .listRowInsets(EdgeInsets(top: 10, leading: Theme.Spacing.m, bottom: 12, trailing: Theme.Spacing.m))
+                    .listRowSeparator(.hidden)
                 }
 
                 Section("偏好") {
