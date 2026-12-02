@@ -13,6 +13,7 @@ struct StatsView: View {
     /// 统计页快照（口径汇总 + 洞察 + 趋势）比较重，切页时父视图重排会让 body 再算一遍。
     /// 这里缓存一份，只有月份 / 口径 / 流水条数 / 报销单条数变化才重算（1.0.301 切页优化）。
     @State private var cachedSnap: Snapshot?
+    @Namespace private var caliberNamespace
 
     private func bookMatches(_ id: UUID) -> Bool { BookScope.matches(id, raw: currentBookRaw) }
     private var liveTxns: [Txn] { allTxns.filter { $0.deletedAt == nil && bookMatches($0.bookId) } }
@@ -215,38 +216,68 @@ struct StatsView: View {
         AppCalendar.gregorian.isDate(monthAnchor, equalTo: Date(), toGranularity: .month)
     }
 
+    /// 自绘口径切换：系统 segmented 控件在深色下是一条灰底，和整套卡片语言不搭，
+    /// 这里用「胶囊里滑一块白片」的做法，跟悬浮 Tab 栏是同一套动效。
     private var caliberPicker: some View {
-        Picker("口径", selection: $caliber) {
+        HStack(spacing: 2) {
             ForEach(StatsCaliber.allCases) { item in
-                Text(item.displayName).tag(item)
+                let selected = caliber == item
+                Button {
+                    guard !selected else { return }
+                    Haptics.selection()
+                    withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
+                        caliber = item
+                    }
+                } label: {
+                    Text(item.displayName)
+                        .font(.subheadline.weight(selected ? .semibold : .regular))
+                        .foregroundStyle(selected ? Theme.accent : .secondary)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 34)
+                        .background {
+                            if selected {
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .fill(Theme.cardBackground)
+                                    .shadow(color: .black.opacity(0.07), radius: 5, x: 0, y: 1)
+                                    .matchedGeometryEffect(id: "caliberPill", in: caliberNamespace)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
         }
-        .pickerStyle(.segmented)
+        .padding(3)
+        .background(Theme.subtleBackground, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
     }
 
+    /// 口径说明压成一行：原来那段三行小字把首屏挤得很散，值钱的只有「剔除了多少」。
     private func caliberHint(_ snap: Snapshot) -> some View {
-        HStack(alignment: .top, spacing: Theme.Spacing.s) {
+        HStack(spacing: Theme.Spacing.xs) {
             Image(systemName: "info.circle")
-                .foregroundStyle(Theme.accent)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(caliberDescription)
-                if snap.caliber == .personal && snap.summary.pendingMinor > 0 {
-                    Text("已剔除待报销 \(Money.format(snap.summary.pendingMinor))")
-                        .foregroundStyle(Theme.warning)
-                } else if snap.caliber == .personal && snap.summary.expenseMinor > 0
-                            && snap.summary.expenseMinor == snap.cashFlowExpense {
-                    Text("本月没有待报销记录，所以这个口径与「现金流」结果相同。")
-                        .foregroundStyle(.secondary)
-                } else if snap.caliber == .personal && snap.summary.expenseMinor != snap.cashFlowExpense {
-                    Text("本月有已报销的垫付或报销差额，个人消费已按报销结果调整。")
-                        .foregroundStyle(.secondary)
-                }
-            }
+                .font(.caption2)
+                .foregroundStyle(Theme.accent.opacity(0.8))
+            Text(hintLine(snap))
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+            Spacer(minLength: 0)
         }
-        .font(.caption)
-        .foregroundStyle(.secondary)
-        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, Theme.Spacing.xs)
+    }
+
+    private func hintLine(_ snap: Snapshot) -> String {
+        switch snap.caliber {
+        case .cashFlow:
+            return "账户里钱的实际进出"
+        case .advance:
+            return "只看可报销的垫付与到账"
+        case .personal:
+            if snap.summary.pendingMinor > 0 {
+                return "已剔除待报销 \(Money.format(snap.summary.pendingMinor))"
+            }
+            return "只算你自己真正花掉的"
+        }
     }
 
     private var caliberDescription: String {
@@ -264,7 +295,8 @@ struct StatsView: View {
         VStack(alignment: .leading, spacing: Theme.Spacing.l) {
             HStack {
                 Text(snap.caliber == .advance ? "本期垫付" : "本期支出")
-                    .font(.subheadline.weight(.medium))
+                    .font(.caption.weight(.semibold))
+                    .tracking(1.2)
                 Spacer()
                 LedgerBadge(text: snap.caliber.displayName, tint: .white)
             }
@@ -562,7 +594,7 @@ struct StatsView: View {
         }
         .padding(Theme.Spacing.l)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
+        .ledgerSurface()
     }
 
     private func comparisonRow(title: String, value: Int64, ratio: Double?, risingIsBad: Bool) -> some View {

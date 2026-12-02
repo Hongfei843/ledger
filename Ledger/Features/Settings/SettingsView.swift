@@ -228,7 +228,9 @@ struct SettingsView: View {
         Button {
             route = target
         } label: {
-            VStack(alignment: .leading, spacing: 5) {
+            // 图标与标题居中：整组看起来是一条对称的带子，
+            // 而不是「左边一列图标、右边一片空白」。
+            VStack(spacing: 6) {
                 LedgerIconBadge(systemImage: systemImage, size: 38)
                 Text(title)
                     .font(.system(size: 11, weight: .medium))
@@ -236,7 +238,7 @@ struct SettingsView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity)
             .padding(.vertical, 6)
             .contentShape(Rectangle())
         }

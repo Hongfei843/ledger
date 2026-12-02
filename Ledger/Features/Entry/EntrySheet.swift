@@ -675,6 +675,13 @@ struct EntrySheet: View {
         return SeedData.subcategoryHints[name]?.map(\.name) ?? []
     }
 
+    /// 当前备注里挂着的二级标签（只认当前一级分类下的），用来给标签按钮上色。
+    private var selectedSubcategoryHint: String? {
+        guard let name = selectedCategory?.name,
+              let options = SeedData.subcategoryHints[name] else { return nil }
+        return options.map(\.name).first { note == $0 || note.hasPrefix($0 + " · ") }
+    }
+
     private var inputRow: some View {
         // 四个控件挤一行时把水平留白收一点：商家/备注还留得住两三个字，
         // 右边的「细分类」与「报销」也不会把备注压成一条缝。
@@ -683,15 +690,23 @@ struct EntrySheet: View {
                 TextField("商家 / 对方", text: $payee)
                     .font(.caption)
                     .padding(.horizontal, 8)
-                    .frame(height: 32)
-                    .background(Theme.subtleBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
+                    .frame(height: 34)
+                    .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous)
+                            .strokeBorder(Theme.divider, lineWidth: 0.5)
+                    }
             }
 
             TextField("备注", text: $note)
                 .font(.caption)
                 .padding(.horizontal, 8)
-                .frame(height: 32)
-                .background(Theme.subtleBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
+                .frame(height: 34)
+                .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous)
+                        .strokeBorder(Theme.divider, lineWidth: 0.5)
+                }
 
             if !subcategoryOptions.isEmpty {
                 Menu {
@@ -701,9 +716,13 @@ struct EntrySheet: View {
                 } label: {
                     Image(systemName: "tag")
                         .font(.caption)
-                        .frame(width: 30, height: 32)
-                        .background(Theme.subtleBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
-                        .foregroundStyle(.secondary)
+                        .frame(width: 34, height: 34)
+                        .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous)
+                                .strokeBorder(Theme.divider, lineWidth: 0.5)
+                        }
+                        .foregroundStyle(selectedSubcategoryHint == nil ? Color.secondary : Theme.accent)
                 }
                 .accessibilityLabel("选择细分类")
             }
@@ -715,12 +734,16 @@ struct EntrySheet: View {
                 } label: {
                     Text("报销")
                         .font(.caption.weight(.medium))
-                        .padding(.horizontal, 8)
-                        .frame(height: 32)
+                        .padding(.horizontal, 9)
+                        .frame(height: 34)
                         .background(
-                            isReimbursable ? Theme.accent.opacity(0.16) : Theme.subtleBackground,
+                            isReimbursable ? Theme.accent.opacity(0.14) : Theme.cardBackground,
                             in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous)
                         )
+                        .overlay {
+                            RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous)
+                                .strokeBorder(isReimbursable ? Theme.accent.opacity(0.45) : Theme.divider, lineWidth: 0.5)
+                        }
                         .foregroundStyle(isReimbursable ? Theme.accent : .secondary)
                 }
                 .buttonStyle(.plain)
@@ -782,7 +805,10 @@ struct EntrySheet: View {
                 .font(.caption2)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
-                .background(selected ? Theme.accent.opacity(0.16) : Theme.subtleBackground, in: Capsule())
+                .background(selected ? Theme.accent.opacity(0.14) : Theme.cardBackground, in: Capsule())
+                .overlay {
+                    Capsule().strokeBorder(selected ? Theme.accent.opacity(0.45) : Theme.divider, lineWidth: 0.5)
+                }
                 .foregroundStyle(selected ? Theme.accent : .secondary)
         }
         .buttonStyle(.plain)
