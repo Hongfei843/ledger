@@ -118,10 +118,6 @@ enum Theme {
         static let micro = Font.system(size: 10, weight: .medium)
         /// 12pt 辅助字：比系统 caption 略大，中文更耐看。
         static let small = Font.system(size: 12, weight: .regular)
-        /// 15pt 正文：列表主标题与表单值统一用它，避免 14/15/16 三种混用。
-        static let body = Font.system(size: 15, weight: .regular)
-        /// 15pt 正文（强调）
-        static let bodyEmphasis = Font.system(size: 15, weight: .semibold)
 
         /// 自定义圆体金额（用于输入框等特例）
         static func amount(_ size: CGFloat, weight: Font.Weight = .semibold) -> Font {
