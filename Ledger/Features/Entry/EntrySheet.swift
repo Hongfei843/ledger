@@ -480,12 +480,14 @@ struct EntrySheet: View {
                 .scrollBounceBehavior(.basedOnSize)
                 .frame(maxHeight: .infinity)
                 // 底部渐隐：被裁掉的半行分类看起来是「还能往下滑」，而不是像画坏了。
+                // 渐隐提前到 0.62 起：原来 0.78 才开始淡，第三行图标会以全饱和色出现半截，
+                // 视觉上像多出一排「重影」，比直接裁掉更脏。
                 .mask(
                     LinearGradient(
                         stops: [
                             .init(color: .black, location: 0),
-                            .init(color: .black, location: 0.78),
-                            .init(color: .clear, location: 1)
+                            .init(color: .black, location: 0.62),
+                            .init(color: .clear, location: 0.94)
                         ],
                         startPoint: .top,
                         endPoint: .bottom
