@@ -225,7 +225,7 @@ struct StatsView: View {
                 Button {
                     guard !selected else { return }
                     Haptics.selection()
-                    withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
+                    withAnimation(Theme.Motion.selection) {
                         caliber = item
                     }
                 } label: {

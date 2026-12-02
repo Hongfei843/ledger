@@ -395,4 +395,15 @@ private struct ToolbarCapsuleLabel: ViewModifier {
             .background(Theme.cardBackground, in: Capsule())
             .overlay(Capsule().strokeBorder(Color.primary.opacity(0.05), lineWidth: 0.5))
     }
+    /// 全局动效节奏：同一套曲线，页面之间才不会「有的滑有的跳」。
+    enum Motion {
+        /// 列表、卡片、数值变化（标准）
+        static let standard = Animation.easeInOut(duration: 0.22)
+        /// 弹层、抽屉、选择器切换（略快、收尾干脆）
+        static let quick = Animation.easeOut(duration: 0.16)
+        /// 展开/收起、进度环推进（带一点回弹，但不晃动）
+        static let reveal = Animation.spring(response: 0.42, dampingFraction: 0.86)
+        /// 选中态药丸滑动
+        static let selection = Animation.spring(response: 0.32, dampingFraction: 0.82)
+    }
 }
