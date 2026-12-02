@@ -672,18 +672,20 @@ struct EntrySheet: View {
     }
 
     private var inputRow: some View {
-        HStack(spacing: Theme.Spacing.s) {
+        // 四个控件挤一行时把水平留白收一点：商家/备注还留得住两三个字，
+        // 右边的「细分类」与「报销」也不会把备注压成一条缝。
+        HStack(spacing: 6) {
             if selectedType != .transfer {
                 TextField("商家 / 对方", text: $payee)
                     .font(.caption)
-                    .padding(.horizontal, 10)
+                    .padding(.horizontal, 8)
                     .frame(height: 32)
                     .background(Theme.subtleBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
             }
 
             TextField("备注", text: $note)
                 .font(.caption)
-                .padding(.horizontal, 10)
+                .padding(.horizontal, 8)
                 .frame(height: 32)
                 .background(Theme.subtleBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
 
@@ -695,7 +697,7 @@ struct EntrySheet: View {
                 } label: {
                     Image(systemName: "tag")
                         .font(.caption)
-                        .frame(width: 32, height: 32)
+                        .frame(width: 30, height: 32)
                         .background(Theme.subtleBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
                         .foregroundStyle(.secondary)
                 }
@@ -709,7 +711,7 @@ struct EntrySheet: View {
                 } label: {
                     Text("报销")
                         .font(.caption.weight(.medium))
-                        .padding(.horizontal, 10)
+                        .padding(.horizontal, 8)
                         .frame(height: 32)
                         .background(
                             isReimbursable ? Theme.accent.opacity(0.16) : Theme.subtleBackground,
