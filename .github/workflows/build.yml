@@ -118,6 +118,9 @@ jobs:
             -scheme Ledger \
             -destination "id=$DEVICE_ID" \
             -derivedDataPath build-tests \
+            -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 60 \
+            -maximum-test-execution-time-allowance 300 \
             -skip-testing:LedgerTests/ScreenshotRendererTests \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
