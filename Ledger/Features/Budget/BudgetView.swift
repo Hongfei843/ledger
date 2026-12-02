@@ -145,6 +145,22 @@ struct BudgetView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    private var emptyHint: some View {
+        VStack(spacing: Theme.Spacing.s) {
+            Image(systemName: "chart.pie")
+                .font(.system(size: 26, weight: .regular))
+                .foregroundStyle(Theme.accent)
+            Text("还没有设置预算")
+                .font(.subheadline.weight(.medium))
+            Text("设置一个总预算，或给某几个分类单独限额。超支和月底预计都会实时算出来。")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, Theme.Spacing.xl)
+    }
+
     private func budgetRow(_ row: BudgetProgress) -> some View {
         let title = row.categoryId == nil
             ? "全部支出"
