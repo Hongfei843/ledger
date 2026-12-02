@@ -118,6 +118,22 @@ enum WeChatXLSXImporter {
             formatter.dateFormat = format
             if let date = formatter.date(from: text) { return date }
         }
+        // 微信导出的「交易时间」是 Excel 序列日期（46266.88…），不是字符串日期。
+        // 1899-12-30 是 Excel 的零日；按上海时区的墙上时间还原。
+        if let serial = Double(text), serial > 20_000 {
+            let days = floor(serial)
+            let fraction = serial - days
+            var components = DateComponents()
+            components.year = 1899
+            components.month = 12
+            components.day = 30
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = TimeZone(identifier: "Asia/Shanghai") ?? .current
+            if let base = calendar.date(from: components) {
+                let seconds = days * 86_400 + (fraction * 86_400).rounded()
+                return base.addingTimeInterval(seconds)
+            }
+        }
         return nil
     }
 

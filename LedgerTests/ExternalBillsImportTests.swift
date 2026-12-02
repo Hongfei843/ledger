@@ -153,6 +153,52 @@ final class ExternalBillsImportTests: XCTestCase {
         XCTAssertNotNil(accounts.first { AccountHint.normalize($0.name) == "微信零钱" })
     }
 
+    /// 微信导出的「交易时间」是 Excel 序列日期（数值），不是字符串——1.0.281 就是这里读成全 0 条。
+    func testWeChatParsesExcelSerialDate() throws {
+        let grid: [[String]] = [
+            ["交易时间", "交易类型", "交易对方", "商品", "收/支", "金额(元)", "支付方式", "当前状态", "交易单号", "商户单号", "备注"],
+            ["46356.88601851852", "商户消费", "国家电网", "电费", "支出", "88.6", "零钱", "支付成功", "4200000000202612011234001", "1699000010", "/"]
+        ]
+        let records = try WeChatXLSXImporter.parse(grid: grid)
+        XCTAssertEqual(records.count, 1)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Shanghai") ?? .current
+        let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: records[0].occurredAt)
+        XCTAssertEqual(parts.year, 2026)
+        XCTAssertEqual(parts.month, 12)
+        XCTAssertEqual(parts.day, 1)
+        XCTAssertEqual(parts.hour, 21, "46356.886 是 2026-12-01 21:16（上海）")
+        XCTAssertEqual(records[0].amountMinor, 8860)
+    }
+
+    /// 支付宝的「网上银行福利金抵扣」「红包」不是账户：不能为它们建卡。
+    func testAlipayIgnoresCouponPseudoAccounts() throws {
+        let csv = """
+        ------------------------------------------------------------------------------------
+        支付宝账户：test@example.com
+        ---------------------------------交易记录明细列表------------------------------------
+        交易时间,交易分类,交易对方,对方账号,商品说明,收/支,金额,收/付款方式,交易状态,交易订单号,商家订单号,备注
+        2026-11-06 12:00:00,日用百货,天猫超市,,纸巾,"支出","¥39.90",网上银行福利金抵扣,交易成功,2026110622005,,
+        2026-11-07 13:00:00,餐饮美食,食堂,,午餐,"支出","¥18.00",红包,交易成功,2026110722006,,
+        """
+        let records = try AlipayCSVImporter.parse(text: csv)
+        let converted = ImportService.rows(fromAlipay: records)
+        let before = try context.fetch(FetchDescriptor<Account>()).count
+        let summary = try ImportService.importExternalRows(
+            converted.rows,
+            skippedNeutral: converted.skippedNeutral,
+            defaultAccountId: cashId,
+            bookId: bookId,
+            context: context
+        )
+        let after = try context.fetch(FetchDescriptor<Account>()).count
+        XCTAssertEqual(summary.inserted, 2)
+        XCTAssertEqual(summary.accountsCreated, 0, "抵扣/红包不是账户")
+        XCTAssertEqual(after, before, "不能多出账户")
+        let txns = try context.fetch(FetchDescriptor<Txn>()).filter { $0.deletedAt == nil }
+        XCTAssertTrue(txns.allSatisfy { $0.accountId == cashId }, "认不出账户时落到默认账户")
+    }
+
     func testAlipayAndWeChatShareTheSameCardAccount() throws {
         let alipay = try AlipayCSVImporter.parse(text: alipayCSV)
         let first = ImportService.rows(fromAlipay: alipay)

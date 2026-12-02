@@ -522,6 +522,9 @@ enum ImportService {
     }
 
     /// 认账户：先按付款方式的展示名精确找，找不到就按提示建（银行+卡种+尾号 / 钱包 / 先买后付）。
+    /// 这些「付款方式」是抵扣/优惠/红包，不是真实账户——遇到就走默认账户，别建卡。
+    private static let accountIgnoreWords = ["福利金", "抵扣", "红包", "优惠", "立减", "积分", "代金", "礼金", "券"]
+
     private static func resolveAccount(
         raw: String?,
         fallbackId: UUID,
@@ -530,7 +533,9 @@ enum ImportService {
         index: inout [String: Account],
         summary: inout ImportSummary
     ) -> Account {
-        guard let raw, let hint = AccountHint.parse(raw) else {
+        guard let raw,
+              !accountIgnoreWords.contains(where: { raw.contains($0) }),
+              let hint = AccountHint.parse(raw) else {
             if let fallback = index.values.first(where: { $0.id == fallbackId }) {
                 return fallback
             }
@@ -558,7 +563,8 @@ enum ImportService {
         return created
     }
 
-    static func inferAccountType(from name: String) -> AccountType {        if name.contains("信用卡") { return .credit }
+    static func inferAccountType(from name: String) -> AccountType {
+        if name.contains("信用卡") { return .credit }
         if name.contains("花呗") || name.contains("白条") { return .bnpl }
         if name.contains("支付宝") || name.contains("微信") || name.contains("零钱") { return .ewallet }
         if name.contains("现金") { return .cash }

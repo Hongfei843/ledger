@@ -15,7 +15,7 @@ enum SeedData {
     private static let versionKey = "seed.categories.version"
     /// 10：分类体系 v3（2026-12-01）——26 → 22 个支出一级，
     /// 一级只保留「生活里天天会遇到的钱包出口」，二级用 subcategoryHints 做提示而不建父子关系。
-    static let currentVersion = 10
+    static let currentVersion = 11
 
     /// 支出分类：22 个一级（v10）。原则：覆盖全、不过分细、按真实频率与金额。
     /// 一级是统计与环形图的粒度；二级（早餐/外卖/打车…）只作为记账时的提示，不单独建分类。
@@ -39,6 +39,9 @@ enum SeedData {
         CategorySeed(name: "生活服务", emoji: "✂️", colorHex: "8E6F8F"),
         CategorySeed(name: "装修家居", emoji: "🔧", colorHex: "7A7F86"),
         CategorySeed(name: "运动健身", emoji: "💪", colorHex: "52715C"),
+        CategorySeed(name: "订阅", emoji: "🔔", colorHex: "7B6E8A"),
+        CategorySeed(name: "水电燃气", emoji: "💡", colorHex: "5A6E9B"),
+        CategorySeed(name: "闲置", emoji: "♻️", colorHex: "6F8B7A"),
         CategorySeed(name: "报销", emoji: "📎", colorHex: "9AA39E"),
         CategorySeed(name: "转账", emoji: "🔄", colorHex: "78909C"),
         CategorySeed(name: "其他", emoji: "📦", colorHex: "8E8E93")
@@ -56,9 +59,10 @@ enum SeedData {
         "打车": "交通",
         "房租": "居住",
         "物业费": "居住",
-        "水费": "居住",
-        "电费": "居住",
-        "燃气费": "居住",
+        "水费": "水电燃气",
+        "电费": "水电燃气",
+        "燃气费": "水电燃气",
+        "水电": "水电燃气",
         "宽带": "通讯",
         "读书": "教育",
         "文具": "教育",
@@ -70,6 +74,7 @@ enum SeedData {
         "维修": "装修家居",
         "家政": "装修家居",
         "装修": "装修家居",
+        "订阅服务": "订阅",
         "金融费用": "金融",
         "报销差额": "报销"
     ]
@@ -78,7 +83,8 @@ enum SeedData {
     static let incomeMerges: [String: String] = [
         "分红": "投资收益",
         "利息收入": "投资收益",
-        "卖闲置": "其他收入",
+        "卖闲置": "闲置收入",
+        "闲置": "闲置收入",
         "红包": "红包收入",
         "其他": "其他收入"
     ]
@@ -93,6 +99,7 @@ enum SeedData {
         CategorySeed(name: "租金收入", emoji: "🏠", colorHex: "8A7A5C"),
         CategorySeed(name: "红包收入", emoji: "🧧", colorHex: "C0605A"),
         CategorySeed(name: "转账收入", emoji: "💸", colorHex: "7A8B6A"),
+        CategorySeed(name: "闲置收入", emoji: "♻️", colorHex: "7F9A86"),
         CategorySeed(name: "其他收入", emoji: "📦", colorHex: "7D8189")
     ]
 
@@ -192,6 +199,19 @@ enum SeedData {
         "运动健身": [
             (["健身", "私教", "健身房"], "健身房"),
             (["羽毛球", "篮球", "游泳", "球场"], "场地")
+        ],
+        "订阅": [
+            (["会员", "订阅", "视频", "音乐", "云服务"], "会员订阅"),
+            (["API", "api", "服务器", "域名", "证书"], "软件服务")
+        ],
+        "水电燃气": [
+            (["水费", "自来水"], "水费"),
+            (["电费", "国网", "电网"], "电费"),
+            (["燃气", "天然气"], "燃气费")
+        ],
+        "闲置": [
+            (["闲鱼", "二手", "转转"], "二手交易"),
+            (["分账", "验机"], "平台服务")
         ],
         "报销": [
             (["报销差额", "差额"], "差额")

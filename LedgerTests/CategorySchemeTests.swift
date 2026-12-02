@@ -1,19 +1,19 @@
 import XCTest
 @testable import Ledger
 
-/// v10 分类体系（2026-12-01 用户定稿）的不变量。
+/// v11 分类体系（2026-12-02 用户真实账单校准）的不变量。
 /// 目的：以后再动分类表时，不允许出现「旧名残留 / 目标不存在 / 颜色撞车 / 无图标 / 二级提示指向不存在的一级」五类事故。
 final class CategorySchemeTests: XCTestCase {
-    func testSeedVersionIsTen() {
-        XCTAssertEqual(SeedData.currentVersion, 10)
+    func testSeedVersionIsEleven() {
+        XCTAssertEqual(SeedData.currentVersion, 11)
     }
 
     func testExpenseCategoryCount() {
-        XCTAssertEqual(SeedData.expenseCategories.count, 22, "v10 定为 22 个支出一级")
+        XCTAssertEqual(SeedData.expenseCategories.count, 25, "v11 定为 25 个支出一级（v10 的 22 个 + 订阅 / 水电燃气 / 闲置）")
     }
 
     func testIncomeCategoryCount() {
-        XCTAssertEqual(SeedData.incomeCategories.count, 10, "v10 定为 10 个收入一级")
+        XCTAssertEqual(SeedData.incomeCategories.count, 11, "v11 收入 11 个（v10 的 10 个 + 闲置收入）")
     }
 
     func testNamesAreUnique() {
