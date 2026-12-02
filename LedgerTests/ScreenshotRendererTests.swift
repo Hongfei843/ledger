@@ -280,6 +280,9 @@ final class ScreenshotRendererTests: XCTestCase {
                 ("11-budget-\(suffix)", withContainer(AnyView(BudgetView()))),
             ("12-monthly-report-\(suffix)", withContainer(AnyView(MonthlyReportView(month: Date())))),
             ("13-recurring-\(suffix)", withContainer(AnyView(RecurringListView()))),
+            ("14-accounts-\(suffix)", withContainer(AnyView(AccountsView()))),
+            ("15-reconciliation-\(suffix)", withContainer(AnyView(ReconciliationView()))),
+            ("16-bill-compare-\(suffix)", withContainer(AnyView(BillCompareView()))),
             ("10-categories-\(suffix)", withContainer(AnyView(CategoryManageView()))),
             ]
             // 深色只抽查 4 个主力页：整套 20 张的窗口切换是卡死高发区，
