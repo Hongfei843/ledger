@@ -665,9 +665,17 @@ struct TransactionListView: View {
                 .minimumScaleFactor(0.58)
                 .contentTransition(.numericText())
 
+            // 卡片是「本期」，这条是「最近 7 天」，口径不同，所以要标出来，否则数字对不上会被当成 bug。
             if snap.recentDaily.contains(where: { $0 > 0 }) {
-                WeeklySpendStrip(values: snap.recentDaily)
-                    .padding(.bottom, Theme.Spacing.xs)
+                HStack(spacing: Theme.Spacing.s) {
+                    Text("近 7 天")
+                        .font(.caption2)
+                        .foregroundStyle(.white.opacity(0.5))
+                    WeeklySpendStrip(values: snap.recentDaily)
+                        .frame(width: 108)
+                    Spacer(minLength: 0)
+                }
+                .padding(.bottom, Theme.Spacing.xs)
             }
 
             HStack(alignment: .top, spacing: Theme.Spacing.xl) {
