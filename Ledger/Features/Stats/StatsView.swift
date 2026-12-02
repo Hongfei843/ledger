@@ -10,6 +10,9 @@ struct StatsView: View {
 
     @State private var monthAnchor = Date()
     @State private var caliber: StatsCaliber = .personal
+    /// 统计页快照（口径汇总 + 洞察 + 趋势）比较重，切页时父视图重排会让 body 再算一遍。
+    /// 这里缓存一份，只有月份 / 口径 / 流水条数 / 报销单条数变化才重算（1.0.301 切页优化）。
+    @State private var cachedSnap: Snapshot?
 
     private func bookMatches(_ id: UUID) -> Bool { BookScope.matches(id, raw: currentBookRaw) }
     private var liveTxns: [Txn] { allTxns.filter { $0.deletedAt == nil && bookMatches($0.bookId) } }
@@ -119,8 +122,13 @@ struct StatsView: View {
         )
     }
 
+    /// 缓存失效键：月份、口径、流水条数、报销单条数任一变化就重算。
+    private var snapshotKey: String {
+        "\(monthAnchor.timeIntervalSince1970)|\(caliber)|\(liveTxns.count)|\(liveClaims.count)"
+    }
+
     var body: some View {
-        let snap = makeSnapshot()
+        let snap = cachedSnap ?? makeSnapshot()
         return NavigationStack {
             VStack(spacing: 0) {
                 topBar
@@ -145,6 +153,7 @@ struct StatsView: View {
             .background(Theme.pageBackground)
             .toolbar(.hidden, for: .navigationBar)
         }
+        .task(id: snapshotKey) { cachedSnap = makeSnapshot() }
     }
 
     /// 与明细页一致的顶部栏：左上角月份切换，右上角月报，中间一栏标题。

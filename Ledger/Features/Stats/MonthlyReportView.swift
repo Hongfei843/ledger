@@ -155,7 +155,7 @@ struct MonthlyReportView: View {
                 .foregroundStyle(.tertiary)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .cardStyle()
+        .cardStyle(padding: Theme.Spacing.m)
     }
 
     private func summaryTile(title: String, amount: Int64, color: Color, change: Int?, previousHasData: Bool) -> some View {
@@ -192,7 +192,7 @@ struct MonthlyReportView: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .cardStyle()
+        .cardStyle(padding: Theme.Spacing.m)
     }
 
     private func categorySection(_ report: MonthlyReport) -> some View {
@@ -234,8 +234,7 @@ struct MonthlyReportView: View {
                     .padding(.top, 2)
             }
         }
-        .padding(Theme.Spacing.m)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+        .cardStyle(padding: Theme.Spacing.m)
     }
 
     private func trendSection(_ report: MonthlyReport) -> some View {
@@ -257,8 +256,7 @@ struct MonthlyReportView: View {
             }
             .frame(height: 130)
         }
-        .padding(Theme.Spacing.m)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+        .cardStyle(padding: Theme.Spacing.m)
     }
 
     private func topExpensesSection(_ report: MonthlyReport) -> some View {
@@ -283,8 +281,7 @@ struct MonthlyReportView: View {
                 .padding(.vertical, 2)
             }
         }
-        .padding(Theme.Spacing.m)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+        .cardStyle(padding: Theme.Spacing.m)
     }
 
     private var emptyState: some View {

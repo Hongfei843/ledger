@@ -68,6 +68,8 @@ struct EntrySheet: View {
     @State private var selectedAccountId: UUID?
     @State private var counterAccountId: UUID?
     @State private var note = ""
+    /// 当前已选中的二级标签（只存在于本次编辑会话，用来实现「排他」与切分类清理）
+    @State private var appliedSubcategory: String?
     @State private var payee = ""
     @State private var occurredAt = Date()
     @State private var isReimbursable = false
@@ -341,7 +343,8 @@ struct EntrySheet: View {
         }
         .pickerStyle(.segmented)
         .padding(.horizontal, Theme.Spacing.l)
-        .padding(.top, Theme.Spacing.m)
+        .padding(.top, Theme.Spacing.s)
+        .padding(.bottom, Theme.Spacing.xs)
         .onChange(of: selectedType) { _, _ in
             // 只在当前分类不适用新类型时才重置，套用「常用组合」时不会被覆盖
             if !filteredCategories.contains(where: { $0.id == selectedCategoryId }) {
@@ -358,6 +361,14 @@ struct EntrySheet: View {
             }
             // 注意：不要在这里重置 isReimbursable。
             // 用户可能只是去看一眼收入分类再切回来，勾选状态应该保留。
+        }
+        .onChange(of: selectedCategoryId) { _, _ in
+            // 换了一级分类，旧二级标签就不属于这一类了，直接摘掉；
+            // 否则会出现「外卖 · 水费」这种两个分类串在一起的名字。
+            if let previous = appliedSubcategory {
+                note = Self.removingSubcategory(previous, from: note)
+                appliedSubcategory = nil
+            }
         }
     }
 
@@ -584,11 +595,7 @@ struct EntrySheet: View {
             Text(title)
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            LazyVGrid(
-                columns: [GridItem(.adaptive(minimum: 104), spacing: Theme.Spacing.s, alignment: .leading)],
-                alignment: .leading,
-                spacing: Theme.Spacing.xs
-            ) {
+            ChipFlowLayout(spacing: Theme.Spacing.s, lineSpacing: Theme.Spacing.xs) {
                 ForEach(list, id: \.id) { account in
                     accountChip(account, selection: selection)
                 }
@@ -598,11 +605,7 @@ struct EntrySheet: View {
 
     /// 账户条：自适应换行（账户多时自动排成两行），按记账笔数排序在 baseAccounts 里已完成。
     private var accountStrip: some View {
-        LazyVGrid(
-            columns: [GridItem(.adaptive(minimum: 104), spacing: Theme.Spacing.s, alignment: .leading)],
-            alignment: .leading,
-            spacing: Theme.Spacing.xs
-        ) {
+        ChipFlowLayout(spacing: Theme.Spacing.s, lineSpacing: Theme.Spacing.xs) {
             ForEach(filteredAccounts, id: \.id) { account in
                 accountChip(account, selection: $selectedAccountId)
             }
@@ -733,20 +736,37 @@ struct EntrySheet: View {
     /// 现在先剥掉已有二级前缀（旧版本可能叠过好几层），再按「同一个 = 取消、不同 = 替换」处理。
     private func applySubcategory(_ name: String) {
         Haptics.selection()
-        note = Self.applyingSubcategory(name, to: note)
+        let wasSelected = appliedSubcategory == name
+        note = Self.applyingSubcategory(name, to: note, previous: appliedSubcategory)
+        appliedSubcategory = wasSelected ? nil : name
     }
 
-    static func applyingSubcategory(_ next: String, to raw: String) -> String {
+    static func applyingSubcategory(_ next: String, to raw: String, previous: String?) -> String {
+        // 优先按「本次会话选过的标签」摘：上一版只按名字表摘，
+        // 名字表里没有的（比如从旧数据带过来的）就摘不掉，会一路叠上去。
+        var text: String
+        if let previous, previous != next {
+            text = removingSubcategory(previous, from: raw)
+        } else {
+            text = removingKnownSubcategoryPrefixes(from: raw)
+        }
+        if previous == next { return text }
+        return text.isEmpty ? next : "\(next) · \(text)"
+    }
+
+    static func removingSubcategory(_ name: String, from raw: String) -> String {
+        let prefix = name + " · "
+        return raw.hasPrefix(prefix) ? String(raw.dropFirst(prefix.count)) : raw
+    }
+
+    static func removingKnownSubcategoryPrefixes(from raw: String) -> String {
         let names = Set(SeedData.subcategoryHints.values.flatMap { $0.map(\.name) })
         var text = raw
-        var existing: String?
         while let separator = text.range(of: " · "),
               names.contains(String(text[text.startIndex..<separator.lowerBound])) {
-            if existing == nil { existing = String(text[text.startIndex..<separator.lowerBound]) }
             text = String(text[separator.upperBound...])
         }
-        if existing == next { return text }
-        return text.isEmpty ? next : "\(next) · \(text)"
+        return text
     }
     /// 快捷日期：今天 / 昨天 / 前天
     private func quickDateChip(_ title: String, daysAgo: Int) -> some View {
@@ -794,18 +814,9 @@ struct EntrySheet: View {
         }
         .padding(.top, Theme.Spacing.xs)
         .padding(.bottom, Theme.Spacing.l)
-        // 原来用 .regularMaterial：深色下它会被压成一块比面板更亮的实色，和上方分类区之间出现一条硬边，
-        // 键盘按键（subtleBackground）落在材料上又几乎看不出边界。改成与页面同色 + 一条 0.5pt 分隔线，
-        // 浅深两套配色下都由 token 控制，按键对比也可预测。
-        .background {
-            Theme.pageBackground
-                .overlay(alignment: .top) {
-                    Rectangle()
-                        .fill(Theme.divider)
-                        .frame(height: 0.5)
-                }
-                .ignoresSafeArea(edges: .bottom)
-        }
+        // 键盘区只铺页面底色，不再画顶部分隔线：
+        // 那条 0.5pt 的线紧贴备注栏，看着像输入框被切断（1.0.301 用户反馈）。
+        .background(Theme.pageBackground.ignoresSafeArea(edges: .bottom))
     }
 
     // MARK: - 常用组合

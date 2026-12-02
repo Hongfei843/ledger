@@ -3,9 +3,12 @@ import SwiftData
 
 /// 重复记录复核：同一天、同金额、同账户、同备注的流水，逐组确认或忽略。
 ///
-/// 重新计算分组只在「流水条数变化 / 忽略列表变化」时做一次，不在每次 body 里重算；
-/// 跳转用 `NavigationLink(value:)` + `navigationDestination`，不再用闭包式 `NavigationLink`。
-/// 1.0.287 用户实测：点进重复条目后整机卡死（要杀掉重开），怀疑就是 body 里反复重算分组 + 闭包式跳转叠加所致。
+/// 设计取舍（1.0.301 重写，针对「点进重复记录整机卡死」）：
+/// - 分组只在 `task` 里算一次，body 里不重算；
+/// - **不再用 `NavigationLink`**：这个页面是被 `DataHealthView` push 进来的，
+///   再在页面内注册 `navigationDestination` 并且每行一个 value 链接，
+///   在真机上出现过整机卡死（1.0.287 / 1.0.296 两次复现）。改成点行开一个轻量 sheet；
+/// - 组数、每组条数都设上限，避免几百组一起渲染。
 struct DuplicateReviewView: View {
     @Query(filter: #Predicate<Txn> { $0.deletedAt == nil }, sort: \Txn.occurredAt, order: .reverse)
     private var txns: [Txn]
@@ -15,6 +18,7 @@ struct DuplicateReviewView: View {
     @AppStorage("health.ignoredDuplicates") private var ignoredRaw: String = ""
 
     @State private var groups: [Group] = []
+    @State private var previewed: Txn?
 
     struct Group: Identifiable {
         let key: String
@@ -22,8 +26,10 @@ struct DuplicateReviewView: View {
         var id: String { key }
     }
 
-    /// 每组最多展开这么多条，剩下的只显示数量——重复组可能有几十条，全渲染没有意义。
-    private static let itemsPerGroup = 12
+    /// 一组最多列这么多条；重复组可能有几十条，全渲染没有意义。
+    private static let itemsPerGroup = 6
+    /// 最多列这么多组；剩下的给出总数，避免 List 一次建太多 Section。
+    private static let groupsShown = 20
 
     var body: some View {
         List {
@@ -34,16 +40,19 @@ struct DuplicateReviewView: View {
                 }
             }
 
-            ForEach(groups) { group in
+            ForEach(groups.prefix(Self.groupsShown)) { group in
                 Section {
                     ForEach(group.items.prefix(Self.itemsPerGroup), id: \.id) { txn in
-                        NavigationLink(value: txn.id) {
+                        Button {
+                            previewed = txn
+                        } label: {
                             row(txn)
                         }
+                        .buttonStyle(.plain)
                     }
 
                     if group.items.count > Self.itemsPerGroup {
-                        Text("另有 \(group.items.count - Self.itemsPerGroup) 笔同组记录")
+                        Text("另有 \(group.items.count - Self.itemsPerGroup) 笔同组记录（去明细按日期核对）")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
@@ -53,43 +62,57 @@ struct DuplicateReviewView: View {
                     } label: {
                         Label("这些不是重复", systemImage: "hand.thumbsup")
                             .font(.subheadline)
+                            .foregroundStyle(Theme.accent)
                     }
                 } header: {
                     Text("\(group.items.count) 笔金额与日期相同")
+                }
+            }
+
+            if groups.count > Self.groupsShown {
+                Section {
+                    Text("还有 \(groups.count - Self.groupsShown) 组重复记录，处理后会自动往前排")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
                 }
             }
         }
         .ledgerTabBarClearance()
         .navigationTitle("重复记录")
         .navigationBarTitleDisplayMode(.inline)
-        .navigationDestination(for: UUID.self) { id in
-            if let txn = txns.first(where: { $0.id == id }) {
-                TxnDetailView(txn: txn)
-            } else {
-                ContentUnavailableView("记录已删除", systemImage: "trash")
-            }
-        }
-        .task(id: txns.count) { recompute() }
+        .task { recompute() }
         .onChange(of: ignoredRaw) { _, _ in recompute() }
+        .sheet(item: $previewed) { txn in
+            DuplicateRowSheet(txn: txn, accountName: accountName(txn))
+                .presentationDetents([.medium])
+        }
     }
 
     private func row(_ txn: Txn) -> some View {
-        HStack {
+        HStack(spacing: Theme.Spacing.s) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(txn.note?.isEmpty == false
-                     ? (txn.note ?? "")
-                     : (categories.first { $0.id == txn.categoryId }?.name ?? "未分类"))
+                Text(title(txn))
                     .font(.subheadline)
+                    .foregroundStyle(.primary)
                     .lineLimit(1)
-                Text("\(DateFormatter.ledgerShort.string(from: txn.occurredAt)) · \(accounts.first { $0.id == txn.accountId }?.displayName ?? "—")")
+                Text("\(DateFormatter.ledgerShort.string(from: txn.occurredAt)) · \(accountName(txn))")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
-            Spacer()
+            Spacer(minLength: 0)
             Text(Money.format(Money.absMinor(txn.amountMinor)))
                 .font(.subheadline)
                 .monospacedDigit()
         }
+    }
+
+    private func title(_ txn: Txn) -> String {
+        if let note = txn.note, !note.isEmpty { return note }
+        return categories.first { $0.id == txn.categoryId }?.name ?? "未分类"
+    }
+
+    private func accountName(_ txn: Txn) -> String {
+        accounts.first { $0.id == txn.accountId }?.displayName ?? "—"
     }
 
     private func recompute() {
@@ -111,5 +134,52 @@ struct DuplicateReviewView: View {
         set.insert(key)
         ignoredRaw = set.joined(separator: "|")
         Haptics.success()
+    }
+}
+
+/// 单条重复记录的轻量详情：只读 + 删除，不进入完整详情页（避免再次踩到卡死）。
+private struct DuplicateRowSheet: View {
+    let txn: Txn
+    let accountName: String
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                LabeledContent("日期") {
+                    Text(DateFormatter.ledgerShort.string(from: txn.occurredAt))
+                }
+                LabeledContent("金额") {
+                    Text(Money.format(txn.amountMinor))
+                        .monospacedDigit()
+                }
+                LabeledContent("账户") { Text(accountName) }
+                if let note = txn.note, !note.isEmpty {
+                    LabeledContent("备注") { Text(note) }
+                }
+                Section {
+                    Button(role: .destructive) {
+                        txn.deletedAt = Date()
+                        txn.updatedAt = Date()
+                        PersistenceGuard.save(context, "删除重复记录")
+                        let accounts = (try? context.fetch(FetchDescriptor<Account>())) ?? []
+                        let txns = (try? context.fetch(FetchDescriptor<Txn>())) ?? []
+                        BalanceService.refreshAll(accounts: accounts, transactions: txns)
+                        Haptics.success()
+                        dismiss()
+                    } label: {
+                        Label("删除这条记录", systemImage: "trash")
+                    }
+                }
+            }
+            .navigationTitle("重复记录")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("关闭") { dismiss() }
+                }
+            }
+        }
     }
 }

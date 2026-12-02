@@ -68,7 +68,7 @@ struct SettingsView: View {
                 }
 
                 Section("资产") {
-                    entryGrid {
+                    entryGrid(filledColumns: 3) {
                         // 「账户管理」「资产总览」不再放这里：资产 Tab 已是一级入口，
                         // 同一件事出现两次只会让用户犹豫（docs\00 P1-7 合并重复入口）。
                         tile("资金计划", systemImage: "calendar", route: .cashPlan)
@@ -82,7 +82,7 @@ struct SettingsView: View {
                     // 「上一行下边距 + 下一行上边距」，看起来像断层，图标也会比上面两组偏左。
                     VStack(spacing: Theme.Spacing.s) {
                         metricsRow
-                        LazyVGrid(columns: gridColumns, spacing: Theme.Spacing.xs) {
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Theme.Spacing.xs), count: 3), spacing: Theme.Spacing.xs) {
                             tile("数据健康", systemImage: "heart.text.square", route: .dataHealth)
                             tile("导出分析包", systemImage: "square.and.arrow.up", route: .export)
                             tile("备份与恢复", systemImage: "externaldrive", route: .backup)
@@ -213,9 +213,11 @@ struct SettingsView: View {
 
     @State private var route: SettingsRoute?
 
-    /// 4 列宫格：整页入口从「24 行列表」压到「5 块宫格」，一屏能看到大半。
-    private func entryGrid<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        LazyVGrid(columns: gridColumns, spacing: Theme.Spacing.xs) {
+    /// 一组入口：列数按本组条目数决定。
+    /// 「记账」8 个按 4 列排两行；「资产」「数据」各 3 个按 3 列平分，
+    /// 否则 4 列网格最后一行只有 3 个，右边空出一格，看着像没对齐。
+    private func entryGrid<Content: View>(filledColumns: Int = 4, @ViewBuilder content: () -> Content) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Theme.Spacing.xs), count: filledColumns), spacing: Theme.Spacing.xs) {
             content()
         }
         .padding(.vertical, 2)

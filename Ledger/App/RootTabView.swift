@@ -425,7 +425,8 @@ struct RootTabView: View {
             .opacity(selectedTab == tab ? 1 : 0)
             // 页面瞬时切换：不再改动 zIndex（改层级会让五页都重建图层），
             // 非当前页透明且不接收触摸，叠放顺序固定即可。
-            .animation(nil, value: selectedTab)
+            // 0.12s 交叉淡入：之前改成 nil，切页是硬切，看起来像「没动画还卡」
+            .animation(.easeInOut(duration: 0.12), value: selectedTab)
             .allowsHitTesting(selectedTab == tab)
             .accessibilityHidden(selectedTab != tab)
     }
