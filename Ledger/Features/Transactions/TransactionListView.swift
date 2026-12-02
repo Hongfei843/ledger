@@ -465,7 +465,7 @@ struct TransactionListView: View {
             }
             .accessibilityLabel("搜索")
         }
-        .foregroundStyle(.secondary)
+        .foregroundStyle(Theme.accent)
         .toolbarCapsuleStyle()
     }
 

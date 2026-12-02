@@ -224,4 +224,36 @@ final class ExternalBillsImportTests: XCTestCase {
         let sameCard = accounts.filter { $0.name.contains("招商银行储蓄卡") && $0.name.contains("4163") }
         XCTAssertEqual(sameCard.count, 1, "两份账单里的同一张卡必须是同一个账户")
     }
+
+    /// 同一张花呗在两个平台叫法不同时只能建一个账户（用户实测出现过「花呗 + 蚂蚁花呗」）。
+    func testWeChatAndAlipayWalletAliasesShareOneAccount() throws {
+        let alipayRows = [
+            ExternalBillRow(occurredAt: Date(timeIntervalSince1970: 1_800_000_000), externalId: "alias-1",
+                             amountMinor: 1_200, kind: .expense, categoryHint: "日用百货",
+                             payee: "便利店", note: nil, accountRaw: "蚂蚁花呗"),
+            ExternalBillRow(occurredAt: Date(timeIntervalSince1970: 1_800_000_600), externalId: "alias-2",
+                             amountMinor: 1_500, kind: .expense, categoryHint: "餐饮美食",
+                             payee: "面馆", note: nil, accountRaw: "花呗"),
+            ExternalBillRow(occurredAt: Date(timeIntervalSince1970: 1_800_001_200), externalId: "alias-3",
+                             amountMinor: 2_000, kind: .expense, categoryHint: "日用百货",
+                             payee: "超市", note: nil, accountRaw: "支付宝余额"),
+            ExternalBillRow(occurredAt: Date(timeIntervalSince1970: 1_800_001_800), externalId: "alias-4",
+                             amountMinor: 2_500, kind: .expense, categoryHint: "日用百货",
+                             payee: "小店", note: nil, accountRaw: "账户余额")
+        ]
+        let summary = try ImportService.importExternalRows(
+            alipayRows,
+            skippedNeutral: 0,
+            defaultAccountId: cashId,
+            bookId: bookId,
+            context: context
+        )
+        XCTAssertEqual(summary.inserted, 4)
+        XCTAssertEqual(summary.accountsCreated, 2, "花呗 1 个 + 余额 1 个，不能各建两个")
+        let names = try context.fetch(FetchDescriptor<Account>()).map(\.name)
+        XCTAssertEqual(names.filter { $0 == "花呗" }.count, 1)
+        XCTAssertFalse(names.contains("蚂蚁花呗"), "别名不该单独落库")
+        XCTAssertEqual(names.filter { $0 == "余额" }.count, 1)
+        XCTAssertFalse(names.contains("支付宝余额"))
+    }
 }

@@ -47,4 +47,17 @@ final class AccountHintTests: XCTestCase {
         XCTAssertEqual(hint?.accountType, .debit)
         XCTAssertEqual(hint?.displayName, "中国银行")
     }
+
+    /// 同一张钱包卡在不同账单里的叫法必须并成一个（1.0.287 出现过「花呗 + 蚂蚁花呗」两个账户）。
+    func testCanonicalMergesPlatformAliases() {
+        XCTAssertEqual(AccountHint.canonical("蚂蚁花呗"), "花呗")
+        XCTAssertEqual(AccountHint.canonical("花呗"), "花呗")
+        XCTAssertEqual(AccountHint.canonical("支付宝余额"), "余额")
+        XCTAssertEqual(AccountHint.canonical("账户余额"), "余额")
+        XCTAssertEqual(AccountHint.canonical("微信零钱"), "零钱")
+        XCTAssertEqual(AccountHint.canonical("微信分付"), "分付")
+        // 银行账户名不能被误伤
+        XCTAssertEqual(AccountHint.canonical("招商银行储蓄卡(4163)"), "招商银行储蓄卡(4163)")
+        XCTAssertEqual(AccountHint.canonicalKey("CMB  "), "cmb")
+    }
 }

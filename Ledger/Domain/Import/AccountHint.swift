@@ -99,6 +99,27 @@ struct AccountHint: Equatable {
         )
     }
 
+
+    /// 钱包类账户的规范名：去掉平台前缀、把「账户余额」并到「余额」。
+    ///
+    /// 真实账单里同一张「卡」会写成「蚂蚁花呗 / 花呗」「支付宝余额 / 账户余额」，
+    /// 不归一就会建出两个账户（1.0.287 用户实测就是这个现象）。
+    static func canonical(_ name: String) -> String {
+        var text = name.replacingOccurrences(of: "（", with: "(")
+            .replacingOccurrences(of: "）", with: ")")
+            .replacingOccurrences(of: " ", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        for prefix in ["蚂蚁", "微信", "支付宝"] where text.hasPrefix(prefix) && text.count > prefix.count {
+            text = String(text.dropFirst(prefix.count))
+        }
+        if text == "账户余额" { text = "余额" }
+        return text
+    }
+
+    /// 匹配用的键：与 `canonical` 同义，但忽略大小写。
+    static func canonicalKey(_ name: String) -> String {
+        canonical(name).lowercased()
+    }
     /// 账户名归一：全角括号转半角、去空格、统一小写，用于导入时匹配已有账户。
     static func normalize(_ name: String) -> String {
         var text = name.replacingOccurrences(of: "（", with: "(")

@@ -158,7 +158,7 @@ struct StatsView: View {
                 Label("月报", systemImage: "doc.text")
                     .font(Theme.Fonts.groupTitle)
             }
-            .foregroundStyle(.primary)
+            .foregroundStyle(Theme.accent)
             .toolbarCapsuleStyle()
         }
         .padding(.horizontal, Theme.Spacing.m)
@@ -187,7 +187,7 @@ struct StatsView: View {
                 .foregroundStyle(Theme.accent)
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
-                .frame(minWidth: 96)
+                .frame(minWidth: 56)
 
             Button { shiftMonth(1) } label: {
                 Image(systemName: "chevron.right")

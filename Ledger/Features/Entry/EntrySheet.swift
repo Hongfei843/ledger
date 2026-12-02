@@ -727,10 +727,26 @@ struct EntrySheet: View {
         .padding(.top, 2)
     }
 
+    /// 二级细分类是「单选」：再点一次取消，选别的就替换。
+    ///
+    /// 以前是纯前缀追加，连点几次会叠出「外卖 · 水费 · 午餐」这种互相矛盾的组合；
+    /// 现在先剥掉已有二级前缀（旧版本可能叠过好几层），再按「同一个 = 取消、不同 = 替换」处理。
     private func applySubcategory(_ name: String) {
         Haptics.selection()
-        guard !note.contains(name) else { return }
-        note = note.isEmpty ? name : "\(name) · \(note)"
+        note = Self.applyingSubcategory(name, to: note)
+    }
+
+    static func applyingSubcategory(_ next: String, to raw: String) -> String {
+        let names = Set(SeedData.subcategoryHints.values.flatMap { $0.map(\.name) })
+        var text = raw
+        var existing: String?
+        while let separator = text.range(of: " · "),
+              names.contains(String(text[text.startIndex..<separator.lowerBound])) {
+            if existing == nil { existing = String(text[text.startIndex..<separator.lowerBound]) }
+            text = String(text[separator.upperBound...])
+        }
+        if existing == next { return text }
+        return text.isEmpty ? next : "\(next) · \(text)"
     }
     /// 快捷日期：今天 / 昨天 / 前天
     private func quickDateChip(_ title: String, daysAgo: Int) -> some View {

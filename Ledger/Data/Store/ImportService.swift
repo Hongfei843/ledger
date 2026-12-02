@@ -453,7 +453,7 @@ enum ImportService {
             .filter { $0.bookId == bookId && $0.deletedAt == nil && !$0.isArchived }
         var accountIndex: [String: Account] = [:]
         for account in allAccounts where account.bookId == bookId && account.deletedAt == nil && !account.isArchived {
-            accountIndex[AccountHint.normalize(account.name)] = account
+            accountIndex[AccountHint.canonicalKey(account.name)] = account
         }
 
         for row in rows {
@@ -542,18 +542,18 @@ enum ImportService {
             summary.unmatchedAccount += 1
             let created = Account(bookId: bookId, name: "现金", type: .cash, iconEmoji: "💵", sortOrder: 99)
             context.insert(created)
-            index[AccountHint.normalize(created.name)] = created
+            index[AccountHint.canonicalKey(created.name)] = created
             return created
         }
-        let key = AccountHint.normalize(hint.displayName)
+        let key = AccountHint.canonicalKey(hint.displayName)
         if let existing = index[key] {
             return existing
         }
         let created = Account(
             bookId: bookId,
-            name: hint.displayName,
+            name: AccountHint.canonical(hint.displayName),
             type: hint.accountType,
-            iconEmoji: hint.accountType == .credit ? "💳" : "🏦",
+            iconEmoji: walletEmoji(for: hint),
             sortOrder: 90
         )
         created.bankId = hint.bankName.flatMap { BankPreset.match(name: $0)?.id }
@@ -563,6 +563,19 @@ enum ImportService {
         return created
     }
 
+
+    /// 钱包类账户用能一眼认出的单字图标；银行账户保持 🏦 / 💳。
+    private static func walletEmoji(for hint: AccountHint) -> String {
+        switch AccountHint.canonical(hint.displayName) {
+        case "花呗": return "花"
+        case "分付": return "分"
+        case "余额": return "余"
+        case "零钱": return "零"
+        case "零钱通": return "通"
+        case "余额宝": return "余"
+        default: return hint.accountType == .credit ? "💳" : "🏦"
+        }
+    }
     static func inferAccountType(from name: String) -> AccountType {
         if name.contains("信用卡") { return .credit }
         if name.contains("花呗") || name.contains("白条") { return .bnpl }

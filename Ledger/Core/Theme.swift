@@ -275,6 +275,7 @@ private struct CardStyleModifier: ViewModifier {
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
                     .strokeBorder(Color.primary.opacity(0.045), lineWidth: 0.5)
             )
+            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
             .shadow(color: .black.opacity(0.045), radius: 18, x: 0, y: 8)
     }
 }

@@ -164,7 +164,7 @@ struct MonthlyReportView: View {
                 .font(.caption2)
                 .foregroundStyle(.secondary)
             Text(Money.format(amount))
-                .font(Theme.Fonts.amountM)
+                .font(Font.system(size: 17, weight: .semibold, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(color)
                 .lineLimit(1)
@@ -188,7 +188,7 @@ struct MonthlyReportView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Text(summaryLine(report))
-                .font(.subheadline)
+                .font(.callout)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
