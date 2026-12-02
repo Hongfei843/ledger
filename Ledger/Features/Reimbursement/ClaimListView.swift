@@ -32,6 +32,9 @@ struct ClaimListView: View {
         let openClaims: [Claim]
         let closedClaims: [Claim]
         let monthPendingMinor: Int64
+        let draftMinor: Int64
+        let submittedMinor: Int64
+        let reimbursedMinor: Int64
         let claimAggregates: [UUID: ClaimAggregate]
     }
 
@@ -49,6 +52,14 @@ struct ClaimListView: View {
             )
         }
 
+        func total(_ statuses: Set<ClaimStatus>) -> Int64 {
+            claims
+                .filter { statuses.contains($0.status) }
+                .reduce(Int64(0)) { sum, claim in
+                    sum + (aggregates[claim.id]?.totalMinor ?? 0)
+                }
+        }
+
         return Snapshot(
             openClaims: claims.filter { $0.status == .draft || $0.status == .submitted },
             closedClaims: claims.filter { $0.status == .reimbursed || $0.status == .closed },
@@ -58,6 +69,9 @@ struct ClaimListView: View {
                 txns: txns,
                 claims: claims
             ).pendingMinor,
+            draftMinor: total([.draft]),
+            submittedMinor: total([.submitted]),
+            reimbursedMinor: total([.reimbursed]),
             claimAggregates: aggregates
         )
     }
@@ -143,8 +157,9 @@ struct ClaimListView: View {
     private func summaryCard(_ snap: Snapshot) -> some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.l) {
             HStack {
-                Label("本月待报销", systemImage: "doc.text")
-                    .font(.subheadline.weight(.medium))
+                Text("本月待报销")
+                    .font(.caption.weight(.semibold))
+                    .tracking(1.2)
                 Spacer()
                 LedgerBadge(text: "\(snap.openClaims.count) 单进行中", tint: .white)
             }
@@ -156,6 +171,12 @@ struct ClaimListView: View {
                 .foregroundStyle(.white)
                 .lineLimit(1)
                 .minimumScaleFactor(0.58)
+
+            HStack(spacing: Theme.Spacing.l) {
+                heroColumn("待提交", snap.draftMinor)
+                heroColumn("已提交", snap.submittedMinor)
+                heroColumn("已到账", snap.reimbursedMinor)
+            }
 
             HStack {
                 Label("垫付清晰，到账可查", systemImage: "checkmark.seal")
@@ -174,6 +195,21 @@ struct ClaimListView: View {
                 .offset(x: 54, y: -64)
         }
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
+    }
+
+    private func heroColumn(_ title: String, _ minor: Int64) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.caption2)
+                .foregroundStyle(.white.opacity(0.70))
+            Text(Money.format(minor))
+                .font(.system(size: 15, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func claimRow(_ claim: Claim, _ snap: Snapshot) -> some View {
