@@ -38,15 +38,26 @@ struct BudgetView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    overview
-                        .listRowBackground(Color.clear)
+                if rows.isEmpty && totalLimit == 0 {
+                    // 没设过预算时只给一张引导卡：hero + 空态两张卡说的是同一句话，
+                    // 叠在一起既占屏又显得没做完。
+                    Section {
+                        onboarding
+                            .listRowBackground(Color.clear)
+                    }
+                } else {
+                    Section {
+                        overview
+                            .listRowBackground(Color.clear)
+                    }
                 }
 
                 if rows.isEmpty {
-                    Section {
-                        emptyHint
-                            .listRowBackground(Color.clear)
+                    if totalLimit > 0 {
+                        Section {
+                            emptyHint
+                                .listRowBackground(Color.clear)
+                        }
                     }
                 } else {
                     Section("本月预算") {
@@ -143,6 +154,43 @@ struct BudgetView: View {
                 .minimumScaleFactor(0.75)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// 首次使用：一句话说清能做什么，主按钮直接开预算编辑器。
+    private var onboarding: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+            HStack(spacing: Theme.Spacing.m) {
+                LedgerIconTile(symbol: "chart.pie.fill", tint: Theme.accent, size: 46)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("先给这个月定个数")
+                        .font(.headline)
+                    Text("设了预算才能看到进度环、剩余额度和月底预计。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            Button {
+                showingNew = true
+                Haptics.selection()
+            } label: {
+                Text("设置本月总预算")
+                    .font(.callout.weight(.medium))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 42)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Theme.accent)
+            .background(Theme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+
+            Text("也可以只给某几个分类设上限，比如餐饮、通勤。")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        }
+        .padding(Theme.Spacing.l)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .ledgerSurface()
     }
 
     private var emptyHint: some View {
