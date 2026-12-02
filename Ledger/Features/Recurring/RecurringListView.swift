@@ -16,42 +16,76 @@ struct RecurringListView: View {
             .sorted { $0.nextDate < $1.nextDate }
     }
 
+    /// 每月固定支出/收入：周期规则都是「每月固定」性质，先给一个总数，
+    /// 用户才知道自己把多少生活费锁死了。
+    private var monthlyFixed: (expense: Int64, income: Int64, paused: Int) {
+        var expense: Int64 = 0
+        var income: Int64 = 0
+        var paused = 0
+        for rule in activeRules {
+            if rule.isPaused { paused += 1; continue }
+            switch rule.templateType {
+            case .expense: expense += rule.amountMinor
+            case .income: income += rule.amountMinor
+            default: break
+            }
+        }
+        return (expense, income, paused)
+    }
+
+    /// 按「下次执行」分三段，比一条长列表更容易扫。
+    private enum DueBucket: String, CaseIterable, Identifiable {
+        case thisWeek = "本周内"
+        case thisMonth = "本月内"
+        case later = "更晚"
+
+        var id: String { rawValue }
+    }
+
+    private func bucket(of rule: RecurringRule) -> DueBucket {
+        let calendar = AppCalendar.gregorian
+        let now = Date()
+        if rule.nextDate < calendar.date(byAdding: .day, value: 7, to: now) ?? now { return .thisWeek }
+        if rule.nextDate < calendar.date(byAdding: .month, value: 1, to: now) ?? now { return .thisMonth }
+        return .later
+    }
+
+    private func rules(in bucket: DueBucket) -> [RecurringRule] {
+        activeRules.filter { bucket(of: $0) == bucket }
+    }
+
     var body: some View {
         List {
-            Section {
-                if activeRules.isEmpty {
+            if !activeRules.isEmpty {
+                Section {
+                    fixedSummary
+                        .listRowBackground(Color.clear)
+                }
+            }
+
+            if activeRules.isEmpty {
+                Section {
                     Text("还没有周期记账")
                         .foregroundStyle(.secondary)
+                } footer: {
+                    Text(footnoteText)
                 }
-                ForEach(activeRules, id: \.id) { rule in
-                    Button {
-                        editing = rule
-                    } label: {
-                        row(rule)
-                    }
-                    .buttonStyle(.plain)
-                    .swipeActions(edge: .trailing) {
-                        Button(role: .destructive) {
-                            rule.deletedAt = Date()
-                            rule.updatedAt = Date()
-                            PersistenceGuard.save(context, "周期记账")
-                            NotificationService.reschedule(context: context)
-                        } label: {
-                            Text("删除")
+            } else {
+                ForEach(DueBucket.allCases) { bucket in
+                    let items = rules(in: bucket)
+                    if !items.isEmpty {
+                        Section(bucket.rawValue) {
+                            ForEach(items, id: \.id) { rule in
+                                ruleRow(rule)
+                            }
                         }
-                        Button {
-                            rule.isPaused.toggle()
-                            rule.updatedAt = Date()
-                            PersistenceGuard.save(context, "周期记账")
-                            NotificationService.reschedule(context: context)
-                        } label: {
-                            Text(rule.isPaused ? "启用" : "暂停")
-                        }
-                        .tint(Theme.warning)
                     }
                 }
-            } footer: {
-                Text("开启「自动生成」后，每次打开 App 会把到今天为止该记的都补上（单次最多 40 条）。适合房租、订阅、还款、公积金缴存这类固定支出。")
+
+                Section {
+                } footer: {
+                    Text(footnoteText)
+                }
             }
         }
         .ledgerTabBarClearance()
@@ -67,6 +101,70 @@ struct RecurringListView: View {
         }
         .sheet(item: $editing) { rule in
             RecurringEditView(rule: rule)
+        }
+    }
+
+    private let footnoteText = "开启「自动生成」后，每次打开 App 会把到今天为止该记的都补上（单次最多 40 条）。适合房租、订阅、还款、公积金缴存这类固定支出。"
+
+    /// 一条规则的完整交互（点按编辑 + 左滑删除/暂停）。
+    @ViewBuilder
+    private func ruleRow(_ rule: RecurringRule) -> some View {
+        Button {
+            editing = rule
+        } label: {
+            row(rule)
+        }
+        .buttonStyle(.plain)
+        .swipeActions(edge: .trailing) {
+            Button(role: .destructive) {
+                rule.deletedAt = Date()
+                rule.updatedAt = Date()
+                PersistenceGuard.save(context, "周期记账")
+                NotificationService.reschedule(context: context)
+            } label: {
+                Text("删除")
+            }
+            Button {
+                rule.isPaused.toggle()
+                rule.updatedAt = Date()
+                PersistenceGuard.save(context, "周期记账")
+                NotificationService.reschedule(context: context)
+            } label: {
+                Text(rule.isPaused ? "启用" : "暂停")
+            }
+            .tint(Theme.warning)
+        }
+    }
+
+    /// 每月被周期规则锁死的钱：支出、收入、暂停条数。
+    private var fixedSummary: some View {
+        let fixed = monthlyFixed
+        return HStack(spacing: Theme.Spacing.l) {
+            summaryColumn("每月固定支出", fixed.expense, tint: .white)
+            Rectangle().fill(.white.opacity(0.16)).frame(width: 0.5, height: 26)
+            summaryColumn("每月固定收入", fixed.income, tint: .white)
+            if fixed.paused > 0 {
+                Spacer(minLength: 0)
+                Text("\(fixed.paused) 条已暂停")
+                    .font(.caption2)
+                    .foregroundStyle(.white.opacity(0.66))
+            }
+        }
+        .padding(Theme.Spacing.l)
+        .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
+    }
+
+    private func summaryColumn(_ title: String, _ minor: Int64, tint: Color) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.caption2)
+                .foregroundStyle(.white.opacity(0.72))
+            Text(Money.format(minor))
+                .font(Theme.Fonts.amount(20, weight: .semibold))
+                .monospacedDigit()
+                .foregroundStyle(tint)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
         }
     }
 
