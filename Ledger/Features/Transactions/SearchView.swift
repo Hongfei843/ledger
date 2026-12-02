@@ -12,6 +12,8 @@ struct SearchView: View {
     @AppStorage(BookScope.key) private var currentBookRaw = ""
 
     @State private var criteria = TxnSearchCriteria()
+    /// 最近搜索词（本机 UserDefaults，最多 6 条）
+    @State private var recentKeywords = SearchHistory.load()
 
     private var results: [Txn] {
         let categoryMap = Dictionary(uniqueKeysWithValues: categories.map { ($0.id, $0.name) })
@@ -43,6 +45,14 @@ struct SearchView: View {
 
     var body: some View {
         List {
+            if recentKeywords.isEmpty == false && criteria.keyword.isEmpty {
+                Section {
+                    recentRow
+                        .listRowInsets(EdgeInsets(top: 4, leading: 12, bottom: 4, trailing: 12))
+                        .listRowBackground(Color.clear)
+                }
+            }
+
             Section {
                 filters
                     .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
@@ -82,9 +92,52 @@ struct SearchView: View {
             }
         }
         .searchable(text: $criteria.keyword, placement: .navigationBarDrawer(displayMode: .always), prompt: "备注、商家、分类、账户或金额")
+        .onSubmit(of: .search) {
+            recentKeywords = SearchHistory.record(criteria.keyword)
+        }
         .ledgerTabBarClearance()
         .navigationTitle("搜索")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// 最近搜索：点一下就回填关键词，长按可删。
+    private var recentRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: Theme.Spacing.xs) {
+                Image(systemName: "clock.arrow.circlepath")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                ForEach(recentKeywords, id: \.self) { keyword in
+                    Button {
+                        criteria.keyword = keyword
+                        Haptics.selection()
+                    } label: {
+                        Text(keyword)
+                            .font(.caption)
+                            .lineLimit(1)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(Theme.subtleBackground, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .contextMenu {
+                        Button("删除这条", role: .destructive) {
+                            recentKeywords = SearchHistory.remove(keyword)
+                        }
+                    }
+                }
+
+                Button("清空") {
+                    SearchHistory.clear()
+                    recentKeywords = []
+                }
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .buttonStyle(.plain)
+            }
+            .padding(.vertical, 2)
+        }
     }
 
     // MARK: - 筛选
