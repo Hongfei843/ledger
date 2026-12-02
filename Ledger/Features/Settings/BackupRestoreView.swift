@@ -242,11 +242,12 @@ struct BackupRestoreView: View {
                 showPassphraseSheet = true
             } label: {
                 Label(isWorking ? "处理中…" : "生成加密备份", systemImage: "lock.doc")
-                    .font(.callout.weight(.medium))
-                    .frame(maxWidth: .infinity, minHeight: 30)
+                    .font(.callout.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 44)
             }
             .disabled(isWorking)
-            .listRowBackground(Theme.accent.opacity(0.13))
+            .foregroundStyle(.white)
+            .listRowBackground(Theme.accent)
             .listRowSeparator(.hidden)
 
             if let backupFileURL {
@@ -274,9 +275,10 @@ struct BackupRestoreView: View {
             } label: {
                 Label("从备份文件恢复", systemImage: "arrow.down.doc")
                     .font(.callout.weight(.medium))
-                    .frame(maxWidth: .infinity, minHeight: 30)
+                    .frame(maxWidth: .infinity, minHeight: 44)
             }
             .disabled(isWorking)
+            .foregroundStyle(Theme.accent)
             .listRowSeparator(.hidden)
             .listRowBackground(Theme.accent.opacity(0.13))
         } header: {
