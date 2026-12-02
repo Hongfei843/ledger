@@ -664,6 +664,13 @@ struct EntrySheet: View {
 
     /// 商家 / 备注 / 报销挤在一行；转账没有「对方」，只留备注。
     /// 三个控件高度统一按 32pt（报销是不可输入按钮，但矮一截会显得没对齐）。
+    /// 二级细分类：一级不建父子分类，这里只把「二级名」写进备注前缀，
+    /// 既保留层次感（早餐/午餐/咖啡奶茶……），又不改动统计口径与数据结构。
+    private var subcategoryOptions: [String] {
+        guard selectedType == .expense, let name = selectedCategory?.name else { return [] }
+        return SeedData.subcategoryHints[name]?.map(\.name) ?? []
+    }
+
     private var inputRow: some View {
         HStack(spacing: Theme.Spacing.s) {
             if selectedType != .transfer {
@@ -679,6 +686,21 @@ struct EntrySheet: View {
                 .padding(.horizontal, 10)
                 .frame(height: 32)
                 .background(Theme.subtleBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
+
+            if !subcategoryOptions.isEmpty {
+                Menu {
+                    ForEach(subcategoryOptions, id: \.self) { option in
+                        Button(option) { applySubcategory(option) }
+                    }
+                } label: {
+                    Image(systemName: "tag")
+                        .font(.caption)
+                        .frame(width: 32, height: 32)
+                        .background(Theme.subtleBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
+                        .foregroundStyle(.secondary)
+                }
+                .accessibilityLabel("选择细分类")
+            }
 
             if selectedType == .expense {
                 Button {
@@ -703,6 +725,11 @@ struct EntrySheet: View {
         .padding(.top, 2)
     }
 
+    private func applySubcategory(_ name: String) {
+        Haptics.selection()
+        guard !note.contains(name) else { return }
+        note = note.isEmpty ? name : "\(name) · \(note)"
+    }
     /// 快捷日期：今天 / 昨天 / 前天
     private func quickDateChip(_ title: String, daysAgo: Int) -> some View {
         let target = quickDate(daysAgo)
