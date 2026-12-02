@@ -156,6 +156,26 @@ struct AssetsHomeView: View {
                 heroStat(title: "投资市值", value: Money.format(portfolio.valueMinor))
             }
 
+            // 资产/负债占比条：一眼看出杠杆高低，比再摆两个数字直观
+            VStack(spacing: 5) {
+                Capsule()
+                    .fill(.white.opacity(0.16))
+                    .frame(height: 5)
+                    .overlay(alignment: .leading) {
+                        Capsule()
+                            .fill(.white.opacity(0.88))
+                            .containerRelativeFrame(.horizontal, count: 100, span: assetSharePercent, spacing: 0)
+                    }
+                HStack {
+                    Text("资产占比 \(assetSharePercent)%")
+                    Spacer()
+                    Text("负债占比 \(100 - assetSharePercent)%")
+                }
+                .font(.caption2)
+                .foregroundStyle(.white.opacity(0.70))
+                .monospacedDigit()
+            }
+
             if loanOutstandingMinor > 0 {
                 Label("贷款按计划单列 \(Money.format(loanOutstandingMinor))，不重复计入", systemImage: "info.circle")
                     .font(.caption2)
@@ -171,6 +191,13 @@ struct AssetsHomeView: View {
                 .offset(x: 54, y: -64)
         }
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
+    }
+
+    /// 资产在「资产 + 负债」里的占比（4…100，避免为 0 时条不可见）
+    private var assetSharePercent: Int {
+        let total = assetTotalMinor + liabilityTotalMinor
+        guard total > 0 else { return 100 }
+        return min(100, max(4, Int((Double(assetTotalMinor) / Double(total) * 100).rounded())))
     }
 
     private func heroStat(title: String, value: String) -> some View {
@@ -281,7 +308,7 @@ struct AssetsHomeView: View {
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(.tertiary)
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, 4)
         .contentShape(Rectangle())
     }
 
