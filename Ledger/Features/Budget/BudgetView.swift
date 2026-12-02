@@ -79,37 +79,70 @@ struct BudgetView: View {
     }
 
     private var overview: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-            Text("本月已花")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-            Text(Money.format(totalSpent))
-                .font(Theme.Fonts.amountL)
-                .monospacedDigit()
+        let projected = BudgetService.projected(spent: totalSpent, period: period)
+        let ratio = totalLimit > 0 ? min(1.0, Double(totalSpent) / Double(totalLimit)) : 0
+        let overBudget = totalLimit > 0 && totalSpent > totalLimit
+        return VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("本月已花")
+                        .font(.caption.weight(.semibold))
+                        .tracking(1.1)
+                        .foregroundStyle(.white.opacity(0.72))
+                    Text(Money.format(totalSpent))
+                        .font(.system(size: 34, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(.white)
+                }
+                Spacer()
+                if totalLimit > 0 {
+                    ZStack {
+                        Circle()
+                            .stroke(.white.opacity(0.22), lineWidth: 7)
+                        Circle()
+                            .trim(from: 0, to: ratio)
+                            .stroke(overBudget ? Theme.danger : Color.white,
+                                    style: StrokeStyle(lineWidth: 7, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
+                        Text(String(format: "%.0f%%", ratio * 100))
+                            .font(.system(size: 13, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.white)
+                    }
+                    .frame(width: 62, height: 62)
+                }
+            }
+
             if totalLimit > 0 {
-                Text("总预算 \(Money.format(totalLimit)) · 剩余 \(Money.format(max(0, totalLimit - totalSpent)))")
-                    .font(.footnote)
-                    .foregroundStyle(totalSpent > totalLimit ? Theme.warning : .secondary)
+                HStack(spacing: Theme.Spacing.s) {
+                    overviewChip("总预算", Money.format(totalLimit))
+                    overviewChip(overBudget ? "超出" : "剩余",
+                                 Money.format(overBudget ? totalSpent - totalLimit : totalLimit - totalSpent))
+                    overviewChip("月底预计", Money.format(projected))
+                }
             } else {
-                Text("还没设总预算，加一条就能看到每月可用额度。")
+                Text("还没有设置总预算，加一个就能看到节奏与预警。")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.white.opacity(0.78))
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(Theme.Spacing.l)
-        .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
     }
 
-    private var emptyHint: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-            Text("还没有预算")
-                .font(.subheadline.weight(.medium))
-            Text("给「餐饮」这种每月都花的分类设个上限，超了会在设置页显示红色。")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+    private func overviewChip(_ title: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title)
+                .font(.caption2)
+                .foregroundStyle(.white.opacity(0.62))
+            Text(value)
+                .font(.footnote.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
         }
-        .padding(.vertical, Theme.Spacing.s)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func budgetRow(_ row: BudgetProgress) -> some View {

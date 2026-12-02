@@ -118,4 +118,17 @@ final class BudgetServiceTests: XCTestCase {
         XCTAssertEqual(row?.remainingMinor, -2_000)
         XCTAssertEqual(row?.usedRatio ?? 0, 1.2, accuracy: 0.0001)
     }
+
+    func testPaceRatioAndProjection() {
+        let calendar = AppCalendar.gregorian
+        let start = calendar.date(from: DateComponents(year: 2026, month: 3, day: 1))!
+        let end = calendar.date(byAdding: .month, value: 1, to: start)!
+        let period = DateInterval(start: start, end: end)
+        let mid = calendar.date(from: DateComponents(year: 2026, month: 3, day: 16, hour: 12))!
+
+        XCTAssertEqual(BudgetService.paceRatio(period: period, now: mid), 0.5, accuracy: 0.03)
+        XCTAssertEqual(BudgetService.projected(spent: 150_000, period: period, now: mid), 300_000, accuracy: 6_000)
+        XCTAssertEqual(BudgetService.projected(spent: 1_000, period: period, now: start), 1_000)
+        XCTAssertEqual(BudgetService.projected(spent: 9_000, period: period, now: end), 9_000)
+    }
 }

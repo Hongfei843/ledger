@@ -83,4 +83,19 @@ enum BudgetService {
             return lhs.usedRatio > rhs.usedRatio
         }
     }
+    /// 当月已过去多少（0…1），用来判断「花超了没有」是节奏问题还是真的超支。
+    static func paceRatio(period: DateInterval, now: Date = Date()) -> Double {
+        let total = period.end.timeIntervalSince(period.start)
+        guard total > 0 else { return 0 }
+        let elapsed = now.timeIntervalSince(period.start)
+        return min(1, max(0, elapsed / total))
+    }
+
+    /// 按当前节奏线性外推的月底花费。已经过完的月份直接返回实际花费。
+    static func projected(spent: Int64, period: DateInterval, now: Date = Date()) -> Int64 {
+        let pace = paceRatio(period: period, now: now)
+        guard pace > 0.02, pace < 1 else { return spent }
+        return Int64(Double(spent) / pace)
+    }
+
 }
