@@ -186,7 +186,7 @@ struct ClaimDetailView: View {
     }
 
     private func submit() {
-        claim.status = .submitted
+        withAnimation(Theme.Motion.standard) { claim.status = .submitted }
         claim.submittedAt = Date()
         claim.updatedAt = Date()
         PersistenceGuard.save(context, "报销单操作")
@@ -194,7 +194,7 @@ struct ClaimDetailView: View {
     }
 
     private func close() {
-        claim.status = .closed
+        withAnimation(Theme.Motion.standard) { claim.status = .closed }
         claim.updatedAt = Date()
         PersistenceGuard.save(context, "报销单操作")
         Haptics.warning()
