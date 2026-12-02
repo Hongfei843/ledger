@@ -79,9 +79,12 @@ struct ReconciliationView: View {
                     applyAll()
                 } label: {
                     Text("保存并校准（\(pendingCount) 个）")
-                        .frame(maxWidth: .infinity)
+                        .font(.callout.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .disabled(pendingCount == 0)
+                .foregroundStyle(pendingCount == 0 ? Color.secondary : .white)
+                .listRowBackground(pendingCount == 0 ? Theme.subtleBackground : Theme.accent)
 
                 if let message {
                     Text(message)
@@ -143,7 +146,8 @@ struct ReconciliationView: View {
 
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(account.iconEmoji)
+                // 对账页原本用 emoji 当账户图标，和资产页的线条图标/品牌色不是一套。
+                AccountMarkView(account: account, size: 26)
                 Text(account.name).font(.subheadline)
                 Spacer()
                 Text(Money.format(current))
