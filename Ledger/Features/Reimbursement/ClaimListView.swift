@@ -10,6 +10,8 @@ struct ClaimListView: View {
 
     @State private var showNew = false
     @State private var duplicateHint = false
+    /// 与明细页同款：父视图重排时不再重算单据聚合。
+    @State private var cachedSnapshot: Snapshot?
 
     private var liveClaims: [Claim] {
         allClaims.filter { $0.deletedAt == nil && BookScope.matches($0.bookId, raw: bookScopeRaw) }
@@ -60,8 +62,14 @@ struct ClaimListView: View {
         )
     }
 
+    private var snapshotKey: String {
+        let claimStamp = liveClaims.reduce(0.0) { $0 + $1.updatedAt.timeIntervalSince1970 }
+        let txnStamp = liveTxns.reduce(0.0) { $0 + $1.updatedAt.timeIntervalSince1970 }
+        return "\(liveClaims.count)|\(claimStamp)|\(liveTxns.count)|\(txnStamp)|\(bookScopeRaw)"
+    }
+
     var body: some View {
-        let snap = makeSnapshot()
+        let snap = cachedSnapshot ?? makeSnapshot()
         return NavigationStack {
             List {
                 Section {
@@ -126,6 +134,9 @@ struct ClaimListView: View {
                     }
                 }
             }
+        }
+        .task(id: snapshotKey) {
+            if cachedSnapshot == nil { cachedSnapshot = makeSnapshot() }
         }
     }
 
