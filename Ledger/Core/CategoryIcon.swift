@@ -98,7 +98,7 @@ enum CategoryIcon {
         "人情往来": "gift",
         "订阅": "bell",
         "闲置": "arrow.2.squarepath",
-        "闲置收入": "tag",
+        "闲置收入": "tray.and.arrow.up",
         "装修家居": "hammer",
         "转账": "arrow.left.arrow.right",
         "金融": "creditcard",
