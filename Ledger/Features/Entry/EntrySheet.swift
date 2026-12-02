@@ -744,11 +744,12 @@ struct EntrySheet: View {
     static func applyingSubcategory(_ next: String, to raw: String, previous: String?) -> String {
         // 优先按「本次会话选过的标签」摘：上一版只按名字表摘，
         // 名字表里没有的（比如从旧数据带过来的）就摘不掉，会一路叠上去。
-        var text: String
-        if let previous, previous != next {
-            text = removingSubcategory(previous, from: raw)
+        var text = raw
+        if let previous {
+            // 备注里正好只剩这个标签本身时，剥掉就是空字符串。
+            text = text == previous ? "" : removingSubcategory(previous, from: text)
         } else {
-            text = removingKnownSubcategoryPrefixes(from: raw)
+            text = removingKnownSubcategoryPrefixes(from: text)
         }
         if previous == next { return text }
         return text.isEmpty ? next : "\(next) · \(text)"
