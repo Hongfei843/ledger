@@ -42,8 +42,13 @@ struct LedgerFloatingTabBar: View {
                     Haptics.selection()
                     // 只在赋值自身做计时；动画只交给下方胶囊，避免整棵树进入动画事务。
                     // 标签带上目标页：设置页据此告诉用户「慢的是哪一页」，否则只知道一个总数没法定位。
+                    let started = CACurrentMediaTime()
                     PerfMetrics.measureFrameCommit("tabSwitch:\(tab.title)") {
                         selection = tab
+                    }
+                    // 同步构建耗时：不含胶囊动画，用来区分「真的卡」与「动画本来就这么长」。
+                    DispatchQueue.main.async {
+                        PerfMetrics.record("tabBuild:\(tab.title)", seconds: CACurrentMediaTime() - started)
                     }
                 } label: {
                     VStack(spacing: 4) {

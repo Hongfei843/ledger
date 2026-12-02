@@ -41,7 +41,9 @@ struct SettingsView: View {
             return String(format: "%.0f ms", last.milliseconds)
         }
         let tabName = worst.label.replacingOccurrences(of: "tabSwitch:", with: "")
-        return String(format: "最近 %.0f ms · 最慢 %.0f ms（%@）", last.milliseconds, worst.milliseconds, tabName)
+        let builds = perf.samples.filter { $0.label.hasPrefix("tabBuild") }
+        let build = builds.last.map { String(format: " · 构建 %.0f ms", $0.milliseconds) } ?? ""
+        return String(format: "最近 %.0f ms · 最慢 %.0f ms（%@）%@", last.milliseconds, worst.milliseconds, tabName, build)
     }
 
     var body: some View {
