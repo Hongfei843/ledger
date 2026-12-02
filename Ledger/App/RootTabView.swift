@@ -416,7 +416,7 @@ struct RootTabView: View {
     // MARK: - 截图 / 文件入口
 
     private func tabLayer<Content: View>(_ tab: LedgerTab, @ViewBuilder content: () -> Content) -> some View {
-        content()
+        TabContentHost(content: content())
             .opacity(selectedTab == tab ? 1 : 0)
             // 页面瞬时切换：不再改动 zIndex（改层级会让五页都重建图层），
             // 非当前页透明且不接收触摸，叠放顺序固定即可。
@@ -605,4 +605,18 @@ struct LockScreenView: View {
             }
         }
     }
+}
+
+/// 常驻页面在父视图重建时跳过 body 重算。
+///
+/// 五个 Tab 都常驻（保留各自滚动位置与导航栈），切页只改 opacity；只要选中态一变，
+/// 父视图重建会让五棵视图树一起 diff，真机上曾测到每页 ~120ms 的切换耗时。
+/// 这里用「相等即复用」把子树从父级重算里摘出去：页面内部的 @State / @Query 变化照常刷新，
+/// 只是不再被别的 Tab 的切换带着重算。
+private struct TabContentHost<Content: View>: View, Equatable {
+    let content: Content
+
+    static func == (lhs: TabContentHost<Content>, rhs: TabContentHost<Content>) -> Bool { true }
+
+    var body: some View { content }
 }
