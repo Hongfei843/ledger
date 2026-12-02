@@ -69,6 +69,8 @@ struct TransactionListView: View {
         let dueReminders: [DueReminder]
         let staleAccounts: [Account]
         let netWorthMinor: Int64
+        /// 最近 7 天（含今天）的每日支出，只给概要卡画一根走势条用。
+        let recentDaily: [Int64]
 
         var isEmpty: Bool { groups.isEmpty && dueReminders.isEmpty && staleAccounts.isEmpty }
     }
@@ -104,6 +106,17 @@ struct TransactionListView: View {
             }
         }
 
+        let today = Date()
+        var recentDaily: [Int64] = []
+        for offset in stride(from: 6, through: 0, by: -1) {
+            guard let day = calendar.date(byAdding: .day, value: -offset, to: today) else { continue }
+            let start = calendar.startOfDay(for: day)
+            let end = calendar.date(byAdding: .day, value: 1, to: start) ?? start
+            recentDaily.append(
+                TxnGrouping.totals(txns: live, interval: DateInterval(start: start, end: end)).expenseMinor
+            )
+        }
+
         return Snapshot(
             groups: TxnGrouping.groups(txns: live, interval: interval),
             totals: TxnGrouping.totals(txns: live, interval: interval),
@@ -118,7 +131,8 @@ struct TransactionListView: View {
                 accounts: accounts,
                 transactions: allTxns,
                 bookId: BookScope.currentId
-            ).netWorthMinor
+            ).netWorthMinor,
+            recentDaily: recentDaily
         )
     }
 
@@ -651,6 +665,11 @@ struct TransactionListView: View {
                 .minimumScaleFactor(0.58)
                 .contentTransition(.numericText())
 
+            if snap.recentDaily.contains(where: { $0 > 0 }) {
+                WeeklySpendStrip(values: snap.recentDaily)
+                    .padding(.bottom, Theme.Spacing.xs)
+            }
+
             HStack(alignment: .top, spacing: Theme.Spacing.xl) {
                 heroMetric(title: "收入", value: Money.format(snap.totals.incomeMinor))
                 heroMetric(title: "结余", value: Money.format(snap.totals.incomeMinor - snap.totals.expenseMinor))
@@ -1018,5 +1037,25 @@ struct TxnRow: View {
         }
         parts.append(accountName)
         return parts.joined(separator: " · ")
+    }
+}
+
+/// 最近 7 天支出细条：只表达「哪天花了、多多少」，不标刻度也不交互。
+private struct WeeklySpendStrip: View {
+    let values: [Int64]
+
+    var body: some View {
+        let peak = max(values.max() ?? 0, 1)
+        HStack(alignment: .bottom, spacing: 4) {
+            ForEach(Array(values.enumerated()), id: \.offset) { _, value in
+                let ratio = Double(value) / Double(peak)
+                Capsule()
+                    .fill(.white.opacity(value > 0 ? 0.34 + 0.5 * ratio : 0.14))
+                    .frame(height: max(3, 20 * ratio))
+                    .frame(maxWidth: .infinity)
+            }
+        }
+        .frame(height: 20, alignment: .bottom)
+        .accessibilityLabel("最近 7 天支出走势")
     }
 }
