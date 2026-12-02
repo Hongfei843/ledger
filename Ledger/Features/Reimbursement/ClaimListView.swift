@@ -155,7 +155,7 @@ struct ClaimListView: View {
     }
 
     private func summaryCard(_ snap: Snapshot) -> some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.l) {
+        VStack(alignment: .leading, spacing: Theme.Spacing.m) {
             HStack {
                 Text("本月待报销")
                     .font(.caption.weight(.semibold))
@@ -178,13 +178,18 @@ struct ClaimListView: View {
                 heroColumn("已到账", snap.reimbursedMinor)
             }
 
-            HStack {
+            Rectangle()
+                .fill(.white.opacity(0.16))
+                .frame(height: 0.5)
+                .padding(.top, Theme.Spacing.xs)
+
+            HStack(spacing: Theme.Spacing.s) {
                 Label("垫付清晰，到账可查", systemImage: "checkmark.seal")
-                Spacer()
+                Spacer(minLength: Theme.Spacing.s)
                 Text("已完成 \(snap.closedClaims.count) 单")
             }
-            .font(.caption)
-            .foregroundStyle(.white.opacity(0.72))
+            .font(.caption2)
+            .foregroundStyle(.white.opacity(0.66))
         }
         .padding(Theme.Spacing.xl)
         .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
