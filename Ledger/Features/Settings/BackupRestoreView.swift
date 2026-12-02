@@ -229,7 +229,7 @@ struct BackupRestoreView: View {
             LabeledContent("上次恢复", value: lastRestoreText)
                 .listRowSeparator(.hidden)
         } header: {
-            Text("当前数据")
+            LedgerSectionLabel(title: "当前数据")
         }
     }
 
@@ -260,7 +260,7 @@ struct BackupRestoreView: View {
                 .listRowSeparator(.hidden)
             }
         } header: {
-            Text("备份")
+            LedgerSectionLabel(title: "备份")
         } footer: {
             Text("含账户、分类、流水、报销、贷款、账单、借入借出、周期记账等全部数据；文件用口令加密，导完立刻自检能解开。")
         }
@@ -282,7 +282,7 @@ struct BackupRestoreView: View {
             .listRowSeparator(.hidden)
             .listRowBackground(Theme.accent.opacity(0.13))
         } header: {
-            Text("恢复")
+            LedgerSectionLabel(title: "恢复")
         } footer: {
             Text("恢复会覆盖当前全部数据；恢复前会自动把当前数据加密存一份到「轻账 → AutoBackup」。")
         }
@@ -330,7 +330,7 @@ struct BackupRestoreView: View {
             }
             .listRowSeparator(.hidden)
         } header: {
-            Text("轻账文件夹里的备份")
+            LedgerSectionLabel(title: "轻账文件夹里的备份")
         } footer: {
             Text("把备份文件放进「文件 App → 我的 iPhone → 轻账 → 导入」，上面就会出现，点一下即可恢复，不经过系统选择器。")
         }
