@@ -32,6 +32,29 @@ enum BankTableImporter {
         return transferKeywords.contains { text.contains($0) }
     }
 
+    /// 银行流水表格 → 账单行（给「账单比对」复用）。
+    /// 不是银行表格时返回 nil，交给 CSV 解析器；转账类不参与比对。
+    static func billRows(from text: String) -> [BillRow]? {
+        guard text.contains("\t"), text.contains("摘要") || text.contains("交易金额") else { return nil }
+        let parsed = records(from: text)
+        guard !parsed.isEmpty else { return nil }
+        return parsed.compactMap { record in
+            guard !isTransferSummary(record.summary) else { return nil }
+            let subject = [record.summary, record.note].filter { !$0.isEmpty }.joined(separator: " · ")
+            let refund = record.summary.contains("退货") || record.summary.contains("退款")
+            return BillRow(
+                occurredAt: record.occurredAt,
+                amountMinor: record.amountMinor,
+                isIncome: record.isIncome,
+                counterparty: record.payee.isEmpty ? nil : record.payee,
+                subject: subject.isEmpty ? nil : subject,
+                externalId: record.externalId,
+                rawLine: "\(record.summary) \(Money.formatPlain(record.amountMinor))",
+                isRefund: refund
+            )
+        }
+    }
+
     static func records(from text: String) -> [Record] {
         let lines = text
             .replacingOccurrences(of: "\r\n", with: "\n")

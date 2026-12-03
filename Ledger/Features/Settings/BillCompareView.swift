@@ -250,6 +250,14 @@ struct BillCompareView: View {
             errorMessage = "请先选择要比对的账户"
             return
         }
+        // 银行 App「复制表格」出来的是制表符 + 「摘要/交易金额」列，先按银行流水解析；
+        // 支付宝/微信导出的 CSV 仍走原来的列名别名解析。
+        if let bankRows = BankTableImporter.billRows(from: text) {
+            rows = bankRows
+            result = BillMatcher.compare(rows: bankRows, transactions: scopedTransactions)
+            Haptics.success()
+            return
+        }
         let parsed = try BillCSVParser.parse(text: text)
         rows = parsed.rows
         result = BillMatcher.compare(rows: parsed.rows, transactions: scopedTransactions)

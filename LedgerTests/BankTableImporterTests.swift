@@ -57,6 +57,24 @@ final class BankTableImporterTests: XCTestCase {
         XCTAssertNil(BankTableImporter.parseDate("随便写的"))
     }
 
+    /// 账单比对的复用入口：银行表格能转成 BillRow，转账类要被剔掉。
+    func testBillRowsConvertTableAndDropTransfers() throws {
+        let text = [
+            "摘要\t交易金额\t交易日期\t对方账号与户名",
+            "消费\t-12.50\t20261102\t某某便利店",
+            "充值\t500.00\t20261103\t支付宝",
+            "缴费\t-88.00\t20261104\t国家电网",
+            "消费退货\t12.50\t20261105\t某某便利店"
+        ].joined(separator: "\n")
+
+        let rows = try XCTUnwrap(BankTableImporter.billRows(from: text))
+        XCTAssertEqual(rows.count, 3)
+        XCTAssertEqual(rows.map { $0.amountMinor }, [1_250, 8_800, 1_250])
+        XCTAssertTrue(rows[2].isRefund)
+        XCTAssertEqual(rows[0].counterparty, "某某便利店")
+        XCTAssertNil(BankTableImporter.billRows(from: "交易时间,金额\n2026-11-02,-12.50"))
+    }
+
     func testRejectsTextWithoutHeader() {
         XCTAssertTrue(BankTableImporter.records(from: "这只是一段普通的话，没有表格").isEmpty)
     }
