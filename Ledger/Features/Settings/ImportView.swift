@@ -389,6 +389,15 @@ struct ImportView: View {
             return
         }
 
+        if BankTableImporter.records(from: text).isEmpty == false {
+            let converted = ImportService.rows(fromBankTable: BankTableImporter.records(from: text))
+            externalRows = converted.rows
+            externalNeutral = converted.skippedNeutral
+            externalSourceName = "银行表格"
+            fileName = name
+            return
+        }
+
         let parsed = try CookieCSVImporter.parse(text: text)
         fileName = name
         records = parsed
@@ -416,6 +425,17 @@ struct ImportView: View {
                 externalSourceName = "支付宝 CSV"
                 fileName = "剪贴板内容"
                 errorMessage = externalRows.isEmpty ? "没有解析到任何记录" : nil
+                return
+            }
+            let bankRecords = BankTableImporter.records(from: text)
+            if !bankRecords.isEmpty {
+                let converted = ImportService.rows(fromBankTable: bankRecords)
+                records = []
+                externalRows = converted.rows
+                externalNeutral = converted.skippedNeutral
+                externalSourceName = "银行表格"
+                fileName = "剪贴板内容"
+                errorMessage = nil
                 return
             }
             let parsed = try CookieCSVImporter.parse(text: text)

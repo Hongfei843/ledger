@@ -389,6 +389,47 @@ enum ImportService {
     }
 
     /// 微信 XLSX → 统一行
+    /// 银行表格（从手机银行/网银复制出来的制表符文本）。
+    ///
+    /// 关键差别：银行的「还款 / 充值 / 提现 / 跨行转出」是账户间搬钱，
+    /// 记成支出会把同一笔钱算两次——这些行按「转账」落账，不进统计。
+    static func rows(fromBankTable records: [BankTableImporter.Record]) -> (rows: [ExternalBillRow], skippedNeutral: Int) {
+        var rows: [ExternalBillRow] = []
+        var neutral = 0
+        for record in records {
+            if BankTableImporter.isTransferSummary(record.summary) {
+                // 转账仍然落账（否则账户余额对不上），但 kind 为 nil 表示不进消费统计。
+                rows.append(
+                    ExternalBillRow(
+                        occurredAt: record.occurredAt,
+                        externalId: record.externalId,
+                        amountMinor: record.amountMinor,
+                        kind: nil,
+                        categoryHint: record.summary,
+                        payee: BillText.composePayee([record.payee, record.note]),
+                        note: BillText.composeNote([record.summary, record.note]),
+                        accountRaw: record.accountRaw
+                    )
+                )
+                neutral += 1
+                continue
+            }
+            rows.append(
+                ExternalBillRow(
+                    occurredAt: record.occurredAt,
+                    externalId: record.externalId,
+                    amountMinor: record.amountMinor,
+                    kind: record.isIncome ? .income : .expense,
+                    categoryHint: record.summary,
+                    payee: BillText.composePayee([record.payee, record.note]),
+                    note: BillText.composeNote([record.summary, record.note]),
+                    accountRaw: record.accountRaw
+                )
+            )
+        }
+        return (rows, neutral)
+    }
+
     static func rows(fromWeChat records: [WeChatXLSXImporter.Record]) -> (rows: [ExternalBillRow], skippedNeutral: Int) {
         var rows: [ExternalBillRow] = []
         var neutral = 0
