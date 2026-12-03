@@ -69,7 +69,8 @@ final class BankTableImporterTests: XCTestCase {
 
         let rows = try XCTUnwrap(BankTableImporter.billRows(from: text))
         XCTAssertEqual(rows.count, 3)
-        XCTAssertEqual(rows.map { $0.amountMinor }, [1_250, 8_800, 1_250])
+        // 银行流水的金额是带符号的：出账为负、入账为正，和 App 内部的 txn 口径一致。
+        XCTAssertEqual(rows.map { $0.amountMinor }, [-1_250, -8_800, 1_250])
         XCTAssertTrue(rows[2].isRefund)
         XCTAssertEqual(rows[0].counterparty, "某某便利店")
         XCTAssertNil(BankTableImporter.billRows(from: "交易时间,金额\n2026-11-02,-12.50"))
