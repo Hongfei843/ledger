@@ -68,6 +68,11 @@ struct ImportView: View {
         return Array(result.prefix(8))
     }
 
+    private var expenseCount: Int { externalRows.filter { $0.kind == .expense }.count }
+    private var incomeCount: Int { externalRows.filter { $0.kind == .income }.count }
+    private var expenseTotal: Int64 { externalRows.filter { $0.kind == .expense }.reduce(0) { $0 + abs($1.amountMinor) } }
+    private var incomeTotal: Int64 { externalRows.filter { $0.kind == .income }.reduce(0) { $0 + abs($1.amountMinor) } }
+
     var body: some View {
         Form {
             Section {
@@ -154,8 +159,11 @@ struct ImportView: View {
                 Section("识别结果") {
                     LabeledContent("来源", value: externalSourceName)
                     LabeledContent("可入账", value: "\(externalRows.filter { $0.kind != nil }.count) 条")
-                    LabeledContent("支出", value: "\(externalRows.filter { $0.kind == .expense }.count) 条")
-                    LabeledContent("收入", value: "\(externalRows.filter { $0.kind == .income }.count) 条")
+                    LabeledContent("支出", value: "\(expenseCount) 笔 · \(Money.format(expenseTotal))")
+                    LabeledContent("收入", value: "\(incomeCount) 笔 · \(Money.format(incomeTotal))")
+                    Text("对一下账单页顶部的「支出合计 / 收入合计」，数字一致就说明没漏。")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
                     if externalNeutral > 0 {
                         LabeledContent("不计收支", value: "\(externalNeutral) 条（转账/还款，不导入）")
                     }
