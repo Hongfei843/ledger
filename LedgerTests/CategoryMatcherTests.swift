@@ -63,6 +63,44 @@ final class CategoryMatcherTests: XCTestCase {
         }
     }
 
+    /// 2026-12 真账单跑出来的写法：这些商户名以前全部落到「其他」。
+    func testRealMerchantNamesFromStatements() {
+        let pool = categories()
+        let cases: [(String, String)] = [
+            ("惜食魔法袋 新力有家(青云明珠店)魔法袋", "餐饮"),
+            ("煌上煌 C00125-直属青云明珠店", "餐饮"),
+            ("文大强猪脚饭（文教路店）", "餐饮"),
+            ("东湖区豫洛香牛肉汤店（个体工商户）", "餐饮"),
+            ("鸡柳鸡排-小胖热卤", "餐饮"),
+            ("富源花园停车场-赣FD12101", "交通"),
+            ("南昌市政停车管理有限公司 临时占道-消费", "交通"),
+            ("蓝剑复印室 收款方备注:二维码收款", "生活服务"),
+            ("淘天物流科技有限公司 闲鱼寄件-寄件费", "生活服务"),
+            ("益丰大药房", "医疗"),
+            ("中国电信 预存款（不可电话代扣）", "通讯"),
+            ("面膜", "购物")
+        ]
+        for (input, expected) in cases {
+            XCTAssertEqual(
+                CategoryMatcher.match(name: input, kind: .expense, categories: pool)?.name,
+                expected,
+                "「\(input)」应该落到「\(expected)」"
+            )
+        }
+    }
+
+    /// 卖出旧手机应该进「闲置收入」，而不是「转账收入」。
+    func testSoldPhoneGoesToIdleIncome() {
+        let pool = [
+            Ledger.Category(bookId: bookId, name: "转账收入", kind: .income),
+            Ledger.Category(bookId: bookId, name: "闲置收入", kind: .income),
+            Ledger.Category(bookId: bookId, name: "其他收入", kind: .income)
+        ]
+        XCTAssertEqual(CategoryMatcher.match(name: "红米 Redmi 14C 黑色 4G + 64G", kind: .income, categories: pool)?.name, "闲置收入")
+        XCTAssertEqual(CategoryMatcher.match(name: "iPhone 17 Pro Max 512G 国行 银色", kind: .income, categories: pool)?.name, "闲置收入")
+        XCTAssertEqual(CategoryMatcher.match(name: "闲鱼转账", kind: .income, categories: pool)?.name, "闲置收入")
+    }
+
     func testUnknownFallsBackToOther() {
         let pool = categories()
         let matched = CategoryMatcher.match(name: "某个不存在的分类", kind: .expense, categories: pool)

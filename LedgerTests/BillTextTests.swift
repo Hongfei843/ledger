@@ -36,4 +36,10 @@ final class BillTextTests: XCTestCase {
         XCTAssertEqual(BillText.composePayee(["/"]), nil)
         XCTAssertEqual(BillText.composePayee(["国家电网"]), "国家电网")
     }
+
+    func testAdvertisementPayeeKeepsBrandOnly() {
+        // 微信把整句广告写进了「交易对方」，保留品牌比留整句有用。
+        XCTAssertEqual(BillText.composePayee(["打开拼多多，领更多现金红包"]), "拼多多")
+        XCTAssertNil(BillText.composePayee(["扫码关注公众号"]))
+    }
 }

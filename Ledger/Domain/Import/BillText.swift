@@ -31,6 +31,17 @@ enum BillText {
         advertisementKeywords.contains { text.contains($0) }
     }
 
+    /// 广告文案里常藏着品牌名（「打开拼多多，领更多现金红包」）。
+    /// 商户列保留品牌比留整句有用，也比整段丢掉好——丢了就只剩一个金额。
+    private static let brands = [
+        "拼多多", "淘宝", "天猫", "京东", "美团", "饿了么", "抖音", "快手",
+        "闲鱼", "小红书", "支付宝", "微信", "盒马", "唯品会", "苏宁"
+    ]
+
+    static func brand(in text: String) -> String? {
+        brands.first { text.contains($0) }
+    }
+
     /// 拼备注：逐段清洗 → 丢掉占位符与广告 → 去重 → 用「 · 」连接。
     static func composeNote(_ parts: [String?]) -> String? {
         var kept: [String] = []
@@ -47,6 +58,11 @@ enum BillText {
 
     /// 商户/对方名同样要清洗：`/` 与广告文案都不该出现在「商户」里。
     static func composePayee(_ parts: [String?]) -> String? {
-        composeNote(parts)
+        // 先按正常规则清洗；全被广告词吃掉时再退一步找品牌名。
+        if let note = composeNote(parts) { return note }
+        for raw in parts {
+            if let text = raw, let hit = brand(in: text) { return hit }
+        }
+        return nil
     }
 }
