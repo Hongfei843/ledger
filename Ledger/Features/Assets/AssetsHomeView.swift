@@ -382,10 +382,8 @@ struct AssetsHomeView: View {
             NavigationLink {
                 DebtListView()
             } label: {
-                HStack(spacing: Theme.Spacing.s) {
-                    Image(systemName: "arrow.left.arrow.right")
-                        .frame(width: 22)
-                        .foregroundStyle(.secondary)
+                HStack(spacing: Theme.Spacing.m) {
+                    LedgerIconTile(symbol: "arrow.left.arrow.right", size: 30, symbolSize: 13)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("借入借出").font(.subheadline)
                         Text("应收 \(Money.format(debtSummary.receivable)) · 应付 \(Money.format(debtSummary.payable))")
@@ -404,10 +402,8 @@ struct AssetsHomeView: View {
     }
 
     private func liabilityRow(title: String, detail: String, amount: Int64, icon: String) -> some View {
-        HStack(spacing: Theme.Spacing.s) {
-            Image(systemName: icon)
-                .frame(width: 22)
-                .foregroundStyle(.secondary)
+        HStack(spacing: Theme.Spacing.m) {
+            LedgerIconTile(symbol: icon, size: 30, symbolSize: 13)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.subheadline)
                 Text(detail).font(.caption2).foregroundStyle(.secondary)
