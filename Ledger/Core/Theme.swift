@@ -16,7 +16,8 @@ enum Theme {
         let hex = accentHex
         return Color(uiColor: UIColor { traits in
             let base = UIColor(hexString: hex)
-            return traits.userInterfaceStyle == .dark ? base.lightened(by: 0.28) : base
+            // 浅色下也提亮一点：墨绿 #2F4A40 在白色导航栏上会被看成「黑色按钮」。
+            return traits.userInterfaceStyle == .dark ? base.lightened(by: 0.28) : base.lightened(by: 0.12)
         })
     }
 

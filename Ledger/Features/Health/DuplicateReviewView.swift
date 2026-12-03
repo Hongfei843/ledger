@@ -29,7 +29,7 @@ struct DuplicateReviewView: View {
     /// 一组最多列这么多条；重复组可能有几十条，全渲染没有意义。
     private static let itemsPerGroup = 6
     /// 最多列这么多组；剩下的给出总数，避免 List 一次建太多 Section。
-    private static let groupsShown = 20
+    private static let groupsShown = 12
 
     var body: some View {
         List {
@@ -82,9 +82,15 @@ struct DuplicateReviewView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task { recompute() }
         .onChange(of: ignoredRaw) { _, _ in recompute() }
+        .onChange(of: txns.count) { _, _ in recompute() }
         .sheet(item: $previewed) { txn in
-            DuplicateRowSheet(txn: txn, accountName: accountName(txn))
-                .presentationDetents([.medium])
+            DuplicateRowSheet(
+                txn: txn,
+                accountName: accountName(txn),
+                onDelete: { remove(txn) }
+            )
+            .tint(Theme.accent)
+            .presentationDetents([.medium, .large])
         }
     }
 
@@ -129,6 +135,16 @@ struct DuplicateReviewView: View {
             .sorted { $0.items[0].occurredAt > $1.items[0].occurredAt }
     }
 
+    /// 删除一条后的局部更新：不重算全表，避免几十组重新分组造成卡顿。
+    private func remove(_ txn: Txn) {
+        var updated: [Group] = []
+        for var group in groups {
+            group = Group(key: group.key, items: group.items.filter { $0.id != txn.id })
+            if group.items.count > 1 { updated.append(group) }
+        }
+        groups = updated
+    }
+
     private func ignore(_ key: String) {
         var set = Set(ignoredRaw.split(separator: "|").map(String.init))
         set.insert(key)
@@ -141,8 +157,11 @@ struct DuplicateReviewView: View {
 private struct DuplicateRowSheet: View {
     let txn: Txn
     let accountName: String
+    /// 删除成功后回调父视图做局部刷新，避免整页重算。
+    let onDelete: () -> Void
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
+    @State private var showingDetail = false
 
     var body: some View {
         NavigationStack {
@@ -159,6 +178,13 @@ private struct DuplicateRowSheet: View {
                     LabeledContent("备注") { Text(note) }
                 }
                 Section {
+                    Button {
+                        showingDetail = true
+                    } label: {
+                        Label("编辑这条记录", systemImage: "square.and.pencil")
+                            .foregroundStyle(Theme.accent)
+                    }
+
                     Button(role: .destructive) {
                         txn.deletedAt = Date()
                         txn.updatedAt = Date()
@@ -167,6 +193,7 @@ private struct DuplicateRowSheet: View {
                         let txns = (try? context.fetch(FetchDescriptor<Txn>())) ?? []
                         BalanceService.refreshAll(accounts: accounts, transactions: txns)
                         Haptics.success()
+                        onDelete()
                         dismiss()
                     } label: {
                         Label("删除这条记录", systemImage: "trash")
@@ -178,7 +205,15 @@ private struct DuplicateRowSheet: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("关闭") { dismiss() }
+                        .foregroundStyle(Theme.accent)
                 }
+            }
+            .tint(Theme.accent)
+            .sheet(isPresented: $showingDetail) {
+                NavigationStack {
+                    TxnDetailView(txn: txn)
+                }
+                .tint(Theme.accent)
             }
         }
     }

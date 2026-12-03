@@ -379,11 +379,8 @@ enum ImportService {
                     amountMinor: record.amountMinor,
                     kind: kind,
                     categoryHint: hint,
-                    payee: record.counterparty.isEmpty ? nil : record.counterparty,
-                    note: [record.product, record.note]
-                        .compactMap { $0 }
-                        .filter { !$0.isEmpty }
-                        .joined(separator: " · "),
+                    payee: BillText.composePayee([record.counterparty]),
+                    note: BillText.composeNote([record.product, record.note]),
                     accountRaw: record.accountRaw
                 )
             )
@@ -413,11 +410,8 @@ enum ImportService {
                     categoryHint: record.tradeType == "商户消费" || record.tradeType.isEmpty
                         ? [record.product, record.counterparty].filter { !$0.isEmpty }.joined(separator: " ")
                         : record.tradeType,
-                    payee: record.counterparty.isEmpty ? nil : record.counterparty,
-                    note: [record.product, record.note]
-                        .compactMap { $0 }
-                        .filter { !$0.isEmpty }
-                        .joined(separator: " · "),
+                    payee: BillText.composePayee([record.counterparty]),
+                    note: BillText.composeNote([record.product, record.note]),
                     accountRaw: record.accountRaw
                 )
             )
