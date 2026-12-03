@@ -404,8 +404,12 @@ struct TransactionListView: View {
                         // 改成紧跟日期，任何滚动位置都不会被挡。
                         HStack(spacing: 6) {
                             Text(AppCalendar.dayTitle(group.day))
+                            Text("\(group.items.count) 笔")
+                                .monospacedDigit()
+                                .foregroundStyle(.tertiary)
                             if group.expenseMinor > 0 {
                                 Text("·")
+                                    .foregroundStyle(.tertiary)
                                 Text("支出 \(Money.format(group.expenseMinor))")
                                     .monospacedDigit()
                             }
