@@ -152,11 +152,16 @@ struct SettingsView: View {
                     Text("提醒包含：贷款与信用卡到期、账单日次日登记、每月 1 号对账、每周日备份；全部本地通知，不联网。开启「面容 ID / 密码锁」后，每次从后台回来都需要验证。")
                 }
 
-                Section("关于") {
+                Section {
                     LabeledContent("版本", value: appVersionText)
                     LabeledContent("数据存储", value: "仅本机，不上传")
                     // 真机排查卡顿用：最近一次切 Tab 从点到这一帧提交完成的耗时。
                     LabeledContent("切页耗时", value: tabSwitchCostText)
+                } header: {
+                    Text("关于")
+                } footer: {
+                    // 这两个数含义不同，不写清楚会被当成「同一个数字怎么对不上」。
+                    Text("「构建」是把这一页数据算出来花的时间（CPU），总耗时还包含 0.12 秒切换动画。判断卡顿看「构建」：长期超过 50 毫秒才需要继续优化。")
                 }
             }
             .listStyle(.insetGrouped)
