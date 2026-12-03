@@ -123,10 +123,10 @@ struct AccountsView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(account.displayName)
                     .lineLimit(1)
-                // 现金账户的名字和类型都叫「现金」，副标题再写一遍是废话；
-                // 只在两者不同时显示类型。
-                if account.type.displayName != account.displayName {
-                    Text(account.type.displayName)
+                // 名字和类型经常同名（「现金」「信用卡」），副标题只在两者不同时出现；
+                // 统一走 Account.typeSubtitle，避免各页面各写一遍判断。
+                if let subtitle = account.typeSubtitle {
+                    Text(subtitle)
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }

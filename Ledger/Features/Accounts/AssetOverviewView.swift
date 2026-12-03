@@ -199,7 +199,7 @@ struct AssetOverviewView: View {
             }
             .frame(height: 4)
             HStack {
-                Text(account.type.displayName)
+                Text(account.typeSubtitle ?? "占比")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                 Spacer()

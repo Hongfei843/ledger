@@ -185,3 +185,12 @@ struct LedgerMonthSwitcher: View {
         }
     }
 }
+
+
+extension Account {
+    /// 账户名常常就等于类型名（「现金」「信用卡」），这时再显示一次类型没有信息量。
+    /// 列表、资产总览、资产页副标题统一走这里，避免每处各写一遍判断。
+    var typeSubtitle: String? {
+        type.displayName == displayName ? nil : type.displayName
+    }
+}

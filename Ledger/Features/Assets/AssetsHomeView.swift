@@ -334,7 +334,8 @@ struct AssetsHomeView: View {
            position.costMinor > 0 {
             return "成本 \(Money.format(position.costMinor)) · 盈亏 \(Money.format(position.profitMinor ?? 0, showSign: true))"
         }
-        return account.includeInNetWorth ? account.type.displayName : "\(account.type.displayName) · 不计净资产"
+        if let subtitle = account.typeSubtitle { return subtitle }
+        return account.includeInNetWorth ? "计入净资产" : "不计净资产"
     }
 
     // MARK: - 负债

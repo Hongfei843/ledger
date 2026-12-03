@@ -197,7 +197,7 @@ struct AccountDetailView: View {
     }
 
     private var headerTrailingLabel: String {
-        guard account.type.displayName == account.displayName else { return account.type.displayName }
+        if let subtitle = account.typeSubtitle { return subtitle }
         return account.type.isLiability ? "负债" : ""
     }
 
