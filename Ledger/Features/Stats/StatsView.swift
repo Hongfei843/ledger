@@ -126,9 +126,9 @@ struct StatsView: View {
             buckets: buckets,
             categoriesById: Dictionary(categories.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }),
             previous: previous,
+            previousInterval: previousInterval,
             yearSummary: yearSummary,
-            yearInterval: yearInterval,
-            previousInterval: previousInterval
+            yearInterval: yearInterval
         )
     }
 
