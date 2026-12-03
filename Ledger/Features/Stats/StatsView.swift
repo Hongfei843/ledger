@@ -543,16 +543,35 @@ struct StatsView: View {
     }
 
     private func trendSection(_ snap: Snapshot) -> some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-            LedgerSectionHeader(title: snap.caliber == .advance ? "近 6 个月垫付" : "近 6 个月支出")
+        let averageMinor = snap.buckets.isEmpty
+            ? 0
+            : snap.buckets.map(\.expenseMinor).reduce(0, +) / Int64(snap.buckets.count)
 
-            Chart(snap.buckets) { bucket in
-                BarMark(
-                    x: .value("月份", monthLabel(bucket.monthStart)),
-                    y: .value("支出", Double(bucket.expenseMinor) / 100.0)
-                )
-                .foregroundStyle(Theme.accent.gradient)
-                .cornerRadius(6)
+        return VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+            HStack(spacing: Theme.Spacing.xs) {
+                LedgerSectionHeader(title: snap.caliber == .advance ? "近 6 个月垫付" : "近 6 个月支出")
+                Spacer()
+                Text("均 \(Money.format(averageMinor))")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+
+            Chart {
+                ForEach(Array(snap.buckets.enumerated()), id: \.offset) { index, bucket in
+                    BarMark(
+                        x: .value("月份", monthLabel(bucket.monthStart)),
+                        y: .value("支出", Double(bucket.expenseMinor) / 100.0)
+                    )
+                    // 最新一个月用实色，往前几个月淡一档：一眼看出「这个月相对平时」。
+                    .foregroundStyle(index == snap.buckets.count - 1 ? Theme.accent : Theme.accent.opacity(0.42))
+                    .cornerRadius(6)
+                }
+                if averageMinor > 0 {
+                    RuleMark(y: .value("平均", Double(averageMinor) / 100.0))
+                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                        .foregroundStyle(Theme.accent.opacity(0.45))
+                }
             }
             .frame(height: 160)
         }
