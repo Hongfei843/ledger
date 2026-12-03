@@ -833,6 +833,8 @@ struct TransactionListView: View {
             title: "\(greeting)，从第一笔开始",
             message: "每一笔都清楚，月底自然心里有数。\n点击右下角「记一笔」开始。"
         )
+        // 右下角常驻「记一笔」悬浮按钮会压住最后一行文案，留出它的高度。
+        .padding(.bottom, 72)
     }
 
     /// 按当前时段打招呼（借鉴 Cookie 的时间感知设计）

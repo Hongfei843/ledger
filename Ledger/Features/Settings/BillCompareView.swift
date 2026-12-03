@@ -220,6 +220,18 @@ struct BillCompareView: View {
             let accessing = url.startAccessingSecurityScopedResource()
             defer { if accessing { url.stopAccessingSecurityScopedResource() } }
             let data = try Data(contentsOf: url)
+            // 微信导出的是 XLSX，不是 CSV：直接解析成比对行，用户不必先转格式。
+            if url.pathExtension.lowercased() == "xlsx", let rows = xlsxRows(data) {
+                sourceName = url.lastPathComponent
+                guard accountId != nil else {
+                    errorMessage = "请先选择要比对的账户"
+                    return
+                }
+                self.rows = rows
+                result = BillMatcher.compare(rows: rows, transactions: scopedTransactions)
+                Haptics.success()
+                return
+            }
             guard let text = decode(data) else {
                 errorMessage = "无法识别文件编码"
                 return
@@ -262,6 +274,24 @@ struct BillCompareView: View {
         rows = parsed.rows
         result = BillMatcher.compare(rows: parsed.rows, transactions: scopedTransactions)
         Haptics.success()
+    }
+
+    /// 微信 XLSX → 比对行。中性交易（提现、还款）不参与比对，和导入端口径一致。
+    private func xlsxRows(_ data: Data) -> [BillRow]? {
+        guard let records = try? WeChatXLSXImporter.parse(data: data) else { return nil }
+        return records.compactMap { record in
+            guard record.direction != .neutral else { return nil }
+            return BillRow(
+                occurredAt: record.occurredAt,
+                amountMinor: abs(record.amountMinor),
+                isIncome: record.direction == .income,
+                counterparty: record.counterparty.isEmpty ? nil : record.counterparty,
+                subject: record.product.isEmpty ? nil : record.product,
+                externalId: record.externalId.isEmpty ? nil : record.externalId,
+                rawLine: "\(record.occurredAt)|\(record.counterparty)|\(record.amountMinor)",
+                isRefund: record.status.contains("退款")
+            )
+        }
     }
 
     private func decode(_ data: Data) -> String? {
