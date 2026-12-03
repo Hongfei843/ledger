@@ -43,6 +43,9 @@ struct StatsView: View {
         /// 去年同月，用于「比去年同月」卡片；去年没有记录时展示「去年无记录」。
         let previous: StatsSummary
         let previousInterval: DateInterval
+        /// 当年累计（1 月 1 日到月底），主卡底部用它回答「今年一共花了多少」。
+        let yearSummary: StatsSummary
+        let yearInterval: DateInterval
     }
 
     private func makeSnapshot() -> Snapshot {
@@ -55,6 +58,8 @@ struct StatsView: View {
         // 1 万笔时分开调三次会多出两次完整扫描（K30 记录的 933 ms 里有很大一块在这里）。
         let summaries = StatsEngine.summaries(range: range, txns: txns, claims: claims)
         let summary = summaries[caliber]
+        let yearInterval = AppCalendar.gregorian.dateInterval(of: .year, for: range.start) ?? range
+        let yearSummary = StatsEngine.summary(range: yearInterval, caliber: caliber, txns: txns, claims: claims)
         let breakdown = StatsEngine.breakdown(
             range: range,
             caliber: caliber,
@@ -311,6 +316,8 @@ struct StatsView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.58)
 
+            yearLine(snap)
+
             HStack(spacing: Theme.Spacing.l) {
                 heroStat(title: snap.caliber == .advance ? "报销到账" : "收入", value: snap.summary.incomeMinor)
                 heroStat(title: "净额", value: snap.summary.balanceMinor)
@@ -328,6 +335,19 @@ struct StatsView: View {
                 .offset(x: 54, y: -64)
         }
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
+    }
+
+    /// 主卡底部的一行年度累计：只在本年（默认视图）出现，避免看往月时口径打架。
+    @ViewBuilder
+    private func yearLine(_ snap: Snapshot) -> some View {
+        let year = AppCalendar.gregorian.component(.year, from: snap.interval.start)
+        let thisYear = AppCalendar.gregorian.component(.year, from: Date())
+        if year == thisYear {
+            Text("\(year) 年累计 \(Money.format(snap.yearSummary.expenseMinor))")
+                .font(.caption2)
+                .monospacedDigit()
+                .foregroundStyle(.white.opacity(0.62))
+        }
     }
 
     private func heroStat(title: String, value: Int64) -> some View {

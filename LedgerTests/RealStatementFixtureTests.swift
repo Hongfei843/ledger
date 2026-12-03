@@ -17,12 +17,14 @@ final class RealStatementFixtureTests: XCTestCase {
     func testAlipayRealHeaderParses() throws {
         let records = try AlipayCSVImporter.parse(text: alipay)
         XCTAssertEqual(records.count, 3)
-        XCTAssertEqual(records[0].direction, .expense)
-        XCTAssertEqual(records[0].amountMinor, 2_000)
-        XCTAssertEqual(records[1].direction, .income)
-        XCTAssertEqual(records[1].amountMinor, 1_800_000)
-        XCTAssertEqual(records[2].direction, .neutral)
-        XCTAssertEqual(records[2].amountMinor, 16_800)
+        // 解析器按时间正序返回，这里按订单号取值，不依赖输入顺序。
+        let byId = Dictionary(uniqueKeysWithValues: records.map { ($0.externalId, $0) })
+        XCTAssertEqual(byId["id-bfbed413"]?.direction, .expense)
+        XCTAssertEqual(byId["id-bfbed413"]?.amountMinor, 2_000)
+        XCTAssertEqual(byId["id-2026110522002"]?.direction, .income)
+        XCTAssertEqual(byId["id-2026110522002"]?.amountMinor, 1_800_000)
+        XCTAssertEqual(byId["id-a8e8a5a0"]?.direction, .neutral)
+        XCTAssertEqual(byId["id-a8e8a5a0"]?.amountMinor, 16_800)
     }
 
     /// 真实的「…&网商银行福利金抵扣」写法要先按 `&` 取本体，再交给账户忽略词表。
@@ -45,10 +47,11 @@ final class RealStatementFixtureTests: XCTestCase {
         ]
         let records = try WeChatXLSXImporter.parse(grid: grid)
         XCTAssertEqual(records.count, 2)
-        XCTAssertEqual(records[0].direction, .expense)
-        XCTAssertEqual(records[0].amountMinor, 1_000)
-        XCTAssertEqual(records[1].amountMinor, 6_000)
-        XCTAssertEqual(records[1].accountRaw, "中信银行信用卡(5173)")
+        let byId = Dictionary(uniqueKeysWithValues: records.map { ($0.externalId, $0) })
+        XCTAssertEqual(byId["id-f427f906"]?.direction, .expense)
+        XCTAssertEqual(byId["id-f427f906"]?.amountMinor, 1_000)
+        XCTAssertEqual(byId["id-392937b0"]?.amountMinor, 6_000)
+        XCTAssertEqual(byId["id-392937b0"]?.accountRaw, "中信银行信用卡(5173)")
     }
 
     // MARK: 建行（手机银行复制的制表符表格）
@@ -74,7 +77,7 @@ final class RealStatementFixtureTests: XCTestCase {
     func testCCBBillRowsDropTransfers() {
         let rows = BankTableImporter.billRows(from: ccb) ?? []
         XCTAssertEqual(rows.count, 2)
-        XCTAssertEqual(rows[0].amountMinor, 3_791)
+        XCTAssertEqual(rows[0].amountMinor, -3_791)   // 保留符号：出账为负，和 App 内口径一致
         XCTAssertTrue(rows[1].isIncome)
     }
 }
