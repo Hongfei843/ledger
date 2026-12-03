@@ -49,7 +49,21 @@ enum BillText {
             let text = normalized(raw)
             guard !text.isEmpty, !isAdvertisement(text) else { continue }
             // 商品与备注常常是同一句，或其中一段是另一段的前缀。
-            if kept.contains(where: { $0 == text || $0.contains(text) || text.contains($0) }) { continue }
+            // 同名跳过；新段更短（被已有段包住）跳过；新段更长（包住已有段）就替换掉短的——
+            // 「兰州拉面」之后再来「兰州拉面（加肉）」，要留信息多的那条。
+            var merged = false
+            for (index, existing) in kept.enumerated() {
+                if existing == text || existing.contains(text) {
+                    merged = true
+                    break
+                }
+                if text.contains(existing) {
+                    kept[index] = text
+                    merged = true
+                    break
+                }
+            }
+            guard !merged else { continue }
             kept.append(text)
         }
         guard !kept.isEmpty else { return nil }
