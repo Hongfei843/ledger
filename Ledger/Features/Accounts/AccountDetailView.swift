@@ -157,9 +157,13 @@ struct AccountDetailView: View {
                     .foregroundStyle(.white)
                     .lineLimit(1)
                 Spacer(minLength: Theme.Spacing.s)
-                Text(account.type.displayName)
-                    .font(.caption2)
-                    .foregroundStyle(.white.opacity(0.6))
+                // 账户名常常就等于类型名（「信用卡」），重复显示没有信息量；这时用「负债/资产」标一次性质。
+                let trailing = headerTrailingLabel
+                if !trailing.isEmpty {
+                    Text(trailing)
+                        .font(.caption2)
+                        .foregroundStyle(.white.opacity(0.6))
+                }
             }
 
             Text(Money.format(balance))
@@ -190,6 +194,11 @@ struct AccountDetailView: View {
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
         .listRowInsets(EdgeInsets(top: Theme.Spacing.s, leading: Theme.Spacing.l, bottom: Theme.Spacing.s, trailing: Theme.Spacing.l))
         .listRowBackground(Color.clear)
+    }
+
+    private var headerTrailingLabel: String {
+        guard account.type.displayName == account.displayName else { return account.type.displayName }
+        return account.type.isLiability ? "负债" : ""
     }
 
     private func headerMetric(_ title: String, _ value: String) -> some View {
