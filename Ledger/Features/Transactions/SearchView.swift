@@ -260,7 +260,8 @@ struct SearchView: View {
             .font(.caption)
             .padding(.horizontal, Theme.Spacing.m)
             .padding(.vertical, 6)
-            .background(active ? Theme.accent.opacity(0.16) : Color(.secondarySystemBackground), in: Capsule())
+            .background(active ? Theme.accent.opacity(0.16) : Theme.subtleBackground, in: Capsule())
+            .overlay(Capsule().strokeBorder(active ? Theme.accent.opacity(0.45) : Theme.divider, lineWidth: 0.5))
             .foregroundStyle(active ? Theme.accent : .primary)
     }
 

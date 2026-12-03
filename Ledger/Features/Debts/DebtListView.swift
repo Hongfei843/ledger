@@ -60,9 +60,25 @@ struct DebtListView: View {
                 .padding(.vertical, Theme.Spacing.s)
             }
 
-            section(title: "别人欠我", items: openLend)
-            section(title: "我欠别人", items: openBorrow)
-            section(title: "已结清", items: settled)
+            if openLend.isEmpty && openBorrow.isEmpty && settled.isEmpty {
+                Section {
+                    VStack(spacing: Theme.Spacing.s) {
+                        LedgerIconTile(symbol: "arrow.left.arrow.right", size: 40, symbolSize: 16)
+                        Text("还没有借入借出")
+                            .font(.subheadline.weight(.medium))
+                        Text("谁欠你、你欠谁，记一笔就不会忘。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, Theme.Spacing.xl)
+                }
+            } else {
+                section(title: "别人欠我", items: openLend)
+                section(title: "我欠别人", items: openBorrow)
+                section(title: "已结清", items: settled)
+            }
         }
         .ledgerTabBarClearance()
         .navigationTitle("借入借出")
