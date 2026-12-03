@@ -86,7 +86,7 @@ struct ImportView: View {
                         .foregroundStyle(Theme.danger)
                 }
             } footer: {
-                Text("支持支付宝（CSV）、微信支付（XLSX）和 Cookie 记账（CSV）。支付宝/微信会按付款方式自动建账户、按订单号去重；「不计收支」的提现与还款不导入，避免和真实消费重复计数。")
+                Text("支持支付宝（CSV）、微信支付（XLSX）、银行流水（复制表格后粘贴）和 Cookie 记账（CSV）。会按付款方式自动建账户、按订单号去重；「不计收支」的提现、还款、充值记成转账，不进消费统计，避免和真实消费重复计数。")
             }
 
             Section {
