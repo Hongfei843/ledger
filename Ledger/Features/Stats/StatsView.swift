@@ -10,6 +10,8 @@ struct StatsView: View {
 
     @State private var monthAnchor = Date()
     @State private var caliber: StatsCaliber = .personal
+    /// 趋势卡看几个月：6 个月够看节奏，12 个月够看年度。
+    @State private var trendMonths = 6
     /// 统计页快照（口径汇总 + 洞察 + 趋势）比较重，切页时父视图重排会让 body 再算一遍。
     /// 这里缓存一份，只有月份 / 口径 / 流水条数 / 报销单条数变化才重算（1.0.301 切页优化）。
     @State private var cachedSnap: Snapshot?
@@ -98,7 +100,7 @@ struct StatsView: View {
             claims: claims
         )
         let buckets = StatsEngine.byMonth(
-            months: 6,
+            months: trendMonths,
             endingAt: monthAnchor,
             txns: txns,
             claims: claims,
@@ -125,7 +127,7 @@ struct StatsView: View {
 
     /// 缓存失效键：月份、口径、流水条数、报销单条数任一变化就重算。
     private var snapshotKey: String {
-        "\(monthAnchor.timeIntervalSince1970)|\(caliber)|\(liveTxns.count)|\(liveClaims.count)"
+        "\(monthAnchor.timeIntervalSince1970)|\(caliber)|\(trendMonths)|\(liveTxns.count)|\(liveClaims.count)"
     }
 
     var body: some View {
@@ -549,8 +551,22 @@ struct StatsView: View {
 
         return VStack(alignment: .leading, spacing: Theme.Spacing.m) {
             HStack(spacing: Theme.Spacing.xs) {
-                LedgerSectionHeader(title: snap.caliber == .advance ? "近 6 个月垫付" : "近 6 个月支出")
+                LedgerSectionHeader(title: (snap.caliber == .advance ? "近 \(trendMonths) 个月垫付" : "近 \(trendMonths) 个月支出"))
                 Spacer()
+                Menu {
+                    Picker("范围", selection: $trendMonths) {
+                        Text("近 6 个月").tag(6)
+                        Text("近 12 个月").tag(12)
+                    }
+                } label: {
+                    HStack(spacing: 2) {
+                        Text(trendMonths == 6 ? "6 个月" : "12 个月")
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 9, weight: .semibold))
+                    }
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(Theme.accent)
+                }
                 Text("均 \(Money.format(averageMinor))")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
