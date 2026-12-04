@@ -29,12 +29,65 @@ struct YearOverviewView: View {
 
     private var interval: DateInterval { Self.yearInterval(year) }
 
+    /// 一年视角要算四份东西（今年合计、去年合计、12 个月、TOP5）。
+    /// 都在 body 里现算的话，每次滚动重排都会把全年流水扫四遍；这里只在数据或年份变化时算一次。
+    private struct YearSnapshot {
+        let summary: StatsSummary
+        let lastYear: StatsSummary
+        let monthly: [MonthBucket]
+        let top: [CategorySlice]
+    }
+
+    @State private var cached: YearSnapshot?
+
+    private var snapshotKey: String {
+        let stamp = liveTxns.reduce(Int64(0)) { $0 + Int64($1.updatedAt.timeIntervalSince1970) }
+        return "\(year)|\(liveTxns.count)|\(stamp)|\(liveClaims.count)"
+    }
+
+    private func makeSnapshot() -> YearSnapshot {
+        let endingAt = AppCalendar.gregorian.date(from: DateComponents(year: year, month: 12, day: 1)) ?? Date()
+        let monthly = StatsEngine.byMonth(
+            months: 12,
+            endingAt: endingAt,
+            txns: liveTxns,
+            claims: liveClaims,
+            caliber: .cashFlow
+        )
+        let top = Array(
+            StatsEngine.byCategory(
+                range: interval,
+                caliber: .cashFlow,
+                txns: liveTxns,
+                claims: liveClaims,
+                categories: liveCategories
+            )
+            .filter { $0.amountMinor > 0 }
+            .sorted { $0.amountMinor > $1.amountMinor }
+            .prefix(5)
+        )
+        return YearSnapshot(
+            summary: StatsEngine.summary(range: interval, caliber: .cashFlow, txns: liveTxns, claims: liveClaims),
+            lastYear: StatsEngine.summary(
+                range: Self.yearInterval(year - 1),
+                caliber: .cashFlow,
+                txns: liveTxns,
+                claims: liveClaims
+            ),
+            monthly: monthly,
+            top: top
+        )
+    }
+
+    // 首帧 `.task` 还没跑完时各算各的，只算一次；之后全部走缓存。
     private var summary: StatsSummary {
-        StatsEngine.summary(range: interval, caliber: .cashFlow, txns: liveTxns, claims: liveClaims)
+        if let cached { return cached.summary }
+        return StatsEngine.summary(range: interval, caliber: .cashFlow, txns: liveTxns, claims: liveClaims)
     }
 
     private var lastYearSummary: StatsSummary {
-        StatsEngine.summary(
+        if let cached { return cached.lastYear }
+        return StatsEngine.summary(
             range: Self.yearInterval(year - 1),
             caliber: .cashFlow,
             txns: liveTxns,
@@ -54,8 +107,8 @@ struct YearOverviewView: View {
 
     /// 1–12 月各一笔支出，用来画柱状图。
     private var monthly: [MonthBucket] {
-        let calendar = AppCalendar.gregorian
-        let endingAt = calendar.date(from: DateComponents(year: year, month: 12, day: 1)) ?? Date()
+        if let cached { return cached.monthly }
+        let endingAt = AppCalendar.gregorian.date(from: DateComponents(year: year, month: 12, day: 1)) ?? Date()
         return StatsEngine.byMonth(
             months: 12,
             endingAt: endingAt,
@@ -66,7 +119,8 @@ struct YearOverviewView: View {
     }
 
     private var topCategories: [CategorySlice] {
-        Array(
+        if let cached { return cached.top }
+        return Array(
             StatsEngine.byCategory(
                 range: interval,
                 caliber: .cashFlow,
@@ -108,6 +162,7 @@ struct YearOverviewView: View {
                 }
             }
         }
+        .task(id: snapshotKey) { cached = makeSnapshot() }
         .navigationTitle("年度视角")
         .navigationBarTitleDisplayMode(.inline)
     }
