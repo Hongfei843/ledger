@@ -29,6 +29,7 @@ struct TransactionListView: View {
     @State private var deletedBuffer: [Txn] = []
     @State private var cachedSnapshot: Snapshot?
     @State private var toastTask: Task<Void, Never>?
+    @State private var savedMessage = ""
     @ObservedObject private var undoCenter = UndoCenter.shared
     @State private var screenshotItem: PhotosPickerItem?
     @State private var isScreenshotBusy = false
@@ -266,11 +267,17 @@ struct TransactionListView: View {
                 }
             }
             .sheet(isPresented: $showEntry) {
-                EntrySheet { message in
-                    showToast(message, actionTitle: "再记一笔") {
-                        showEntry = true
+                EntrySheet(
+                    onSaved: { message in
+                        savedMessage = message
+                    },
+                    onSavedTxn: { txn in
+                        // 刚记完就发现记错的情况很常见：给 5 秒内的一次性撤销。
+                        showToast(savedMessage, actionTitle: "撤销", duration: 5) {
+                            delete(txn)
+                        }
                     }
-                }
+                )
                 .presentationDetents([.large])
             }
             .sheet(item: $editingTxn) { txn in

@@ -85,15 +85,23 @@ struct EntrySheet: View {
     @State private var showAddDetectedAccount = false
     @AppStorage(BookScope.key) private var currentBookRaw = ""
 
-    /// 传入已有流水表示编辑模式；onSaved 用于父视图展示保存反馈
+    /// 传入已有流水表示编辑模式；onSaved 用于父视图展示保存反馈，
+    /// onSavedTxn 把刚保存的流水交给父视图，用来做「撤销刚才这笔」。
     private let editingTxn: Txn?
     private let prefill: EntrySheetPrefill?
     private let onSaved: ((String) -> Void)?
+    private let onSavedTxn: ((Txn) -> Void)?
 
-    init(editingTxn: Txn? = nil, prefill: EntrySheetPrefill? = nil, onSaved: ((String) -> Void)? = nil) {
+    init(
+        editingTxn: Txn? = nil,
+        prefill: EntrySheetPrefill? = nil,
+        onSaved: ((String) -> Void)? = nil,
+        onSavedTxn: ((Txn) -> Void)? = nil
+    ) {
         self.editingTxn = editingTxn
         self.prefill = prefill
         self.onSaved = onSaved
+        self.onSavedTxn = onSavedTxn
 
         let initialAmount: String
         if let editingTxn {
@@ -1121,6 +1129,7 @@ struct EntrySheet: View {
 
         let categoryName = filteredCategories.first { $0.id == selectedCategoryId }?.name ?? "已记录"
         onSaved?("\(categoryName) \(Money.format(amountMinor))")
+        onSavedTxn?(txn)
         dismiss()
     }
 
