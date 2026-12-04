@@ -233,6 +233,7 @@ struct TransactionListView: View {
                 ZStack(alignment: .bottomTrailing) {
                     VStack(spacing: 0) {
                         homeHeader(snap)
+                        filterBanner
                         contentArea(snap)
                     }
 
@@ -497,6 +498,33 @@ struct TransactionListView: View {
                     .lineLimit(1)
                     .allowsHitTesting(false)
             }
+        }
+    }
+
+    /// 筛选生效时在首页卡片下面留一条「只看某张卡 · 清除」，随时能退出去。
+    @ViewBuilder
+    private var filterBanner: some View {
+        if let account = filterAccount {
+            HStack(spacing: Theme.Spacing.s) {
+                Image(systemName: "line.3.horizontal.decrease.circle.fill")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.accent)
+                Text("只看 \(account.displayName)")
+                    .font(.footnote.weight(.medium))
+                Spacer(minLength: 8)
+                Button {
+                    withAnimation(Theme.Motion.quick) { accountFilter = nil }
+                } label: {
+                    Text("清除")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Theme.accent)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, Theme.Spacing.m)
+            .padding(.vertical, Theme.Spacing.xs)
+            .background(Theme.accent.opacity(0.08))
+            .transition(.move(edge: .top).combined(with: .opacity))
         }
     }
 

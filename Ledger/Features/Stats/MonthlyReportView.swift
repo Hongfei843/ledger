@@ -288,6 +288,18 @@ struct MonthlyReportView: View {
                 .foregroundStyle(Theme.accent)
                 .cornerRadius(2)
             }
+            // 日均参考线：叠一条虚线，回答「这个月平均一天花多少」，比只看柱子更好读。
+            // 空月不画（otherwise 会贴着 0 轴画一条没意义的线）。
+            if report.summary.expenseMinor > 0 {
+                RuleMark(y: .value("日均", Double(report.summary.expenseMinor) / 100 / Double(max(report.days.count, 1))))
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                    .foregroundStyle(Color.secondary.opacity(0.6))
+                    .annotation(position: .top, alignment: .trailing) {
+                        Text(String(format: "日均 ¥%.0f", Double(report.summary.expenseMinor) / 100 / Double(max(report.days.count, 1))))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+            }
             .chartXAxis {
                 AxisMarks(values: .stride(by: .day, count: 7)) { _ in
                     AxisValueLabel(format: .dateTime.day())
