@@ -516,7 +516,7 @@ struct ImportView: View {
     private func saveReceipt(
         from rows: [ImportService.ExternalBillRow],
         skippedNeutral: Int,
-        summary: ImportService.ImportSummary
+        summary: ImportSummary
     ) {
         guard !rows.isEmpty else { return }
         var expenseCount = 0
