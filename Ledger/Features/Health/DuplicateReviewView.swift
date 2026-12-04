@@ -69,6 +69,21 @@ struct DuplicateReviewView: View {
                 }
             }
 
+            if ignoredCount > 0 {
+                Section {
+                    Button {
+                        ignoredRaw = ""
+                        Haptics.success()
+                    } label: {
+                        Label("恢复全部忽略的 \(ignoredCount) 组", systemImage: "arrow.uturn.backward")
+                            .font(.subheadline)
+                    }
+                } footer: {
+                    Text("忽略过的组合不会再出现在这里，恢复后重新按同日期同金额同备注分组。")
+                        .font(.caption2)
+                }
+            }
+
             if groups.count > Self.groupsShown {
                 Section {
                     Text("还有 \(groups.count - Self.groupsShown) 组重复记录，处理后会自动往前排")
@@ -119,6 +134,10 @@ struct DuplicateReviewView: View {
 
     private func accountName(_ txn: Txn) -> String {
         accounts.first { $0.id == txn.accountId }?.displayName ?? "—"
+    }
+
+    private var ignoredCount: Int {
+        ignoredRaw.split(separator: "|").filter { !$0.isEmpty }.count
     }
 
     private func recompute() {

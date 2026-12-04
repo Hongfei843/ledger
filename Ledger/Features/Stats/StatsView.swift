@@ -133,8 +133,12 @@ struct StatsView: View {
     }
 
     /// 缓存失效键：月份、口径、流水条数、报销单条数任一变化就重算。
+    /// 编辑一笔已存在的流水时条数不变，所以不能只看 count——
+    /// 用 updatedAt 的和做戳，改金额/改分类/改状态都会让缓存失效。
     private var snapshotKey: String {
-        "\(monthAnchor.timeIntervalSince1970)|\(caliber)|\(trendMonths)|\(liveTxns.count)|\(liveClaims.count)"
+        let txnStamp = liveTxns.reduce(0.0) { $0 + $1.updatedAt.timeIntervalSince1970 }
+        let claimStamp = liveClaims.reduce(0.0) { $0 + $1.updatedAt.timeIntervalSince1970 }
+        return "\(monthAnchor.timeIntervalSince1970)|\(caliber)|\(trendMonths)|\(liveTxns.count)|\(txnStamp)|\(liveClaims.count)|\(claimStamp)"
     }
 
     var body: some View {
