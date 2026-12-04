@@ -76,6 +76,8 @@ struct EntrySheet: View {
     @State private var photoItem: PhotosPickerItem?
     @State private var isRecognizing = false
     @State private var ocrHint: String?
+    /// 连续记账：保存后留在当前页，只清金额，分类与账户保持不变。
+    @AppStorage("entry.keepGoingAfterSave") private var keepGoingAfterSave = false
     @State private var showSaveTemplate = false
     @State private var templateName = ""
     @State private var saveError: String?
@@ -285,6 +287,10 @@ struct EntrySheet: View {
                             showSaveTemplate = true
                         } label: {
                             Label("保存为常用组合", systemImage: "bolt.badge.plus")
+                        }
+                        Divider()
+                        Toggle(isOn: $keepGoingAfterSave) {
+                            Label("连续记账", systemImage: "repeat")
                         }
                     } label: {
                         Image(systemName: "ellipsis.circle")
@@ -1130,7 +1136,27 @@ struct EntrySheet: View {
         let categoryName = filteredCategories.first { $0.id == selectedCategoryId }?.name ?? "已记录"
         onSaved?("\(categoryName) \(Money.format(amountMinor))")
         onSavedTxn?(txn)
+
+        // 连续记账：新建流水时留在本页，保留分类/账户/时间，只清金额与文字。
+        if keepGoingAfterSave, editingTxn == nil, selectedType != .transfer {
+            resetForNextEntry()
+            return
+        }
         dismiss()
+    }
+
+    /// 连续记账时把「这一笔」的量清掉，其余选择保持不动。
+    private func resetForNextEntry() {
+        amountText = "0"
+        accumMinor = nil
+        pendingOp = nil
+        expressionHint = ""
+        note = ""
+        payee = ""
+        appliedSubcategory = nil
+        isReimbursable = false
+        occurredAt = Date()
+        Haptics.success()
     }
 
     /// 勾了「可报销」就挂到当月草稿报销单，没有就新建
