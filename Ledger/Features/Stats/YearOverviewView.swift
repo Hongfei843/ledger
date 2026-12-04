@@ -12,6 +12,10 @@ struct YearOverviewView: View {
     @AppStorage(BookScope.key) private var currentBookRaw = ""
 
     @State private var year: Int
+    /// 点中的月份（1–12）；nil 表示没选。
+    @State private var pickedMonth: Int?
+    /// 要看月报的那个月（sheet 用；sheet 需要可空的状态驱动）。
+    @State private var reportMonth: Date?
 
     init(year: Int = Calendar.current.component(.year, from: Date())) {
         _year = State(initialValue: year)
@@ -93,6 +97,17 @@ struct YearOverviewView: View {
         }
         .background(Theme.pageBackground)
         .ledgerTabBarClearance()
+        .sheet(isPresented: Binding(
+            get: { reportMonth != nil },
+            set: { if $0 == false { reportMonth = nil } }
+        )) {
+            if let month = reportMonth {
+                NavigationStack {
+                    MonthlyReportView(month: month)
+                        .toolbar { ToolbarItem(placement: .topBarLeading) { Button("关闭") { reportMonth = nil } } }
+                }
+            }
+        }
         .navigationTitle("年度视角")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -215,12 +230,32 @@ struct YearOverviewView: View {
             LedgerSectionLabel(title: "按月分布")
             if monthly.contains(where: { $0.expenseMinor > 0 }) {
                 Chart(monthly) { bucket in
+                    let month = AppCalendar.gregorian.component(.month, from: bucket.monthStart)
                     BarMark(
-                        x: .value("月份", AppCalendar.gregorian.component(.month, from: bucket.monthStart)),
+                        x: .value("月份", month),
                         y: .value("支出", Double(bucket.expenseMinor) / 100)
                     )
-                    .foregroundStyle(Theme.accent.opacity(0.82))
+                    .foregroundStyle(pickedMonth == month ? Theme.accent : Theme.accent.opacity(0.82))
                     .cornerRadius(3)
+                }
+                // 点柱子看这个月的数：年报的价值在「对比」，点一下比再翻一遍月报快。
+                .chartOverlay { proxy in
+                    GeometryReader { geo in
+                        Rectangle()
+                            .fill(Color.clear)
+                            .contentShape(Rectangle())
+                            .gesture(
+                                SpatialTapGesture().onEnded { value in
+                                    guard let plotFrame = proxy.plotFrame else { return }
+                                    let x = value.location.x - geo[plotFrame].origin.x
+                                    guard let month: Int = proxy.value(atX: x) else { return }
+                                    withAnimation(Theme.Motion.quick) {
+                                        pickedMonth = (pickedMonth == month) ? nil : month
+                                    }
+                                    Haptics.selection()
+                                }
+                            )
+                    }
                 }
                 .chartXScale(domain: 1...12)
                 .chartXAxis {
@@ -242,6 +277,11 @@ struct YearOverviewView: View {
                     }
                 }
                 .frame(height: 150)
+                if let picked = pickedMonth, let bucket = monthly.first(where: {
+                    AppCalendar.gregorian.component(.month, from: $0.monthStart) == picked
+                }) {
+                    pickedMonthCard(month: picked, bucket: bucket)
+                }
             } else {
                 Text("这一年还没有支出记录")
                     .font(.caption)
@@ -252,6 +292,50 @@ struct YearOverviewView: View {
         .padding(Theme.Spacing.l)
         .background(Theme.cardBackground)
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+    }
+
+    // MARK: - 选中的月份
+
+    private func pickedMonthCard(month: Int, bucket: MonthBucket) -> some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+            HStack(spacing: Theme.Spacing.xs) {
+                Text("\(year) 年 \(month) 月")
+                    .font(.system(size: 13, weight: .semibold))
+                Spacer()
+                Text("支出 \(Money.format(bucket.expenseMinor))")
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                if bucket.incomeMinor > 0 {
+                    Text("收入 \(Money.format(bucket.incomeMinor))")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+            }
+            HStack(spacing: Theme.Spacing.s) {
+                Button {
+                    reportMonth = bucket.monthStart
+                    Haptics.selection()
+                } label: {
+                    Label("打开月报", systemImage: "doc.text")
+                        .font(.system(size: 12, weight: .medium))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Theme.accent.opacity(0.12), in: Capsule())
+                        .foregroundStyle(Theme.accent)
+                }
+                .buttonStyle(.plain)
+                Spacer()
+                Button("收起") {
+                    withAnimation(Theme.Motion.quick) { pickedMonth = nil }
+                }
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(Theme.Spacing.m)
+        .background(Theme.subtleBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
     }
 
     // MARK: - 分类
