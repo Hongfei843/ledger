@@ -21,7 +21,6 @@ on:
       version:
         description: "可选：覆盖 MARKETING_VERSION（例如 1.1.0）。留空则用 1.0.<run_number>（日常开发版）"
         required: false
-        default: ""
         type: string
 
 jobs:
@@ -81,7 +80,7 @@ jobs:
         env:
           # 每次构建版本号递增，避免装机后分不清是哪一版
           # 留空 = 日常开发版 1.0.<run_number>；发正式版时 dispatch 里传 version=1.1.0 即可，构建号仍是 run_number。
-      MARKETING_VERSION: "${{ inputs.version || format('1.0.{0}', github.run_number) }}"
+          MARKETING_VERSION: "${{ inputs.version || format('1.0.{0}', github.run_number) }}"
           CURRENT_PROJECT_VERSION: "${{ github.run_number }}"
         run: |
           set -euo pipefail
