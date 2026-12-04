@@ -483,6 +483,30 @@ struct StatsView: View {
 
                 legendGrid(snap)
 
+                // 点中某一段后给一条直达入口：图上看占比，点进去看具体是哪几笔。
+                if let slice = selectedSlice(in: snap),
+                   let category = snap.categoriesById[slice.id] {
+                    NavigationLink {
+                        CategoryTxnListView(
+                            categoryId: category.id,
+                            range: snap.interval,
+                            title: category.name,
+                            caliber: snap.caliber
+                        )
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text("查看「\(category.name)」的 \(slice.count) 笔")
+                                .font(.system(size: 12, weight: .medium))
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 10, weight: .semibold))
+                        }
+                        .foregroundStyle(Theme.accent)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+
                 if snap.breakdown.refundOffsetMinor < 0 {
                     Text("另有退款冲减 \(Money.format(-snap.breakdown.refundOffsetMinor))，未分摊到具体分类；上方合计已扣除。")
                         .font(.caption2)
