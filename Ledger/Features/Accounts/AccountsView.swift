@@ -36,7 +36,7 @@ struct AccountsView: View {
                     NavigationLink {
                         AccountDetailView(account: account)
                     } label: {
-                        row(account)
+                        row(account, monthDelta: monthDeltas[account.id] ?? 0)
                     }
                     .swipeActions(edge: .trailing) {
                         Button {
@@ -112,7 +112,33 @@ struct AccountsView: View {
         }
     }
 
-    private func row(_ account: Account) -> some View {
+    /// 本月净变动：一次遍历算完，body 重算时才跑，不在每行里扫全表。
+    private var monthDeltas: [UUID: Int64] {
+        guard let month = AppCalendar.gregorian.dateInterval(of: .month, for: Date()) else { return [:] }
+        var deltas: [UUID: Int64] = [:]
+        for txn in liveTxns where month.contains(txn.occurredAt) {
+            switch txn.type {
+            case .expense:
+                deltas[txn.accountId, default: 0] -= txn.amountMinor
+            case .income:
+                deltas[txn.accountId, default: 0] += txn.amountMinor
+            case .transfer:
+                deltas[txn.accountId, default: 0] -= txn.amountMinor
+                if let counter = txn.counterAccountId {
+                    deltas[counter, default: 0] += txn.amountMinor
+                }
+            default:
+                break
+            }
+        }
+        return deltas
+    }
+
+    private func signedDelta(_ minor: Int64) -> String {
+        Money.format(minor, showSign: true)
+    }
+
+    private func row(_ account: Account, monthDelta: Int64) -> some View {
         let balance = BalanceService.balance(
             of: account,
             transactions: liveTxns,
@@ -126,7 +152,11 @@ struct AccountsView: View {
                 // 名字和类型经常同名（「现金」「信用卡」），副标题只在两者不同时出现；
                 // 统一走 Account.typeSubtitle，避免各页面各写一遍判断。
                 if let subtitle = account.typeSubtitle {
-                    Text(subtitle)
+                    Text(monthDelta == 0 ? subtitle : subtitle + " · 本月 " + signedDelta(monthDelta))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                } else if monthDelta != 0 {
+                    Text("本月 " + signedDelta(monthDelta))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
