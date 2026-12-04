@@ -36,9 +36,11 @@ final class StatsChartMathTests: XCTestCase {
     }
 
     func testNegativeAmountsAreTreatedAsZero() {
-        // 理论上分类金额不会为负，但图表库偶尔会给出 0 宽的扇区，别让它把后面的分类挤错位。
+        // 图表库偶尔会给出 0 宽甚至负数宽的扇区。负数当 0 处理，于是它不占角度，
+        // 落在它「后面」的角度应该直接进下一段，而不是停在这个零宽扇区上。
         let mixed: [Int64] = [2_000, -100, 1_000]
-        XCTAssertEqual(StatsChartMath.sliceIndex(at: 2_100, values: mixed), 1)
-        XCTAssertEqual(StatsChartMath.sliceIndex(at: 2_500, values: mixed), 2)
+        XCTAssertEqual(StatsChartMath.sliceIndex(at: 2_000, values: mixed), 0)
+        XCTAssertEqual(StatsChartMath.sliceIndex(at: 2_001, values: mixed), 2)
+        XCTAssertEqual(StatsChartMath.sliceIndex(at: 3_000, values: mixed), 2)
     }
 }
