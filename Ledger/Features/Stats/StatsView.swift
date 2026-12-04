@@ -360,7 +360,8 @@ struct StatsView: View {
         let year = AppCalendar.gregorian.component(.year, from: snap.interval.start)
         let thisYear = AppCalendar.gregorian.component(.year, from: Date())
         if year == thisYear {
-            Text("\(year) 年累计 \(Money.format(snap.yearSummary.expenseMinor))")
+            // 年份走 String(year)：Text 里直接插值 Int 会按数字格式化成「2,026」。
+                            Text("\(String(year)) 年累计 \(Money.format(snap.yearSummary.expenseMinor))")
                 .font(.caption2)
                 .monospacedDigit()
                 .foregroundStyle(.white.opacity(0.62))
