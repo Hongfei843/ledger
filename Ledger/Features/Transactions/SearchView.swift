@@ -14,6 +14,8 @@ struct SearchView: View {
     @State private var criteria = TxnSearchCriteria()
     /// 最近搜索词（本机 UserDefaults，最多 6 条）
     @State private var recentKeywords = SearchHistory.load()
+    /// 保存下来的搜索（本机 UserDefaults，最多 8 条）
+    @State private var savedSearches = SavedSearchStore.load()
 
     private var results: [Txn] {
         let categoryMap = Dictionary(uniqueKeysWithValues: categories.map { ($0.id, $0.name) })
@@ -67,6 +69,14 @@ struct SearchView: View {
 
     var body: some View {
         List {
+            if savedSearches.isEmpty == false && criteria.isActive == false {
+                Section {
+                    savedRow
+                        .listRowInsets(EdgeInsets(top: 4, leading: 12, bottom: 4, trailing: 12))
+                        .listRowBackground(Color.clear)
+                }
+            }
+
             if recentKeywords.isEmpty == false && criteria.keyword.isEmpty {
                 Section {
                     recentRow
@@ -135,8 +145,83 @@ struct SearchView: View {
             recentKeywords = SearchHistory.record(criteria.keyword)
         }
         .ledgerTabBarClearance()
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                savedMenu
+            }
+        }
         .navigationTitle("搜索")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    // MARK: - 保存的搜索
+
+    /// 右上角菜单：保存当前条件 / 点回已保存的条件 / 删掉不要的。
+    private var savedMenu: some View {
+        Menu {
+            Button {
+                let search = SavedSearch(criteria: criteria)
+                savedSearches = SavedSearchStore.adding(search, to: savedSearches)
+                SavedSearchStore.save(savedSearches)
+                Haptics.success()
+            } label: {
+                Label("保存当前筛选", systemImage: "bookmark")
+            }
+            .disabled(!criteria.isActive)
+
+            if savedSearches.isEmpty == false {
+                Divider()
+                ForEach(savedSearches) { search in
+                    Button(search.name) { applySaved(search) }
+                }
+                Divider()
+                Menu("删除已保存") {
+                    ForEach(savedSearches) { search in
+                        Button(search.name, role: .destructive) {
+                            savedSearches = SavedSearchStore.remove(search.id, from: savedSearches)
+                            SavedSearchStore.save(savedSearches)
+                        }
+                    }
+                }
+            }
+        } label: {
+            Image(systemName: "bookmark")
+                .foregroundStyle(criteria.isActive || savedSearches.isEmpty == false ? Theme.accent : .secondary)
+        }
+        .accessibilityLabel("保存的搜索")
+    }
+
+    private func applySaved(_ search: SavedSearch) {
+        search.apply(to: &criteria)
+        Haptics.selection()
+    }
+
+    /// 已保存的条件排在最近搜索上面，点一下就回到那套筛选。
+    private var savedRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: Theme.Spacing.xs) {
+                ForEach(savedSearches) { search in
+                    Button { applySaved(search) } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "bookmark.fill").font(.system(size: 9))
+                            Text(search.name).font(.caption).lineLimit(1)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Theme.accent.opacity(0.12), in: Capsule())
+                        .foregroundStyle(Theme.accent)
+                    }
+                    .buttonStyle(.plain)
+                    .contextMenu {
+                        Button("删除这条", role: .destructive) {
+                            savedSearches = SavedSearchStore.remove(search.id, from: savedSearches)
+                            SavedSearchStore.save(savedSearches)
+                        }
+                    }
+                }
+            }
+            .padding(.vertical, 2)
+        }
     }
 
     /// 最近搜索：点一下就回填关键词，长按可删。
