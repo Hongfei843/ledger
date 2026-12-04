@@ -239,6 +239,15 @@ enum SeedData {
         return nil
     }
 
+    /// 去掉备注开头的二级标签（「咖啡奶茶 · 拿铁」→「拿铁」），给列表行单独渲染标签用。
+    static func strippingSubcategoryTag(_ note: String?) -> String? {
+        guard let note, !note.isEmpty else { return nil }
+        guard let tag = subcategoryTag(in: note) else { return note }
+        let rest = note.dropFirst(tag.count).trimmingCharacters(in: .whitespaces)
+        let cleaned = rest.hasPrefix("·") ? rest.dropFirst().trimmingCharacters(in: .whitespaces) : rest
+        return cleaned.isEmpty ? nil : cleaned
+    }
+
     static func subcategory(of primary: String, text: String) -> String? {
         guard let hints = subcategoryHints[primary] else { return nil }
         var best: (name: String, length: Int)?

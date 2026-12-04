@@ -1020,11 +1020,21 @@ struct TxnRow: View {
                             .foregroundStyle(Theme.income)
                     }
                 }
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineSpacing(1)
-                    .lineLimit(1)
+                HStack(spacing: 5) {
+                    if let tag = subcategoryTag {
+                        Text(tag)
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(Theme.accent.opacity(0.12), in: Capsule())
+                            .foregroundStyle(Theme.accent)
+                    }
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineSpacing(1)
+                        .lineLimit(1)
+                }
             }
 
             Spacer()
@@ -1035,13 +1045,20 @@ struct TxnRow: View {
                 .foregroundStyle(amountColor)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
+                // 右缘对齐：金额长短不一时数字尾巴齐，扫读更快。
+                .frame(minWidth: 84, alignment: .trailing)
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, 7)
     }
 
     private var primaryTitle: String {
         if let payee = txn.payee, !payee.isEmpty { return payee }
         return category?.name ?? txn.type.displayName
+    }
+
+    /// 备注开头的二级标签单独渲染成小胶囊，正文不再重复它。
+    private var subcategoryTag: String? {
+        SeedData.subcategoryTag(in: txn.note)
     }
 
     /// 商家作为主标题，分类、备注与账户退居第二层，扫读更接近真实账单。
@@ -1050,7 +1067,7 @@ struct TxnRow: View {
         if txn.payee?.isEmpty == false, let categoryName = category?.name {
             parts.append(categoryName)
         }
-        if let note = txn.note, !note.isEmpty {
+        if let note = SeedData.strippingSubcategoryTag(txn.note), !note.isEmpty {
             parts.append(note)
         }
         if refundedMinor > 0 {

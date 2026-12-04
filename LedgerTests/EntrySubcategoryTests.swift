@@ -70,4 +70,13 @@ final class EntrySubcategoryTests: XCTestCase {
         XCTAssertNil(SeedData.subcategoryTag(in: nil))
     }
 
+    /// 列表行要把标签单独画成胶囊，正文里就不能再重复那段前缀。
+    func testStrippingSubcategoryTagLeavesBody() {
+        XCTAssertEqual(SeedData.strippingSubcategoryTag("咖啡奶茶 · 拿铁"), "拿铁")
+        XCTAssertEqual(SeedData.strippingSubcategoryTag("外卖 · 加班"), "加班")
+        XCTAssertNil(SeedData.strippingSubcategoryTag("外卖"))
+        XCTAssertNil(SeedData.strippingSubcategoryTag(nil))
+        XCTAssertEqual(SeedData.strippingSubcategoryTag("和朋友吃饭"), "和朋友吃饭")
+    }
+
 }
