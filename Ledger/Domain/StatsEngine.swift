@@ -79,22 +79,6 @@ struct MonthBucket: Identifiable {
     let expenseMinor: Int64
 }
 
-/// 日均支出：本期支出 ÷ 已经过去的天数。
-/// 过去的月份按整月天数算；未来月份按 1 天算（避免除零）。
-static func dailyAverage(
-    expenseMinor: Int64,
-    monthStart: Date,
-    now: Date = Date(),
-    calendar: Calendar = AppCalendar.gregorian
-) -> Double {
-    guard let monthEnd = calendar.date(byAdding: .month, value: 1, to: monthStart) else {
-        return Double(expenseMinor)
-    }
-    let end = min(now, monthEnd)
-    let days = calendar.dateComponents([.day], from: monthStart, to: end).day ?? 0
-    return Double(expenseMinor) / Double(max(days, 1))
-}
-
 /// 分类构成 + 与主卡净支出的差额。
 /// 不变式：`slices` 合计 + `refundOffsetMinor` == 当期净支出（`StatsSummary.expenseMinor`）。
 struct CategoryBreakdown {
@@ -108,6 +92,22 @@ struct CategoryBreakdown {
 
 /// 统计引擎：所有口径由同一个入口按参数切换，不写多套查询。
 enum StatsEngine {
+    /// 日均支出：本期支出 ÷ 已经过去的天数。
+    /// 过去的月份按整月天数算；未来月份按 1 天算（避免除零）。
+    static func dailyAverage(
+        expenseMinor: Int64,
+        monthStart: Date,
+        now: Date = Date(),
+        calendar: Calendar = AppCalendar.gregorian
+    ) -> Double {
+        guard let monthEnd = calendar.date(byAdding: .month, value: 1, to: monthStart) else {
+            return Double(expenseMinor)
+        }
+        let end = min(now, monthEnd)
+        let days = calendar.dateComponents([.day], from: monthStart, to: end).day ?? 0
+        return Double(expenseMinor) / Double(max(days, 1))
+    }
+
     /// 未分类聚合用的稳定 id，保证视图 diff 稳定
     static let uncategorizedId = UUID(uuidString: "00000000-0000-0000-0000-0000000F0F0F") ?? UUID()
 

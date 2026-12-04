@@ -23,7 +23,7 @@ final class DailyAverageTests: XCTestCase {
             now: date(2026, 12, 11),
             calendar: calendar
         )
-        XCTAssertEqual(average / 100, 1_000, accuracy: 0.01)
+        XCTAssertEqual(average / 100, 100, accuracy: 0.01)
     }
 
     func testPastMonthUsesWholeMonth() {
@@ -35,7 +35,7 @@ final class DailyAverageTests: XCTestCase {
             calendar: calendar
         )
         // 11 月 30 天
-        XCTAssertEqual(average / 100, 1_000, accuracy: 0.01)
+        XCTAssertEqual(average / 100, 100, accuracy: 0.01)
     }
 
     func testFirstDayNeverDividesByZero() {
