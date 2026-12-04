@@ -12,6 +12,7 @@ struct CategoryManageView: View {
     @State private var showNew = false
 
     @State private var usageCache: [UUID: Int] = [:]
+    @State private var monthAmountCache: [UUID: Int64] = [:]
 
     /// 只算一次，避免每次渲染都扫全表
     private var usage: [UUID: Int] { usageCache }
@@ -63,11 +64,19 @@ struct CategoryManageView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task {
             var counts: [UUID: Int] = [:]
+            var amounts: [UUID: Int64] = [:]
+            let monthRange = AppCalendar.gregorian.dateInterval(of: .month, for: Date())
             for txn in txns where txn.deletedAt == nil {
                 guard let categoryId = txn.categoryId else { continue }
                 counts[categoryId, default: 0] += 1
+                // 本月花在这个分类上的钱：只算支出，退款已经冲减过 amountMinor。
+                if txn.type == .expense, txn.source != .reimbursement,
+                   let monthRange, monthRange.contains(txn.occurredAt) {
+                    amounts[categoryId, default: 0] += txn.amountMinor
+                }
             }
             usageCache = counts
+            monthAmountCache = amounts
         }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -96,7 +105,12 @@ struct CategoryManageView: View {
                             Text(category.name)
                                 .foregroundStyle(.primary)
                             Spacer()
-                            if let count = usage[category.id], count > 0 {
+                            if let amount = monthAmountCache[category.id], amount > 0 {
+                                Text("本月 \(Money.format(amount))")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .monospacedDigit()
+                            } else if let count = usage[category.id], count > 0 {
                                 Text("\(count)")
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)
