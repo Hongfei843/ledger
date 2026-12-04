@@ -291,11 +291,13 @@ struct MonthlyReportView: View {
                 // 日均参考线：叠一条虚线，回答「这个月平均一天花多少」，比只看柱子更好读。
                 // 空月不画，否则会贴着 0 轴画一条没意义的线。
                 if report.expenseMinor > 0 {
-                    RuleMark(y: .value("日均", Double(report.expenseMinor) / 100 / Double(max(report.days.count, 1))))
+                    // 分母用「本月已经过去的天数」而不是「有记账的天数」：
+                    // 只看有记录的天会把日均抬高（一个月只记 3 天时，除以 3 得到的不是日均而是「记账日均」）。
+                    RuleMark(y: .value("日均", dailyAverage(report)))
                         .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
                         .foregroundStyle(Color.secondary.opacity(0.6))
                         .annotation(position: .top, alignment: .trailing) {
-                            Text(String(format: "日均 ¥%.0f", Double(report.expenseMinor) / 100 / Double(max(report.days.count, 1))))
+                            Text(String(format: "日均 ¥%.0f", dailyAverage(report)))
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                         }
@@ -308,6 +310,16 @@ struct MonthlyReportView: View {
             }
             .frame(height: 130)
         }
+    }
+
+    /// 日均：本月支出 ÷ 已经过去的天数（过去的月份按整月天数算）。
+    private func dailyAverage(_ report: MonthlyReport) -> Double {
+        let average = StatsEngine.dailyAverage(
+            expenseMinor: report.expenseMinor,
+            monthStart: report.monthStart,
+            now: Date()
+        )
+        return average / 100
     }
 
     private func topExpensesSection(_ report: MonthlyReport) -> some View {
