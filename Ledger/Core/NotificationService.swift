@@ -153,13 +153,13 @@ enum NotificationService {
         let calendar = AppCalendar.gregorian
         for account in accounts where account.deletedAt == nil && account.type.isCreditLike {
             guard let billDay = account.billDay, billDay >= 1 else { continue }
-            let cycle = CreditCardCycle(billDay: billDay, dueDay: account.dueDay ?? 20)
-            guard let bill = cycle.latestBillDate(reference: Date()) else { continue }
-
-            var fire = calendar.date(byAdding: .day, value: 1, to: bill) ?? bill
-            if fire <= Date() {
-                fire = calendar.date(byAdding: .month, value: 1, to: fire) ?? fire
-            }
+            // 日期算术全在 BillIssuedReminderPlanner 里（可单测）：出账日次日 9:00，过了就顺延一个月。
+            guard let fire = BillIssuedReminderPlanner.fireDate(
+                billDay: billDay,
+                dueDay: account.dueDay ?? 20,
+                now: Date(),
+                calendar: calendar
+            ) else { continue }
 
             let content = UNMutableNotificationContent()
             content.title = "账单已出：\(account.name)"
