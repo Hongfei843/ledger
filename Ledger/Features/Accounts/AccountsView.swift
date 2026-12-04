@@ -155,7 +155,9 @@ struct AccountsView: View {
                     Text(monthDelta == 0 ? subtitle : subtitle + " · 本月 " + signedDelta(monthDelta))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
-                } else if monthDelta != 0 {
+                } else {
+                    // 副标题为空（账户名就是类型名）时也要显示一行「本月」，
+                    // 否则同一张卡里有的行两行、有的行一行，滚动时右边金额会跳。
                     Text("本月 " + signedDelta(monthDelta))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
