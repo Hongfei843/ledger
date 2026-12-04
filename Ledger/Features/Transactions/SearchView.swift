@@ -28,6 +28,28 @@ struct SearchView: View {
         }
     }
 
+    /// 搜索结果按日分组：同一天一笔一笔连读，比一长条平铺好扫。
+    private var grouped: [SearchDayGroup] {
+        let calendar = AppCalendar.gregorian
+        var order: [Date] = []
+        var buckets: [Date: [Txn]] = [:]
+        for txn in results.prefix(300) {
+            let day = calendar.startOfDay(for: txn.occurredAt)
+            if buckets[day] == nil {
+                buckets[day] = []
+                order.append(day)
+            }
+            buckets[day]?.append(txn)
+        }
+        return order.map { day in
+            let txns = buckets[day] ?? []
+            let expense = txns
+                .filter { $0.type == .expense && $0.deletedAt == nil }
+                .reduce(Int64(0)) { $0 + $1.amountMinor }
+            return SearchDayGroup(day: day, txns: txns, expenseMinor: expense)
+        }
+    }
+
     private var refundTotal: Int64 {
         results.filter { RefundService.isRefund($0) }.reduce(Int64(0)) { $0 + $1.amountMinor }
     }
@@ -77,17 +99,34 @@ struct SearchView: View {
                 }
             }
 
-            Section {
-                if results.isEmpty {
+            if results.isEmpty {
+                Section {
                     Text(criteria.isActive ? "没有匹配的记录" : "输入关键词，或点上面的筛选项")
                         .foregroundStyle(.secondary)
                 }
-                ForEach(results.prefix(200), id: \.id) { txn in
-                    NavigationLink {
-                        TxnDetailView(txn: txn)
-                    } label: {
-                        row(txn)
+            }
+            ForEach(grouped, id: \.day) { group in
+                Section {
+                    ForEach(group.txns, id: \.id) { txn in
+                        NavigationLink {
+                            TxnDetailView(txn: txn)
+                        } label: {
+                            row(txn)
+                        }
                     }
+                } header: {
+                    HStack(spacing: Theme.Spacing.xs) {
+                        Text(AppCalendar.dayTitle(group.day)).font(.caption).foregroundStyle(.secondary)
+                        Text("·").font(.caption2).foregroundStyle(.tertiary)
+                        Text("\(group.count) 笔").font(.caption2).foregroundStyle(.tertiary)
+                        if group.expenseMinor > 0 {
+                            Text("· 支出 \(Money.format(group.expenseMinor))")
+                                .font(.caption2)
+                                .monospacedDigit()
+                                .foregroundStyle(.tertiary)
+                        }
+                    }
+                    .textCase(nil)
                 }
             }
         }
@@ -298,4 +337,14 @@ struct SearchView: View {
                 .foregroundStyle(txn.type == .income ? Theme.income : .primary)
         }
     }
+}
+
+/// 搜索结果的按日分组。
+private struct SearchDayGroup: Identifiable {
+    let day: Date
+    let txns: [Txn]
+    let expenseMinor: Int64
+
+    var id: Date { day }
+    var count: Int { txns.count }
 }
