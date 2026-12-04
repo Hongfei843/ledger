@@ -376,6 +376,27 @@ struct PremiumEmptyState: View {
     }
 }
 
+/// 列表里的「这段没有内容」：统一字号、统一左内边距，不再各页各写一个 Text("暂无")。
+struct LedgerEmptyRow: View {
+    let text: String
+    var symbol: String? = nil
+
+    var body: some View {
+        HStack(spacing: Theme.Spacing.s) {
+            if let symbol {
+                Image(systemName: symbol)
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+            }
+            Text(text)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        }
+        .padding(.vertical, Theme.Spacing.s)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 /// 状态徽标：全 App 统一的胶囊小标签（草稿 / 已结清 / 退款 / 口径等）。
 struct LedgerBadge: View {
     let text: String

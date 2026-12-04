@@ -97,7 +97,7 @@ struct ClaimDetailView: View {
 
             Section("条目") {
                 if items.isEmpty {
-                    Text("还没有关联的支出").foregroundStyle(.secondary)
+                    LedgerEmptyRow(text: "还没有关联的支出", symbol: "tray")
                 }
                 ForEach(items, id: \.id) { item in
                     HStack {

@@ -111,7 +111,7 @@ struct ClaimListView: View {
 
                 Section("已完成") {
                     if snap.closedClaims.isEmpty {
-                        Text("暂无").font(.caption).foregroundStyle(.secondary)
+                        LedgerEmptyRow(text: "还没有已完成的报销单", symbol: "checkmark.circle")
                     }
                     ForEach(snap.closedClaims, id: \.id) { claim in
                         NavigationLink {

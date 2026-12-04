@@ -99,7 +99,7 @@ struct DebtListView: View {
     private func section(title: String, items: [Debt]) -> some View {
         Section(title) {
             if items.isEmpty {
-                Text("暂无").foregroundStyle(.secondary)
+                LedgerEmptyRow(text: "暂无已结清记录", symbol: "checkmark.circle")
             }
             ForEach(items, id: \.id) { debt in
                 Button {

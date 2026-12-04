@@ -82,7 +82,7 @@ struct AccountDetailView: View {
 
             Section("最近流水") {
                 if liveTxns.isEmpty {
-                    Text("暂无").foregroundStyle(.secondary)
+                    LedgerEmptyRow(text: "这个账户还没有流水", symbol: "tray")
                 }
                 ForEach(liveTxns.prefix(20), id: \.id) { txn in
                     NavigationLink {

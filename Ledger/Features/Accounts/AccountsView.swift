@@ -30,7 +30,7 @@ struct AccountsView: View {
             Section("资产") {
                 let items = activeAccounts.filter { !$0.type.isLiability }
                 if items.isEmpty {
-                    Text("暂无").foregroundStyle(.secondary)
+                    LedgerEmptyRow(text: "还没有账户", symbol: "tray")
                 }
                 ForEach(items, id: \.id) { account in
                     NavigationLink {
@@ -52,7 +52,7 @@ struct AccountsView: View {
             Section("负债") {
                 let items = activeAccounts.filter { $0.type.isLiability }
                 if items.isEmpty {
-                    Text("暂无").foregroundStyle(.secondary)
+                    LedgerEmptyRow(text: "还没有负债账户", symbol: "creditcard")
                 }
                 ForEach(items, id: \.id) { account in
                     NavigationLink {
