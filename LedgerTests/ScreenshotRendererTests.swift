@@ -286,6 +286,7 @@ final class ScreenshotRendererTests: XCTestCase {
             ("10-categories-\(suffix)", withContainer(AnyView(CategoryManageView()))),
             ("17-search-\(suffix)", withContainer(AnyView(SearchView()))),
             ("18-debts-\(suffix)", withContainer(AnyView(DebtListView()))),
+        ("19-year-\(suffix)", withContainer(AnyView(YearOverviewView(year: 2026)))),
             ]
             // 深色只抽查 4 个主力页：整套 20 张的窗口切换是卡死高发区，
             // 光色检查（对比度、卡片层级）在 01/02/05/06 上就够。

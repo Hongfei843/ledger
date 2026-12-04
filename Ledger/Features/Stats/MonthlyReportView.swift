@@ -53,6 +53,14 @@ struct MonthlyReportView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink {
+                    YearOverviewView(year: AppCalendar.gregorian.component(.year, from: monthAnchor))
+                } label: {
+                    Image(systemName: "calendar")
+                }
+                .accessibilityLabel("年度视角")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     ShareLink(item: shareText(report)) {
                         Label("分享文字", systemImage: "text.alignleft")
