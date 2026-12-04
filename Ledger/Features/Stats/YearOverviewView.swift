@@ -27,7 +27,7 @@ struct YearOverviewView: View {
     private var liveClaims: [Claim] { claims.filter { $0.deletedAt == nil && bookMatches($0.bookId) } }
     private var liveCategories: [Category] { categories.filter { bookMatches($0.bookId) } }
 
-    private var interval: DateInterval { Self.yearInterval(year) }
+    private var interval: DateInterval { StatsEngine.yearInterval(year) }
 
     private var summary: StatsSummary {
         StatsEngine.summary(range: interval, caliber: .cashFlow, txns: liveTxns, claims: liveClaims)
@@ -35,7 +35,7 @@ struct YearOverviewView: View {
 
     private var lastYearSummary: StatsSummary {
         StatsEngine.summary(
-            range: Self.yearInterval(year - 1),
+            range: StatsEngine.yearInterval(year - 1),
             caliber: .cashFlow,
             txns: liveTxns,
             claims: liveClaims
@@ -385,10 +385,4 @@ struct YearOverviewView: View {
 
     // MARK: - 工具
 
-    static func yearInterval(_ year: Int) -> DateInterval {
-        let calendar = AppCalendar.gregorian
-        let start = calendar.date(from: DateComponents(year: year, month: 1, day: 1)) ?? Date()
-        let end = calendar.date(from: DateComponents(year: year + 1, month: 1, day: 1)) ?? start
-        return DateInterval(start: start, end: end)
-    }
 }

@@ -92,6 +92,14 @@ struct CategoryBreakdown {
 
 /// 统计引擎：所有口径由同一个入口按参数切换，不写多套查询。
 enum StatsEngine {
+    /// 某个自然年的区间：1 月 1 日 00:00 到次年 1 月 1 日 00:00。
+    /// 抽到引擎里是为了能单测——闰年、跨年边界这类错，界面上只表现为「数字差一点」。
+    static func yearInterval(_ year: Int, calendar: Calendar = AppCalendar.gregorian) -> DateInterval {
+        let start = calendar.date(from: DateComponents(year: year, month: 1, day: 1)) ?? Date()
+        let end = calendar.date(from: DateComponents(year: year + 1, month: 1, day: 1)) ?? start
+        return DateInterval(start: start, end: end)
+    }
+
     /// 日均支出：本期支出 ÷ 已经过去的天数。
     /// 过去的月份按整月天数算；未来月份按 1 天算（避免除零）。
     static func dailyAverage(
