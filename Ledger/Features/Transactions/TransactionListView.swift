@@ -19,6 +19,8 @@ struct TransactionListView: View {
     @State private var showEntry = false
     @State private var editingTxn: Txn?
     @State private var period = PeriodRange()
+    /// 账户筛选：只看某一张卡（转出、转入都算这张卡）。nil = 全部账户。
+    @State private var accountFilter: UUID?
     @State private var showCustomRange = false
     @State private var didRestorePeriod = false
     @State private var customStart = Date()
@@ -88,11 +90,15 @@ struct TransactionListView: View {
             }
         }
 
+        // 账户筛选只作用于「本页的流水口径」：分组、本期合计、昨日、环比、7 天条都跟着它走，
+        // 净资产与到期提醒这类跨账户信息仍然按全量算。
+        let scoped = filteredByAccount(live)
+
         var yesterdayMinor: Int64 = 0
         if let yesterday = calendar.date(byAdding: .day, value: -1, to: Date()) {
             let start = calendar.startOfDay(for: yesterday)
             let end = calendar.date(byAdding: .day, value: 1, to: start) ?? start
-            yesterdayMinor = TxnGrouping.totals(txns: live, interval: DateInterval(start: start, end: end)).expenseMinor
+            yesterdayMinor = TxnGrouping.totals(txns: scoped, interval: DateInterval(start: start, end: end)).expenseMinor
         }
 
         // 环比只在月视图用到；非月视图不白算一遍上月支出。
@@ -114,13 +120,13 @@ struct TransactionListView: View {
             let start = calendar.startOfDay(for: day)
             let end = calendar.date(byAdding: .day, value: 1, to: start) ?? start
             recentDaily.append(
-                TxnGrouping.totals(txns: live, interval: DateInterval(start: start, end: end)).expenseMinor
+                TxnGrouping.totals(txns: scoped, interval: DateInterval(start: start, end: end)).expenseMinor
             )
         }
 
         return Snapshot(
-            groups: TxnGrouping.groups(txns: live, interval: interval),
-            totals: TxnGrouping.totals(txns: live, interval: interval),
+            groups: TxnGrouping.groups(txns: scoped, interval: interval),
+            totals: TxnGrouping.totals(txns: scoped, interval: interval),
             yesterdayExpenseMinor: yesterdayMinor,
             previousExpenseMinor: previousMinor,
             refundedByTxnId: refunded,
@@ -135,6 +141,17 @@ struct TransactionListView: View {
             ).netWorthMinor,
             recentDaily: recentDaily
         )
+    }
+
+    /// 只看某个账户（含它作为转出/转入方）的流水。
+    private func filteredByAccount(_ items: [Txn]) -> [Txn] {
+        TxnGrouping.filter(items, accountId: accountFilter)
+    }
+
+    /// 当前筛选的账户（顶部栏与卡片标题用）
+    private var filterAccount: Account? {
+        guard let accountFilter else { return nil }
+        return accounts.first { $0.id == accountFilter }
     }
 
     /// 超过 30 天没对账、且确实有钱进出的账户
@@ -201,7 +218,7 @@ struct TransactionListView: View {
     /// 缓存键是「期间 + 本账本 + 流水条数与最新写入时间」，任何一笔改动都会让它失效。
     private var snapshotKey: String {
         let stamp = allTxns.reduce(0.0) { $0 + $1.updatedAt.timeIntervalSince1970 }
-        return "\(period.kind.rawValue)|\(Int(period.anchor.timeIntervalSince1970))|\(currentBookRaw)|\(allTxns.count)|\(stamp)|\(loans.count)|\(statements.count)"
+        return "\(period.kind.rawValue)|\(Int(period.anchor.timeIntervalSince1970))|\(currentBookRaw)|\(allTxns.count)|\(stamp)|\(loans.count)|\(statements.count)|\(accountFilter?.uuidString ?? "all")"
     }
 
     var body: some View {
@@ -485,6 +502,8 @@ struct TransactionListView: View {
 
     private var trailingToolbar: some View {
         HStack(spacing: Theme.Spacing.s) {
+            accountFilterMenu
+
             PhotosPicker(selection: $screenshotItem, matching: .images, photoLibrary: .shared()) {
                 if isScreenshotBusy {
                     ProgressView()
@@ -510,6 +529,34 @@ struct TransactionListView: View {
         }
         .foregroundStyle(Theme.accent)
         .toolbarCapsuleStyle()
+    }
+
+    /// 账户筛选：选了某张卡之后，本页的合计、分组、环比都只看这张卡。
+    private var accountFilterMenu: some View {
+        Menu {
+            Button {
+                accountFilter = nil
+            } label: {
+                Label("全部账户", systemImage: accountFilter == nil ? "checkmark" : "tray.full")
+            }
+            let selectable = accounts.filter { $0.deletedAt == nil && !$0.isSystem && bookMatches($0.bookId) }
+            if !selectable.isEmpty {
+                Divider()
+                ForEach(selectable, id: \.id) { account in
+                    Button {
+                        accountFilter = account.id
+                    } label: {
+                        Label(account.displayName, systemImage: accountFilter == account.id ? "checkmark" : "creditcard")
+                    }
+                }
+            }
+        } label: {
+            Image(systemName: filterAccount == nil ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
+                .font(.system(size: 15, weight: .semibold))
+                .frame(width: 36, height: Theme.Layout.toolbarControlHeight)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel(filterAccount.map { "只看" + $0.displayName } ?? "筛选账户")
     }
 
     // MARK: - 周期切换
@@ -654,7 +701,7 @@ struct TransactionListView: View {
         let netWorth = snap.netWorthMinor
         return VStack(alignment: .leading, spacing: Theme.Spacing.m) {
             HStack {
-                Text(periodCardTitle)
+                Text(filterAccount.map { "\($0.displayName) · " } ?? "" + periodCardTitle)
                     .font(.caption.weight(.semibold))
                     .tracking(1.2)
                     .foregroundStyle(.white.opacity(0.62))

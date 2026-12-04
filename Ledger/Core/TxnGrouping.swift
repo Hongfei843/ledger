@@ -49,6 +49,13 @@ enum TxnGrouping {
         }
     }
 
+    /// 按账户筛选：转出账户与转入账户都算「这张卡的流水」。
+    /// 抽在这里是为了单测——视图里的过滤很容易把转账的另一条腿漏掉。
+    static func filter(_ txns: [Txn], accountId: UUID?) -> [Txn] {
+        guard let accountId else { return txns }
+        return txns.filter { $0.accountId == accountId || $0.counterAccountId == accountId }
+    }
+
     /// 区间净支出 / 收入 / 退款，与 `groups` 同源，供概要卡片使用。
     struct PeriodTotals {
         let expenseMinor: Int64
