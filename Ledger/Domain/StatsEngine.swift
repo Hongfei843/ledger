@@ -55,6 +55,23 @@ struct CategorySlice: Identifiable {
     let count: Int
 }
 
+/// 环形图点选：把「落在环上的累计金额」换算成分类下标。
+/// 抽成纯函数是为了能单测——不然这段逻辑只能靠肉眼看图。
+enum StatsChartMath {
+    /// - Parameters:
+    ///   - angle: Chart 的 `chartAngleSelection` 给出的累计值（与 `.value("金额", …)` 同单位）
+    ///   - values: 各分类的金额，顺序与图上扇区一致
+    static func sliceIndex(at angle: Double?, values: [Int64]) -> Int? {
+        guard let angle, !values.isEmpty, angle > 0 else { return nil }
+        var running: Double = 0
+        for (index, value) in values.enumerated() {
+            running += Double(max(value, 0))
+            if angle <= running { return index }
+        }
+        return values.count - 1
+    }
+}
+
 struct MonthBucket: Identifiable {
     let id: String
     let monthStart: Date

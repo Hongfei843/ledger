@@ -9,7 +9,10 @@ struct StatsView: View {
     @AppStorage(BookScope.key) private var currentBookRaw = ""
 
     @State private var monthAnchor = Date()
+    /// 口径记在本地：上次看的是「个人消费 / 现金流 / 垫付」，下次进来还是它。
+    @AppStorage("stats.lastCaliber") private var lastCaliberRaw = StatsCaliber.personal.rawValue
     @State private var caliber: StatsCaliber = .personal
+    @State private var selectedSliceIndex: Int?
     /// 趋势卡看几个月：6 个月够看节奏，12 个月够看年度。
     @State private var trendMonths = 6
     /// 统计页快照（口径汇总 + 洞察 + 趋势）比较重，切页时父视图重排会让 body 再算一遍。
@@ -168,6 +171,14 @@ struct StatsView: View {
             .toolbar(.hidden, for: .navigationBar)
         }
         .task(id: snapshotKey) { cachedSnap = makeSnapshot() }
+        .onAppear {
+            if let saved = StatsCaliber(rawValue: lastCaliberRaw), saved != caliber {
+                caliber = saved
+            }
+        }
+        .onChange(of: caliber) { _, newValue in
+            lastCaliberRaw = newValue.rawValue
+        }
     }
 
     /// 与明细页一致的顶部栏：左上角月份切换，右上角月报，中间一栏标题。
@@ -437,6 +448,7 @@ struct StatsView: View {
                         angularInset: 1.5
                     )
                     .foregroundStyle(categoryColor(for: slice, in: snap))
+                    .opacity(isDimmed(index, in: snap) ? 0.45 : 1)
                     .annotation(position: .overlay) {
                         let ratio = snap.percentBase > 0 ? Double(slice.amountMinor) / Double(snap.percentBase) : 0
                         if ratio >= 0.08 {
@@ -447,10 +459,22 @@ struct StatsView: View {
                     }
                 }
                 .frame(height: 170)
+                .chartAngleSelection(value: $selectedAngle)
+                .onChange(of: selectedAngle) { _, angle in
+                    withAnimation(Theme.Motion.quick) {
+                        selectedSliceIndex = StatsChartMath.sliceIndex(
+                            at: angle,
+                            values: snap.chartSlices.map { $0.amountMinor }
+                        )
+                    }
+                }
                 .overlay {
                     VStack(spacing: 2) {
-                        Text("合计").font(.caption2).foregroundStyle(.secondary)
-                        Text(Money.format(snap.totalExpense))
+                        Text(selectedSlice(in: snap)?.name ?? "合计")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                        Text(Money.format(selectedSlice(in: snap)?.amountMinor ?? snap.totalExpense))
                             .font(Theme.Fonts.amountM)
                             .monospacedDigit()
                     }
@@ -494,6 +518,18 @@ struct StatsView: View {
                 }
             }
         }
+    }
+
+    @State private var selectedAngle: Double?
+
+    private func selectedSlice(in snap: Snapshot) -> CategorySlice? {
+        guard let index = selectedSliceIndex, snap.chartSlices.indices.contains(index) else { return nil }
+        return snap.chartSlices[index]
+    }
+
+    private func isDimmed(_ index: Int, in snap: Snapshot) -> Bool {
+        guard let selectedSliceIndex else { return false }
+        return index != selectedSliceIndex
     }
 
     private func categoryColor(for slice: CategorySlice, in snap: Snapshot) -> Color {
