@@ -202,7 +202,7 @@ struct YearOverviewView: View {
 
     private var monthChart: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-            LedgerSectionLabel("按月分布")
+            LedgerSectionLabel(title: "按月分布")
             if monthly.contains(where: { $0.expenseMinor > 0 }) {
                 Chart(monthly) { bucket in
                     BarMark(
@@ -248,7 +248,7 @@ struct YearOverviewView: View {
 
     private var categorySection: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-            LedgerSectionLabel("全年花得最多")
+            LedgerSectionLabel(title: "全年花得最多")
             if topCategories.isEmpty {
                 Text("还没有可统计的分类")
                     .font(.caption)
