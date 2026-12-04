@@ -18,6 +18,7 @@ struct ImportView: View {
     @State private var fileName = ""
     @State private var errorMessage: String?
     @State private var summary: ImportSummary?
+    @State private var lastReceipt: ImportReceipt? = ImportReceipt.load()
     @State private var defaultAccountId: UUID?
     @State private var isWorking = false
     /// 刚才解析成功、导入完成后要从容器里清掉的那一份
@@ -74,7 +75,32 @@ struct ImportView: View {
     private var incomeTotal: Int64 { externalRows.filter { $0.kind == .income }.reduce(0) { $0 + abs($1.amountMinor) } }
 
     var body: some View {
+        content
+            .task { lastReceipt = ImportReceipt.load() }
+    }
+
+    /// 上次导入的回执条：放进第一屏，方便和银行/支付宝合计对一眼。
+    @ViewBuilder
+    private var receiptSection: some View {
+        if let lastReceipt {
+            Section {
+                VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                    Text("上次导入")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Text(lastReceipt.text)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 2)
+            }
+        }
+    }
+
+    private var content: some View {
         Form {
+            receiptSection
+
             Section {
                 Button {
                     showPicker = true
@@ -474,6 +500,7 @@ struct ImportView: View {
             )
             summary = result
             errorMessage = nil
+            saveReceipt(from: externalRows, skippedNeutral: externalNeutral, summary: result)
             if let pendingInboxFile {
                 FileInbox.consume(pendingInboxFile)
                 self.pendingInboxFile = nil
@@ -483,6 +510,42 @@ struct ImportView: View {
             errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             Haptics.warning()
         }
+    }
+
+    /// 把这次导入的笔数与合计存成回执：关掉预览后，导入页顶部能看到「上次导了多少」。
+    private func saveReceipt(
+        from rows: [ImportService.ExternalBillRow],
+        skippedNeutral: Int,
+        summary: ImportService.ImportSummary
+    ) {
+        guard !rows.isEmpty else { return }
+        var expenseCount = 0
+        var expenseMinor: Int64 = 0
+        var incomeCount = 0
+        var incomeMinor: Int64 = 0
+        for row in rows where row.kind != nil {
+            if row.kind == .income {
+                incomeCount += 1
+                incomeMinor += row.amountMinor
+            } else {
+                expenseCount += 1
+                expenseMinor += row.amountMinor
+            }
+        }
+        let receipt = ImportReceipt(
+            importedAt: Date(),
+            sourceName: externalSourceName.isEmpty ? "账单" : externalSourceName,
+            inserted: summary.inserted,
+            skippedDuplicate: summary.skippedDuplicate,
+            skippedNeutral: skippedNeutral,
+            expenseCount: expenseCount,
+            expenseMinor: expenseMinor,
+            incomeCount: incomeCount,
+            incomeMinor: incomeMinor,
+            accountsCreated: summary.accountsCreated
+        )
+        receipt.save()
+        lastReceipt = receipt
     }
 
     private func runImport() {

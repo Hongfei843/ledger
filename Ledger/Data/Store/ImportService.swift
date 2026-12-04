@@ -25,6 +25,43 @@ struct ImportSummary {
     }
 }
 
+/// 一次导入的回执：关掉预览之后，还能在导入页看到「上次导了多少、合计多少」。
+/// 用 `UserDefaults` 存 JSON，不落数据库——它只是给人对账用的，不该进备份。
+struct ImportReceipt: Codable, Equatable {
+    var importedAt: Date
+    var sourceName: String
+    var inserted: Int
+    var skippedDuplicate: Int
+    var skippedNeutral: Int
+    var expenseCount: Int
+    var expenseMinor: Int64
+    var incomeCount: Int
+    var incomeMinor: Int64
+    var accountsCreated: Int
+
+    private static let key = "import.lastReceipt"
+
+    static func load() -> ImportReceipt? {
+        guard let data = UserDefaults.standard.data(forKey: key) else { return nil }
+        return try? JSONDecoder().decode(ImportReceipt.self, from: data)
+    }
+
+    func save() {
+        guard let data = try? JSONEncoder().encode(self) else { return }
+        UserDefaults.standard.set(data, forKey: Self.key)
+    }
+
+    /// 「9 月 1 日 14:32 · 支付宝：支出 29 笔 ¥2,930.04 · 收入 6 笔 ¥24,078.00」
+    var text: String {
+        let stamp = DateFormatter.ledgerShort.string(from: importedAt)
+        var parts = ["\(sourceName)：支出 \(expenseCount) 笔 \(Money.format(expenseMinor))",
+                     "收入 \(incomeCount) 笔 \(Money.format(incomeMinor))"]
+        if skippedNeutral > 0 { parts.append("转账 \(skippedNeutral) 条未计入") }
+        if skippedDuplicate > 0 { parts.append("重复 \(skippedDuplicate) 条") }
+        return stamp + " · " + parts.joined(separator: " · ")
+    }
+}
+
 enum ImportError: LocalizedError {
     case invalidDefaultAccount
     case invalidCategory
