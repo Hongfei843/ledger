@@ -58,7 +58,7 @@ struct AccountsView: View {
                     NavigationLink {
                         AccountDetailView(account: account)
                     } label: {
-                        row(account)
+                        row(account, monthDelta: monthDeltas[account.id] ?? 0)
                     }
                     .swipeActions(edge: .trailing) {
                         Button {
