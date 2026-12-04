@@ -288,9 +288,9 @@ final class ScreenshotRendererTests: XCTestCase {
             ("18-debts-\(suffix)", withContainer(AnyView(DebtListView()))),
         ("19-year-\(suffix)", withContainer(AnyView(YearOverviewView(year: 2026)))),
             ]
-            // 深色只抽查 4 个主力页：整套 20 张的窗口切换是卡死高发区，
-            // 光色检查（对比度、卡片层级）在 01/02/05/06 上就够。
-            let darkSubset: Set<String> = ["01-transactions", "02-stats", "05-settings", "06-entry"]
+            // 深色抽查 8 个页：主力五页 + 资产/报销/预算/月报，这几页都有深绿 hero，
+            // 深色模式下的描边与文字对比最容易出问题。
+            let darkSubset: Set<String> = ["01-transactions", "02-stats", "03-assets", "04-claims", "05-settings", "06-entry", "11-budget", "12-monthly-report"]
             for (name, view) in pages {
                 if scheme == .dark {
                     let baseName = name.replacingOccurrences(of: "-dark", with: "")
