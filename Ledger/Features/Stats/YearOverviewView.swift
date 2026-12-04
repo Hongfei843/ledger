@@ -38,6 +38,16 @@ struct YearOverviewView: View {
         )
     }
 
+    /// 与去年同期的对比文案：没有去年数据就说没有，说得出数就算百分比。
+    private var comparisonText: String {
+        let previous = lastYearSummary.expenseMinor
+        guard previous > 0 else {
+            return "\(year - 1) 年没有支出记录"
+        }
+        let ratio = Double(summary.expenseMinor - previous) / Double(previous) * 100
+        return String(format: "对比 %d 年 %+.0f%%", year - 1, ratio)
+    }
+
     /// 1–12 月各一笔支出，用来画柱状图。
     private var monthly: [MonthBucket] {
         let calendar = AppCalendar.gregorian
@@ -166,7 +176,7 @@ struct YearOverviewView: View {
                     .font(.caption2)
                     .foregroundStyle(.white.opacity(0.72))
                 Spacer()
-                Text("对比 \(String(year - 1)) 年")
+                Text(comparisonText)
                     .font(.caption2)
                     .foregroundStyle(.white.opacity(0.6))
             }
