@@ -13,8 +13,8 @@ final class SeedUpgradeTests: XCTestCase {
         let book = Book(name: "旧账本")
         context.insert(book)
         // 模拟 v10 及更早：只有「水费」「餐饮」，没有「水电燃气 / 订阅 / 闲置」。
-        context.insert(Category(bookId: book.id, name: "水费", kind: .expense, colorHex: "5B7C99"))
-        context.insert(Category(bookId: book.id, name: "餐饮", kind: .expense, colorHex: "B4644A"))
+        context.insert(Ledger.Category(bookId: book.id, name: "水费", kind: .expense, colorHex: "5B7C99"))
+        context.insert(Ledger.Category(bookId: book.id, name: "餐饮", kind: .expense, colorHex: "B4644A"))
         try context.save()
 
         SeedData.seedCategoriesIfNeeded(context: context, bookId: book.id)
