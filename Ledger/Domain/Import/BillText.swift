@@ -73,6 +73,11 @@ enum BillText {
     }
 
     /// 商户/对方名同样要清洗：`/` 与广告文案都不该出现在「商户」里。
+    /// 形如「」「/」「-」「./」「无」的占位值，展示层直接当作没有。
+    static func isPlaceholder(_ value: String) -> Bool {
+        placeholders.contains(value.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
     static func composePayee(_ parts: [String?]) -> String? {
         // 先按正常规则清洗；全被广告词吃掉时再退一步找品牌名。
         if let note = composeNote(parts) { return note }

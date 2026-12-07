@@ -178,6 +178,8 @@ struct StatsView: View {
         }
         .onChange(of: caliber) { _, newValue in
             lastCaliberRaw = newValue.rawValue
+            // 换口径后金额构成完全变了，旧的选中下标没有意义，越界还会读错数。
+            selectedSliceIndex = nil
         }
     }
 

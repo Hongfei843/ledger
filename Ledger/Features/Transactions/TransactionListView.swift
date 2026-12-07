@@ -1134,7 +1134,7 @@ struct TxnRow: View {
     }
 
     private var primaryTitle: String {
-        if let payee = txn.payee, !payee.isEmpty { return payee }
+        if let payee = txn.payee, !payee.isEmpty, !BillText.isPlaceholder(payee) { return payee }
         return category?.name ?? txn.type.displayName
     }
 
@@ -1149,7 +1149,9 @@ struct TxnRow: View {
         if txn.payee?.isEmpty == false, let categoryName = category?.name {
             parts.append(categoryName)
         }
-        if let note = SeedData.strippingSubcategoryTag(txn.note), !note.isEmpty {
+        if let note = SeedData.strippingSubcategoryTag(txn.note),
+           !note.isEmpty,
+           !BillText.isPlaceholder(note) {
             parts.append(note)
         }
         if refundedMinor > 0 {
