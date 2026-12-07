@@ -19,7 +19,7 @@ final class ScreenshotRendererTests: XCTestCase {
     // MARK: - 造数
 
     @MainActor
-    private func makeSeededContainer() -> (container: ModelContainer, sampleTxn: Txn, credit: Account) {
+    private func makeSeededContainer() -> (container: ModelContainer, sampleTxn: Txn, credit: Account, category: Ledger.Category) {
         let container = ModelContainerFactory.preview()
         let context = container.mainContext
         SeedData.bootstrapIfNeeded(context: context)
@@ -152,7 +152,9 @@ final class ScreenshotRendererTests: XCTestCase {
         try? context.save()
 
         let sampleTxn = allTxns.first { $0.type == .expense && $0.categoryId != nil && $0.refundOfTxnId == nil }!
-        return (container, sampleTxn, credit)
+        let allCategories = (try? context.fetch(FetchDescriptor<Ledger.Category>())) ?? []
+        let sampleCategory = allCategories.first { $0.id == sampleTxn.categoryId } ?? allCategories[0]
+        return (container, sampleTxn, credit, sampleCategory)
     }
 
     // MARK: - 渲染
@@ -224,7 +226,7 @@ final class ScreenshotRendererTests: XCTestCase {
 
     @MainActor
     func testRenderPreviewScreens() {
-        let (container, sampleTxn, creditAccount) = makeSeededContainer()
+        let (container, sampleTxn, creditAccount, sampleCategory) = makeSeededContainer()
         var results: [(String, Bool)] = []
 
         func tabPage(_ tab: LedgerTab, _ content: AnyView) -> AnyView {
@@ -287,6 +289,7 @@ final class ScreenshotRendererTests: XCTestCase {
             ("17-search-\(suffix)", withContainer(AnyView(SearchView()))),
             ("18-debts-\(suffix)", withContainer(AnyView(DebtListView()))),
         ("19-year-\(suffix)", withContainer(AnyView(YearOverviewView(year: 2026)))),
+            ("20-category-\(suffix)", withContainer(AnyView(CategoryTxnListView(categoryId: sampleCategory.id, range: AppCalendar.monthInterval(containing: Date()), title: sampleCategory.name, caliber: .cashFlow)))),
             ]
             // 深色抽查 8 个页：主力五页 + 资产/报销/预算/月报，这几页都有深绿 hero，
             // 深色模式下的描边与文字对比最容易出问题。
