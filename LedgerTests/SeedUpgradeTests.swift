@@ -19,7 +19,7 @@ final class SeedUpgradeTests: XCTestCase {
 
         SeedData.seedCategoriesIfNeeded(context: context, bookId: book.id)
 
-        let active = try context.fetch(FetchDescriptor<Category>())
+        let active = try context.fetch(FetchDescriptor<Ledger.Category>())
             .filter { $0.bookId == book.id && $0.deletedAt == nil }
         let names = Set(active.map(\.name))
 
