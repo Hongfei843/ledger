@@ -491,11 +491,11 @@ enum StatsEngine {
         guard !months.isEmpty else { return [] }
         var indexByKey: [String: Int] = [:]
         for (index, month) in months.enumerated() {
-            indexByKey[calendar.monthKey(month)] = index
+            indexByKey[AppCalendar.monthKey(month)] = index
         }
         var out = Array(repeating: Int64(0), count: months.count)
         for txn in txns {
-            guard let index = indexByKey[calendar.monthKey(txn.occurredAt)] else { continue }
+            guard let index = indexByKey[AppCalendar.monthKey(txn.occurredAt)] else { continue }
             out[index] += txn.amountMinor
         }
         return out
