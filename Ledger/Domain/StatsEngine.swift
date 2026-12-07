@@ -58,6 +58,25 @@ struct CategorySlice: Identifiable {
 /// 环形图点选：把「落在环上的累计金额」换算成分类下标。
 /// 抽成纯函数是为了能单测——不然这段逻辑只能靠肉眼看图。
 enum StatsChartMath {
+    /// 环上点按：把屏幕坐标换算成「12 点为 0、顺时针」的角度（0..<2π）。
+    static func clockwiseAngle(dx: Double, dy: Double) -> Double {
+        var angle = atan2(dx, -dy)
+        if angle < 0 { angle += 2 * .pi }
+        return angle
+    }
+
+    /// 按顺时针角度找扇区下标：`values` 顺序与图上扇区一致。
+    static func sliceIndex(atClockwise angle: Double, values: [Int64]) -> Int? {
+        let total = values.reduce(0.0) { $0 + Double(max($1, 0)) }
+        guard total > 0, angle >= 0, angle < 2 * .pi else { return nil }
+        let target = angle / (2 * .pi) * total
+        var running = 0.0
+        for (index, value) in values.enumerated() {
+            running += Double(max(value, 0))
+            if target < running { return index }
+        }
+        return values.count - 1
+    }
     /// - Parameters:
     ///   - angle: Chart 的 `chartAngleSelection` 给出的累计值（与 `.value("金额", …)` 同单位）
     ///   - values: 各分类的金额，顺序与图上扇区一致

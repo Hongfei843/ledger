@@ -460,13 +460,23 @@ struct StatsView: View {
                     }
                 }
                 .frame(height: 170)
-                .chartAngleSelection(value: $selectedAngle)
-                .onChange(of: selectedAngle) { _, angle in
-                    withAnimation(Theme.Motion.quick) {
-                        selectedSliceIndex = StatsChartMath.sliceIndex(
-                            at: angle,
-                            values: snap.chartSlices.map { $0.amountMinor }
-                        )
+                // `chartAngleSelection` 是拖动手势，点一下没有反应；
+                // 这里按扇区角度自己换算：12 点为 0、顺时针累计，点哪段选哪段。
+                .chartOverlay { proxy in
+                    GeometryReader { geo in
+                        Color.clear
+                            .contentShape(Rectangle())
+                            .onTapGesture { location in
+                                guard let plotFrame = proxy.plotFrame else { return }
+                                let frame = geo[plotFrame]
+                                let dx = location.x - frame.midX
+                                let dy = location.y - frame.midY
+                                guard dx * dx + dy * dy > 1 else { return }
+                                selectedSliceIndex = StatsChartMath.sliceIndex(
+                                    atClockwise: StatsChartMath.clockwiseAngle(dx: dx, dy: dy),
+                                    values: snap.chartSlices.map { $0.amountMinor }
+                                )
+                            }
                     }
                 }
                 .overlay {
@@ -545,7 +555,6 @@ struct StatsView: View {
         }
     }
 
-    @State private var selectedAngle: Double?
 
     private func selectedSlice(in snap: Snapshot) -> CategorySlice? {
         guard let index = selectedSliceIndex, snap.chartSlices.indices.contains(index) else { return nil }
@@ -677,6 +686,22 @@ struct StatsView: View {
                 }
             }
             .frame(height: 160)
+            // 趋势柱可点：点哪个月就跳到那个月，省得用顶部箭头一格一格退。
+            .chartOverlay { proxy in
+                GeometryReader { geo in
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .onTapGesture { location in
+                            guard let plotFrame = proxy.plotFrame, !snap.buckets.isEmpty else { return }
+                            let frame = geo[plotFrame]
+                            guard frame.contains(location) else { return }
+                            let step = frame.width / CGFloat(max(snap.buckets.count, 1))
+                            let raw = Int((location.x - frame.minX) / max(step, 1))
+                            let index = min(max(raw, 0), snap.buckets.count - 1)
+                            monthAnchor = snap.buckets[index].monthStart
+                        }
+                }
+            }
         }
         .cardStyle(padding: Theme.Spacing.l)
         .frame(maxWidth: .infinity, alignment: .leading)

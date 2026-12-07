@@ -21,6 +21,7 @@ struct TransactionListView: View {
     @State private var period = PeriodRange()
     /// 账户筛选：只看某一张卡（转出、转入都算这张卡）。nil = 全部账户。
     @State private var accountFilter: UUID?
+    @State private var showSearch = false
     @State private var showCustomRange = false
     @State private var didRestorePeriod = false
     @State private var customStart = Date()
@@ -241,7 +242,9 @@ struct TransactionListView: View {
                 }
             }
             .task(id: snapshotKey) {
-                if cachedSnapshot == nil { cachedSnapshot = makeSnapshot() }
+                // 快照必须随键变化重算：之前只在首次（缓存为空）算一次，
+                // 换月份、换账户筛选都不会生效，表现为「要重启 App 才切换」。
+                cachedSnapshot = makeSnapshot()
             }
             .overlay(alignment: .top) {
                 if let toast {
@@ -307,6 +310,9 @@ struct TransactionListView: View {
             .sheet(isPresented: $showCustomRange) {
                 customRangeSheet
                     .presentationDetents([.height(300)])
+            }
+            .navigationDestination(isPresented: $showSearch) {
+                SearchView()
             }
             .onAppear {
                 if !didRestorePeriod {
@@ -545,14 +551,15 @@ struct TransactionListView: View {
             .disabled(isScreenshotBusy)
             .accessibilityLabel("截图识别记账")
 
-            NavigationLink {
-                SearchView()
+            Button {
+                showSearch = true
             } label: {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 15, weight: .semibold))
                     .frame(width: 40, height: Theme.Layout.toolbarControlHeight)
                     .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
             .accessibilityLabel("搜索")
         }
         .foregroundStyle(Theme.accent)

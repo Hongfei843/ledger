@@ -8,7 +8,9 @@ import Foundation
 /// - 商品与备注经常是同一句话，拼两遍。
 enum BillText {
     /// 各家导出里表示「空」的占位符。
-    private static let placeholders: Set<String> = ["/", "-", "—", "－", "无", "暂无", "n/a", "N/A"]
+    private static let placeholders: Set<String> = [
+        "/", "./", ".", "-", "—", "－", "无", "暂无", "n/a", "N/A"
+    ]
 
     /// 营销/引流文案特征词。命中即整段丢弃——这类文本对记账没有任何信息量。
     private static let advertisementKeywords = [

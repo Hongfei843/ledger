@@ -137,11 +137,15 @@ struct DuplicateReviewView: View {
     }
 
     private var ignoredCount: Int {
-        ignoredRaw.split(separator: "|").filter { !$0.isEmpty }.count
+        ignoredKeys.count
+    }
+
+    private var ignoredKeys: Set<String> {
+        DuplicateIgnoreStore.keys(from: ignoredRaw)
     }
 
     private func recompute() {
-        let ignored = Set(ignoredRaw.split(separator: "|").map(String.init))
+        let ignored = DuplicateIgnoreStore.keys(from: ignoredRaw)
         var buckets: [String: [Txn]] = [:]
         for txn in txns {
             let day = AppCalendar.startOfDay(txn.occurredAt).timeIntervalSince1970
@@ -165,9 +169,7 @@ struct DuplicateReviewView: View {
     }
 
     private func ignore(_ key: String) {
-        var set = Set(ignoredRaw.split(separator: "|").map(String.init))
-        set.insert(key)
-        ignoredRaw = set.joined(separator: "|")
+        ignoredRaw = DuplicateIgnoreStore.adding(key, to: ignoredRaw)
         Haptics.success()
     }
 }

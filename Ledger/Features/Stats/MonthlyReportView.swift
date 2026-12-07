@@ -150,7 +150,8 @@ struct MonthlyReportView: View {
         .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
         .overlay(alignment: .topTrailing) {
             Circle()
-                .strokeBorder(.white.opacity(0.10), lineWidth: 1)
+                .fill(.white.opacity(0.07))
+                .overlay(Circle().strokeBorder(.white.opacity(0.10), lineWidth: 1))
                 .frame(width: 150, height: 150)
                 .offset(x: 52, y: -58)
                 .allowsHitTesting(false)

@@ -17,6 +17,8 @@ struct BillCompareView: View {
     @State private var errorMessage: String?
     @State private var accountId: UUID?
     @State private var toast: String?
+    /// 上一次补录的持久结果：toast 1.8 秒就没了，用户会以为「点了没反应」。
+    @State private var lastAction: String?
     @State private var inboxFiles: [InboxFile] = []
 
     private var targetBookId: UUID? {
@@ -90,6 +92,16 @@ struct BillCompareView: View {
                 }
             } footer: {
                 Text("支持支付宝、微信导出的账单 CSV。比对结果仅限上方所选账户；比对本身不会改动数据，只有点击“全部补录”才会写入。\n\n选择器里点不动的文件，放进「文件 App → 我的 iPhone → 轻账 → 导入」，会自动出现在上面的列表里。")
+            }
+
+            if let lastAction {
+                Section {
+                    Label(lastAction, systemImage: "checkmark.circle.fill")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.income)
+                } header: {
+                    Text("上一次补录")
+                }
             }
 
             if let result {
@@ -301,7 +313,11 @@ struct BillCompareView: View {
     // MARK: - 补录
 
     private func fillMissing(_ items: [BillRow]) {
-        guard let accountId, let bookId = targetBookId else { return }
+        guard let accountId, let bookId = targetBookId else {
+            errorMessage = "还没有选择账户或账本，补录没有执行"
+            Haptics.warning()
+            return
+        }
         do {
             let summary = try ImportService.importBillRows(
                 items,
@@ -312,6 +328,7 @@ struct BillCompareView: View {
             )
             withAnimation {
                 toast = summary.message
+                lastAction = summary.message
             }
             errorMessage = nil
             Haptics.success()
