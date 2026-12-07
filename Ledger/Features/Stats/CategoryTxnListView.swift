@@ -133,6 +133,8 @@ struct CategoryTxnListView: View {
                             AxisValueLabel(format: .dateTime.month())
                         }
                     }
+                    // 最高那根柱会顶到卡片边缘，留 15% 余量再画。
+                    .chartYScale(domain: 0...(Double(recentValues.max() ?? 0) / 100 * 1.15 + 0.01))
                     .chartYAxis(.hidden)
                     .frame(height: 96)
                     .padding(.vertical, Theme.Spacing.xs)
