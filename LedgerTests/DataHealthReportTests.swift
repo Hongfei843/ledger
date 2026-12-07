@@ -219,5 +219,77 @@ final class DataHealthReportTests: XCTestCase {
         XCTAssertFalse(scoped.issues.contains { $0.id == "statement" })
         XCTAssertEqual(scoped.score, 100)
     }
+
+    // MARK: - 升级自检（1.0.422）
+
+    func testOrphanCategoryIsReported() {
+        let account = makeAccount("现金", opening: 1_000)
+        account.lastReconciledAt = now
+        let kept = Ledger.Category(bookId: bookId, name: "餐饮", kind: .expense)
+        let missing = UUID()
+        let txns = [
+            makeTxn(1_000, on: day(-1), categoryId: kept.id, note: "面"),
+            makeTxn(2_000, on: day(-2), categoryId: missing, note: "旧分类")
+        ]
+
+        let report = DataHealthReport.make(
+            txns: txns,
+            accounts: [account],
+            claims: [],
+            statements: [],
+            bookId: bookId,
+            categories: [kept],
+            seedVersion: SeedData.currentVersion,
+            targetSeedVersion: SeedData.currentVersion,
+            now: now
+        )
+
+        let issue = report.issues.first { $0.id == "orphan-category" }
+        XCTAssertNotNil(issue)
+        XCTAssertEqual(issue?.title, "1 笔流水的分类已不存在")
+        XCTAssertEqual(report.score, 99)
+    }
+
+    func testCategoriesNilSkipsOrphanCheck() {
+        let account = makeAccount("现金", opening: 1_000)
+        account.lastReconciledAt = now
+        let txns = [makeTxn(1_000, on: day(-1), categoryId: UUID(), note: "面")]
+
+        let report = DataHealthReport.make(
+            txns: txns,
+            accounts: [account],
+            claims: [],
+            statements: [],
+            bookId: bookId,
+            now: now
+        )
+
+        XCTAssertNil(report.issues.first { $0.id == "orphan-category" })
+        XCTAssertEqual(report.score, 100)
+    }
+
+    func testPendingSeedUpgradeIsReportedWithoutLosingPoints() {
+        let account = makeAccount("现金", opening: 1_000)
+        account.lastReconciledAt = now
+        let kept = Ledger.Category(bookId: bookId, name: "餐饮", kind: .expense)
+        let txns = [makeTxn(1_000, on: day(-1), categoryId: kept.id, note: "面")]
+
+        let report = DataHealthReport.make(
+            txns: txns,
+            accounts: [account],
+            claims: [],
+            statements: [],
+            bookId: bookId,
+            categories: [kept],
+            seedVersion: 9,
+            targetSeedVersion: 11,
+            now: now
+        )
+
+        let issue = report.issues.first { $0.id == "seed-upgrade" }
+        XCTAssertNotNil(issue)
+        XCTAssertEqual(issue?.level, .info)
+        XCTAssertEqual(report.score, 100)
+    }
 }
 

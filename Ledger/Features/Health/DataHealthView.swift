@@ -10,6 +10,7 @@ struct DataHealthView: View {
     @Query private var accounts: [Account]
     @Query private var claims: [Claim]
     @Query private var statements: [Statement]
+    @Query private var allCategories: [Ledger.Category]
     @AppStorage(BookScope.key) private var currentBookRaw = ""
 
     private var report: DataHealthReport {
@@ -18,7 +19,8 @@ struct DataHealthView: View {
             accounts: accounts,
             claims: claims,
             statements: statements,
-            bookId: UUID(uuidString: currentBookRaw)
+            bookId: UUID(uuidString: currentBookRaw),
+            categories: allCategories
         )
     }
 

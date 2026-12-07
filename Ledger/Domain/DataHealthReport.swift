@@ -37,6 +37,9 @@ struct DataHealthReport: Equatable {
         claims: [Claim],
         statements: [Statement],
         bookId: UUID? = nil,
+        categories: [Ledger.Category] = [],
+        seedVersion: Int = SeedData.storedVersion,
+        targetSeedVersion: Int = SeedData.currentVersion,
         now: Date = Date(),
         calendar: Calendar = AppCalendar.gregorian
     ) -> DataHealthReport {
@@ -50,6 +53,18 @@ struct DataHealthReport: Equatable {
         // 账单没有 bookId，只能按「属于本账本的账户」反查
         let accountIds = Set(liveAccounts.map(\.id))
         let liveStatements = statements.filter { $0.deletedAt == nil && accountIds.contains($0.accountId) }
+
+        // 分类表为空时不做孤儿判断：调用方没传分类，不能因此把每笔带分类的流水都算成孤儿。
+        let liveCategoryIds = Set(categories.filter { $0.deletedAt == nil && inBook($0.bookId) }.map(\.id))
+        let orphanTxns: [Txn]
+        if categories.isEmpty {
+            orphanTxns = []
+        } else {
+            orphanTxns = liveTxns.filter { txn in
+                guard txn.type.countsAsCashFlow, let categoryId = txn.categoryId else { return false }
+                return !liveCategoryIds.contains(categoryId)
+            }
+        }
 
         let classifiable = liveTxns.filter { $0.type.countsAsCashFlow }
         let uncategorized = classifiable.filter { $0.categoryId == nil }
@@ -155,6 +170,28 @@ struct DataHealthReport: Equatable {
             ))
         }
 
+        if !orphanTxns.isEmpty {
+            issues.append(DataHealthIssue(
+                id: "orphan-category",
+                title: "\(orphanTxns.count) 笔流水的分类已不存在",
+                detail: "这些记录会显示成「未分类」；可以在分类管理里重建同名分类，或逐笔改分类",
+                symbol: "questionmark.folder",
+                level: .warning,
+                route: .categories
+            ))
+        }
+
+        if seedVersion < targetSeedVersion {
+            issues.append(DataHealthIssue(
+                id: "seed-upgrade",
+                title: "分类表还是旧版本（v\(seedVersion)）",
+                detail: "最新是 v\(targetSeedVersion)；下次启动会自动合并旧分类、补齐新分类，不用手动处理",
+                symbol: "arrow.triangle.2.circlepath",
+                level: .info,
+                route: .categories
+            ))
+        }
+
         if issues.isEmpty && !liveTxns.isEmpty {
             issues.append(DataHealthIssue(
                 id: "ok",
@@ -172,6 +209,7 @@ struct DataHealthReport: Equatable {
         if !openStatements.isEmpty { score -= 10 }
         if unclassifiedRatio > 0.05 { score -= Int(min(25, unclassifiedRatio * 100)) }
         if duplicateGroupCount > 0 { score -= 5 }
+        if !orphanTxns.isEmpty { score -= min(15, orphanTxns.count) }
 
         return DataHealthReport(
             score: max(0, score),
