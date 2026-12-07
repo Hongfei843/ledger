@@ -60,7 +60,7 @@ enum BackupCompatibility {
                 bookId: book.id,
                 type: TxnType(rawValue: item.type) ?? .expense,
                 amountMinor: item.amountMinor,
-                accountId: UUID(uuidString: item.accountId) ?? accounts[0].id,
+                accountId: UUID(uuidString: item.accountId) ?? accounts.first?.id ?? UUID(),
                 occurredAt: parseLegacyDate(item.occurredAt) ?? Date(),
                 categoryId: item.categoryId.flatMap { UUID(uuidString: $0) },
                 note: item.note,

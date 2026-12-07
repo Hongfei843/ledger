@@ -155,7 +155,8 @@ struct DuplicateReviewView: View {
         groups = buckets
             .filter { $0.value.count > 1 && !ignored.contains($0.key) }
             .map { Group(key: $0.key, items: $0.value.sorted { $0.occurredAt < $1.occurredAt }) }
-            .sorted { $0.items[0].occurredAt > $1.items[0].occurredAt }
+            .filter { !$0.items.isEmpty }
+            .sorted { ($0.items.first?.occurredAt ?? .distantPast) > ($1.items.first?.occurredAt ?? .distantPast) }
     }
 
     /// 删除一条后的局部更新：不重算全表，避免几十组重新分组造成卡顿。
