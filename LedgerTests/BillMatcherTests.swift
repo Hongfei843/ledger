@@ -99,7 +99,9 @@ final class BillMatcherTests: XCTestCase {
         XCTAssertEqual(result.missing.count, 1)
     }
 
-    func testDeletedAndNonFlowTransactionsAreIgnored() {
+    func testDeletedIgnoredButTransfersCountAsRecorded() {
+        // 导入会把还款、提现、零钱互转记成转账；这类行如果被当成「没记过」，
+        // 每次比对都会重新报一遍缺，用户看到的就是「导入过的账单还在提示补录」。
         let result = BillMatcher.compare(
             rows: [row(1000, 20)],
             transactions: [
@@ -107,7 +109,7 @@ final class BillMatcherTests: XCTestCase {
                 txn(1000, 20, type: .transfer)
             ]
         )
-        XCTAssertEqual(result.matchedCount, 0)
+        XCTAssertEqual(result.matchedCount, 1)
         XCTAssertEqual(result.missing.count, 1)
         XCTAssertTrue(result.extra.isEmpty)
     }
