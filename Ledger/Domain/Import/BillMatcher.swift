@@ -46,7 +46,12 @@ enum BillMatcher {
             var best: (txn: Txn, gap: Int)?
 
             for txn in live where !used.contains(txn.id) {
-                guard txn.amountMinor == row.amountMinor else { continue }
+                // 转账的符号取决于账户方向（转出为负、转入为正），账单里的还款/提现也一样，
+                // 所以转账只比绝对金额，不要求符号一致。
+                let sameAmount = txn.type == .transfer
+                    ? abs(txn.amountMinor) == abs(row.amountMinor)
+                    : txn.amountMinor == row.amountMinor
+                guard sameAmount else { continue }
                 if txn.type != .transfer {
                     let txnIsIncome = txn.type == .income
                     guard txnIsIncome == row.isIncome else { continue }
