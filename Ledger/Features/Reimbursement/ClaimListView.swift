@@ -165,7 +165,9 @@ struct ClaimListView: View {
             }
             .foregroundStyle(.white.opacity(0.80))
 
-            Text(Money.format(snap.monthPendingMinor))
+            // 大数字取「待提交 + 已提交」：这才是还没回来的钱，和下面三列同源。
+            // monthPendingMinor 是扣过退款的净额，两者口径不同，直接拿它当主数字会和分列对不上。
+            Text(Money.format(snap.draftMinor + snap.submittedMinor))
                 .font(Theme.Fonts.amountXL)
                 .monospacedDigit()
                 .foregroundStyle(.white)
@@ -176,6 +178,12 @@ struct ClaimListView: View {
                 heroColumn("待提交", snap.draftMinor)
                 heroColumn("已提交", snap.submittedMinor)
                 heroColumn("已到账", snap.reimbursedMinor)
+            }
+
+            if snap.monthPendingMinor < snap.draftMinor + snap.submittedMinor {
+                Text("其中已扣退款 \(Money.format(snap.draftMinor + snap.submittedMinor - snap.monthPendingMinor))")
+                    .font(.caption2)
+                    .foregroundStyle(.white.opacity(0.66))
             }
 
             Rectangle()
