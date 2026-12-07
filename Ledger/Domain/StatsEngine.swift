@@ -379,6 +379,38 @@ enum StatsEngine {
         breakdown(range: range, caliber: caliber, txns: txns, claims: claims, categories: categories).slices
     }
 
+    /// 收入来源：按分类汇总本期收入（退款不计入收入来源，它冲减的是支出）。
+    /// 与支出口径无关，三个口径下的收入都是同一份，所以不接收 caliber。
+    static func incomeByCategory(
+        range: DateInterval,
+        txns: [Txn],
+        categories: [Category]
+    ) -> [CategorySlice] {
+        let categoryById = Dictionary(categories.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var buckets: [UUID: (minor: Int64, count: Int)] = [:]
+        for txn in txns {
+            guard txn.deletedAt == nil,
+                  txn.type == .income,
+                  !RefundService.isRefund(txn),
+                  range.contains(txn.occurredAt) else { continue }
+            let key = txn.categoryId ?? uncategorizedId
+            let current = buckets[key] ?? (0, 0)
+            buckets[key] = (current.minor + txn.amountMinor, current.count + 1)
+        }
+        return buckets
+            .map { id, value in
+                CategorySlice(
+                    id: id,
+                    name: categoryById[id]?.name ?? "未分类收入",
+                    emoji: categoryById[id]?.iconEmoji ?? "💰",
+                    colorHex: categoryById[id]?.colorHex ?? "6F757F",
+                    amountMinor: value.minor,
+                    count: value.count
+                )
+            }
+            .filter { $0.amountMinor > 0 }
+            .sorted { $0.amountMinor > $1.amountMinor }
+    }
     /// 分类构成。退款一律冲减「原支出」的分类（原支出不在本期时，冲减额进差额，不凭空消失）；
     /// 分类合计 + 差额 恒等于主卡净支出，避免环形图、排行、下钻三处各算一套。
     static func breakdown(

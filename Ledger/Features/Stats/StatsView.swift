@@ -49,6 +49,8 @@ struct StatsView: View {
         /// 当年累计（1 月 1 日到月底），主卡底部用它回答「今年一共花了多少」。
         let yearSummary: StatsSummary
         let yearInterval: DateInterval
+        /// 收入来源（按分类），只有收入 > 0 时才出卡片。
+        let incomeSlices: [CategorySlice]
     }
 
     private func makeSnapshot() -> Snapshot {
@@ -63,6 +65,7 @@ struct StatsView: View {
         let summary = summaries[caliber]
         let yearInterval = AppCalendar.gregorian.dateInterval(of: .year, for: range.start) ?? range
         let yearSummary = StatsEngine.summary(range: yearInterval, caliber: caliber, txns: txns, claims: claims)
+        let incomeSlices = StatsEngine.incomeByCategory(range: range, txns: txns, categories: categories)
         let breakdown = StatsEngine.breakdown(
             range: range,
             caliber: caliber,
@@ -131,7 +134,8 @@ struct StatsView: View {
             previous: previous,
             previousInterval: previousInterval,
             yearSummary: yearSummary,
-            yearInterval: yearInterval
+            yearInterval: yearInterval,
+            incomeSlices: incomeSlices
         )
     }
 
@@ -576,6 +580,38 @@ struct StatsView: View {
     private func percent(of slice: CategorySlice, in snap: Snapshot) -> Double {
         guard snap.percentBase > 0 else { return 0 }
         return Double(slice.amountMinor) / Double(snap.percentBase) * 100
+    }
+
+
+    /// 收入来源：收入侧没有环图（收入通常就几笔），排行更能看清「钱从哪来」。
+    private func incomeSection(_ snap: Snapshot) -> some View {
+        let total = snap.incomeSlices.reduce(Int64(0)) { $0 + $1.amountMinor }
+        return Group {
+            if total > 0 {
+                VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+                    LedgerSectionHeader(title: "收入来源", detail: Money.format(total))
+                    ForEach(Array(snap.incomeSlices.prefix(5).enumerated()), id: \.element.id) { _, slice in
+                        HStack(spacing: Theme.Spacing.m) {
+                            CategoryIconView(emoji: slice.emoji, name: slice.name, colorHex: slice.colorHex, size: 28)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(slice.name).font(.subheadline)
+                                Text("\(slice.count) 笔").font(.caption2).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Text(Money.format(slice.amountMinor))
+                                .font(.subheadline)
+                                .monospacedDigit()
+                            Text(String(format: "%.0f%%", Double(slice.amountMinor) / Double(total) * 100))
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .frame(width: 36, alignment: .trailing)
+                        }
+                    }
+                }
+                .cardStyle(padding: Theme.Spacing.l)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
     }
 
     private func rankSection(_ snap: Snapshot) -> some View {
