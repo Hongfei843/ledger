@@ -150,7 +150,8 @@ struct ClaimListView: View {
             }
         }
         .task(id: snapshotKey) {
-            if cachedSnapshot == nil { cachedSnapshot = makeSnapshot() }
+            // 同上：条数不变但金额/状态变了时也要刷新，否则报销页数字不跟手。
+            cachedSnapshot = makeSnapshot()
         }
     }
 

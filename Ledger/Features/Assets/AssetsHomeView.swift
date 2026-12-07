@@ -116,7 +116,9 @@ struct AssetsHomeView: View {
             .background(Theme.pageBackground)
             .ledgerTabBarClearance()
             .task(id: snapshotKey) {
-                if cachedTotals == nil { cachedTotals = makeTotals() }
+                // 必须每次都重算：加了流水之后条数会变，但改金额、改账户不会，
+                // 只写 if cachedTotals == nil 的话资产页会一直显示旧数。
+                cachedTotals = makeTotals()
             }
             .navigationTitle("资产")
             .navigationBarTitleDisplayMode(.inline)
