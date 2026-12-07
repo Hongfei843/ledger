@@ -33,4 +33,28 @@ final class SeedUpgradeTests: XCTestCase {
             "老分类要有图标"
         )
     }
+
+    /// 版本号已经是当前值、但账本一条分类都没有（旧数据直接覆盖安装、
+    /// 或从备份恢复时漏了分类）——这时也要补，不能靠版本号挡掉。
+    func testBookWithoutCategoriesIsToppedUpEvenWhenVersionIsCurrent() throws {
+        let container = try ModelContainerFactory.preview()
+        let context = ModelContext(container)
+        let book = Book(name: "未初始化")
+        context.insert(book)
+        try context.save()
+
+        let defaults = UserDefaults.standard
+        let key = "seed.categories.version"
+        let original = defaults.integer(forKey: key)
+        defaults.set(SeedData.currentVersion, forKey: key)
+        defer { defaults.set(original, forKey: key) }
+
+        SeedData.bootstrapIfNeeded(context: context)
+
+        let active = try context.fetch(FetchDescriptor<Ledger.Category>())
+            .filter { $0.bookId == book.id && $0.deletedAt == nil }
+        XCTAssertFalse(active.isEmpty, "版本号已是最新也要给空账本补分类")
+        XCTAssertTrue(active.contains { $0.name == "餐饮" })
+        XCTAssertTrue(active.contains { $0.name == "水电燃气" })
+    }
 }

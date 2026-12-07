@@ -273,12 +273,24 @@ enum SeedData {
         }
 
         let storedVersion = UserDefaults.standard.integer(forKey: versionKey)
-        guard storedVersion < currentVersion else { return }
+        let needsGlobalUpgrade = storedVersion < currentVersion
 
+        // 版本号是全局的，但「这个账本一条分类都没有」说明它还没初始化
+        // （旧数据直接覆盖安装、或从备份恢复时漏了分类）。这种情况不能靠
+        // 版本号挡掉，否则账本会一直停在「没有分类」的状态。
+        let existing = (try? context.fetch(FetchDescriptor<Category>())) ?? []
+        let booksWithCategories = Set(existing.map(\.bookId))
+
+        var didChange = false
         for book in books where book.deletedAt == nil {
-            topUpCategories(context: context, bookId: book.id)
+            if needsGlobalUpgrade || !booksWithCategories.contains(book.id) {
+                topUpCategories(context: context, bookId: book.id)
+                didChange = true
+            }
         }
-        UserDefaults.standard.set(currentVersion, forKey: versionKey)
+        if needsGlobalUpgrade || didChange {
+            UserDefaults.standard.set(currentVersion, forKey: versionKey)
+        }
     }
 
     private static func createDefaultData(context: ModelContext) {
