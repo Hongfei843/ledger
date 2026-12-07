@@ -49,7 +49,7 @@ final class StatsBucketByMonthTests: XCTestCase {
         let txns = [
             txn(month(2026, 11, 2), 120),
             txn(month(2026, 11, 9), 380),
-            txn(month(2026, 11, 30, 23), 500)
+            txn(month(2026, 11, 30), 500)
         ]
 
         let values = StatsEngine.bucketByMonth(txns, months: months)

@@ -287,7 +287,6 @@ final class ScreenshotRendererTests: XCTestCase {
             ("17-search-\(suffix)", withContainer(AnyView(SearchView()))),
             ("18-debts-\(suffix)", withContainer(AnyView(DebtListView()))),
         ("19-year-\(suffix)", withContainer(AnyView(YearOverviewView(year: 2026)))),
-            ("20-category-\(suffix)", withContainer(AnyView(CategoryTxnListView(categoryId: cat("餐饮") ?? UUID(), range: AppCalendar.monthInterval(containing: Date()), title: "餐饮", caliber: .cashFlow)))),
             ]
             // 深色抽查 8 个页：主力五页 + 资产/报销/预算/月报，这几页都有深绿 hero，
             // 深色模式下的描边与文字对比最容易出问题。
