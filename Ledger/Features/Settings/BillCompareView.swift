@@ -43,24 +43,28 @@ struct BillCompareView: View {
                 Button {
                     showPicker = true
                 } label: {
-                    Label(sourceName.isEmpty ? "选择账单 CSV" : sourceName, systemImage: "doc.badge.plus")
+                    HStack(spacing: Theme.Spacing.m) {
+                        LedgerIconTile(symbol: "doc.badge.plus", size: 32, symbolSize: 14)
+                        Text(sourceName.isEmpty ? "选择账单 CSV" : sourceName)
+                            .foregroundStyle(.primary)
+                        Spacer(minLength: 0)
+                    }
                         .font(.callout.weight(.semibold))
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
-                .foregroundStyle(.white)
-                .listRowBackground(Theme.accent)
-                .listRowSeparator(.hidden)
 
                 Button {
                     parseClipboard()
                 } label: {
-                    Label("从剪贴板读取", systemImage: "doc.on.clipboard")
+                    HStack(spacing: Theme.Spacing.m) {
+                        LedgerIconTile(symbol: "doc.on.clipboard", size: 32, symbolSize: 14)
+                        Text("从剪贴板读取")
+                            .foregroundStyle(.primary)
+                        Spacer(minLength: 0)
+                    }
                         .font(.callout.weight(.medium))
                         .frame(maxWidth: .infinity, minHeight: 40)
                 }
-                .foregroundStyle(Theme.accent)
-                .listRowBackground(Theme.accent.opacity(0.10))
-                .listRowSeparator(.hidden)
                 Picker("比对账户", selection: $accountId) {
                     Text("请选择").tag(UUID?.none)
                     ForEach(selectableAccounts, id: \.id) { account in
