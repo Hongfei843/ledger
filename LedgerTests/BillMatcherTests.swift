@@ -110,7 +110,8 @@ final class BillMatcherTests: XCTestCase {
             ]
         )
         XCTAssertEqual(result.matchedCount, 1)
-        XCTAssertEqual(result.missing.count, 1)
+        // 只有一行账单，被转账认掉；被软删的那笔不参与匹配，也不会凭空多出一条漏记。
+        XCTAssertEqual(result.missing.count, 0)
         XCTAssertTrue(result.extra.isEmpty)
     }
 
