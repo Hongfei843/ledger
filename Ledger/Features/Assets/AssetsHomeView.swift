@@ -37,7 +37,10 @@ struct AssetsHomeView: View {
 
     private var snapshotKey: String {
         let stamp = allTxns.reduce(0.0) { $0 + $1.updatedAt.timeIntervalSince1970 }
-        return "\(currentBookRaw)|\(accounts.count)|\(allTxns.count)|\(stamp)|\(loans.count)|\(statements.count)|\(debts.count)"
+        // 账户的改名、类型、「计入净资产」开关都会改变总额，
+        // 只算条数会漏掉这些改动，所以把账户的 updatedAt 也叠进来。
+        let accountStamp = accounts.reduce(0.0) { $0 + $1.updatedAt.timeIntervalSince1970 }
+        return "\(currentBookRaw)|\(accounts.count)|\(accountStamp)|\(allTxns.count)|\(stamp)|\(loans.count)|\(statements.count)|\(debts.count)"
     }
 
     private var totals: Totals { cachedTotals ?? makeTotals() }
