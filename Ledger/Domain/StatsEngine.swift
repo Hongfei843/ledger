@@ -481,6 +481,25 @@ enum StatsEngine {
         guard previous != 0 else { return nil }
         return Double(current - previous) / Double(abs(previous))
     }
+    /// 把已经按口径过滤好的流水按自然月分桶，返回与 months 一一对应的合计。
+    /// 视图侧先决定哪些流水算这个分类，这里只负责分桶，避免两边各写一份月份算术。
+    static func bucketByMonth(
+        _ txns: [Txn],
+        months: [Date],
+        calendar: Calendar = AppCalendar.gregorian
+    ) -> [Int64] {
+        guard !months.isEmpty else { return [] }
+        var indexByKey: [String: Int] = [:]
+        for (index, month) in months.enumerated() {
+            indexByKey[calendar.monthKey(month)] = index
+        }
+        var out = Array(repeating: Int64(0), count: months.count)
+        for txn in txns {
+            guard let index = indexByKey[calendar.monthKey(txn.occurredAt)] else { continue }
+            out[index] += txn.amountMinor
+        }
+        return out
+    }
     static func byMonth(
         months: Int,
         endingAt: Date,
