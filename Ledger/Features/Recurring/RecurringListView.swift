@@ -152,9 +152,10 @@ struct RecurringListView: View {
                     .foregroundStyle(.white.opacity(0.66))
             }
         }
-        .padding(Theme.Spacing.l)
-        // List 行里不撑满会缩成内容宽度，hero 就变成一张窄条；这里强制占满整行。
+        // 先把行撑满，再补内边距，最后铺背景：
+        // 反过来写的话背景只盖住内容宽度，hero 会比下面的卡片窄一截。
         .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Theme.Spacing.l)
         .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
     }
 
