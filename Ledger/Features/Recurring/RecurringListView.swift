@@ -61,6 +61,9 @@ struct RecurringListView: View {
             if !activeRules.isEmpty {
                 Section {
                     fixedSummary
+                        // 行内边距用 20 显式对齐下面卡片：默认值在分组列表里是 16，
+                        // hero 因此比卡片窄一截。
+                        .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 8, trailing: 20))
                         .listRowBackground(Color.clear)
                 }
             }
