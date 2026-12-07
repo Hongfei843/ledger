@@ -86,7 +86,9 @@ struct TxnDetailView: View {
                 refundListSection
             }
 
-            if let note = txn.note, !note.isEmpty {
+            // 导入时遇到「/」「—」这类占位符会存成原样，老数据里也还有；
+        // 这里再挡一层，详情页不留一条只有斜杠的备注。
+        if let note = txn.note, !note.isEmpty, !BillText.isPlaceholder(note) {
                 Section("备注") {
                     Text(note)
                 }
