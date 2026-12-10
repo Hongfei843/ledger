@@ -118,10 +118,8 @@ jobs:
           )
           test -n "$DEVICE_ID" || { echo "ERROR: 未取得模拟器 ID"; exit 1; }
           echo "使用模拟器: $DEVICE_ID"
-          # 先显式启动模拟器：2026-12 有三次 job 卡在测试步 25 分钟以上，其中两次是模拟器
-          # 没起来、xcodebuild 在等它，日志里只有一行 "Waiting for simulator"。
-          xcrun simctl boot "$DEVICE_ID" 2>/dev/null || true
-          xcrun simctl bootstatus "$DEVICE_ID" -b || { echo "ERROR: 模拟器启动失败"; exit 1; }
+          # 说明：2026-12 试过先 simctl boot + bootstatus，结果 bootstatus 在 runner 上整段挂死（436 超时），
+          # 已回退。模拟器起不来时维持原策略：测试步 15 分钟超时 + 重跑一次（433 就是这么过的）。
           xcodebuild test \
             -project Ledger.xcodeproj \
             -scheme Ledger \
