@@ -1102,7 +1102,7 @@ struct TxnRow: View {
                         .lineLimit(1)
                     if txn.isRefund {
                         Text("退款")
-                            .font(.system(size: 9, weight: .semibold))
+                            .font(Theme.Fonts.micro.weight(.semibold))
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1)
                             .background(Theme.income.opacity(0.14), in: Capsule())

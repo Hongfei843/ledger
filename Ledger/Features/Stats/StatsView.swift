@@ -466,6 +466,14 @@ struct StatsView: View {
                     }
                 }
                 .frame(height: 170)
+                // 环形图整体当作一个可读元素：图上的百分比只有颜色区分，读屏必须给文字版。
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("支出构成环形图")
+                .accessibilityValue(
+                    snap.chartSlices.isEmpty
+                    ? "本月没有支出"
+                    : "合计 \(Money.format(snap.totalExpense))，\(snap.chartSlices.count) 个分类"
+                )
                 // `chartAngleSelection` 是拖动手势，点一下没有反应；
                 // 这里按扇区角度自己换算：12 点为 0、顺时针累计，点哪段选哪段。
                 .chartOverlay { proxy in
@@ -512,9 +520,9 @@ struct StatsView: View {
                     } label: {
                         HStack(spacing: 4) {
                             Text("查看「\(category.name)」的 \(slice.count) 笔")
-                                .font(.system(size: 12, weight: .medium))
+                                .font(Theme.Fonts.small.weight(.medium))
                             Image(systemName: "chevron.right")
-                                .font(.system(size: 10, weight: .semibold))
+                                .font(Theme.Fonts.micro.weight(.semibold))
                         }
                         .foregroundStyle(Theme.accent)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -557,6 +565,11 @@ struct StatsView: View {
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
                 }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(slice.name)
+                .accessibilityValue(
+                    "\(Money.format(slice.amountMinor))，占比 \(String(format: "%.0f", percent(of: slice, in: snap)))%"
+                )
             }
         }
     }
@@ -676,6 +689,11 @@ struct StatsView: View {
             }
         }
         .padding(.vertical, 4)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(slice.name)
+        .accessibilityValue(
+            "\(Money.format(slice.amountMinor))，\(slice.count) 笔，占比 \(String(format: "%.0f", ratio * 100))%"
+        )
     }
 
     private func trendSection(_ snap: Snapshot) -> some View {
@@ -696,7 +714,7 @@ struct StatsView: View {
                     HStack(spacing: 2) {
                         Text(trendMonths == 6 ? "6 个月" : "12 个月")
                         Image(systemName: "chevron.down")
-                            .font(.system(size: 9, weight: .semibold))
+                            .font(Theme.Fonts.micro.weight(.semibold))
                     }
                     .font(.caption2.weight(.medium))
                     .foregroundStyle(Theme.accent)
@@ -724,6 +742,13 @@ struct StatsView: View {
                 }
             }
             .frame(height: 160)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(snap.caliber == .advance ? "近 \(trendMonths) 个月垫付趋势" : "近 \(trendMonths) 个月支出趋势")
+            .accessibilityValue(
+                snap.buckets.isEmpty
+                ? "没有数据"
+                : snap.buckets.map { "\(monthLabel($0.monthStart)) \(Money.format($0.expenseMinor))" }.joined(separator: "，")
+            )
             // 趋势柱可点：点哪个月就跳到那个月，省得用顶部箭头一格一格退。
             .chartOverlay { proxy in
                 GeometryReader { geo in

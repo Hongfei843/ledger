@@ -172,6 +172,8 @@ struct RootTabView: View {
         // 五页单独拆成 tabsView：整串修饰符放在一个表达式里会让类型检查超时（CI 225 实测）。
         tabsView
             .tint(Theme.accent)
+            // 系统字号放到极大时会撑坏固定字号的卡片；夹到 accessibility2 为止，既尊重设置又不会散架。
+            .dynamicTypeSize(.xSmall ... .accessibility2)
             // 明细页主卡的「净资产」不再压一层资产总览，直接切到资产 Tab。
             .onChange(of: tabRouter.pending) { _, pending in
                 guard let pending else { return }
