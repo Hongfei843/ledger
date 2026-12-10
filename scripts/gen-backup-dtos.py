@@ -98,7 +98,10 @@ for filename, cls in MODELS:
         if opt:
             out.append(f'        self.{name} = try container.decodeIfPresent({base}.self, forKey: .{name})')
         else:
-            out.append(f'        self.{name} = try container.decodeIfPresent({base}.self, forKey: .{name}) ?? {DEFAULTS[base]}')
+            # bookId 缺失不能现造随机值：那会让记录恢复后不属于任何账本。
+            # 统一落到 BackupSentinel.missingBookId，由 BackupService.restore 并回默认账本。
+            default = 'BackupSentinel.missingBookId' if name == 'bookId' else DEFAULTS[base]
+            out.append(f'        self.{name} = try container.decodeIfPresent({base}.self, forKey: .{name}) ?? {default}')
     out.append('    }')
     out.append('}')
     out.append('')

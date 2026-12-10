@@ -292,25 +292,38 @@ enum BackupService {
 
     @MainActor
     private static func insert(_ backup: LedgerBackup, into context: ModelContext) {
+        // 先确定「这些记录该属于哪个账本」：缺 bookId（哨兵值）或指向不存在的账本时，
+        // 一律并到默认账本（没有默认就用第一个），避免恢复出孤儿记录。
+        var knownBookIds = Set(backup.books.map(\.id))
+        let fallbackBookId: UUID?
+        if backup.books.isEmpty {
+            let book = Book()
+            context.insert(book)
+            knownBookIds.insert(book.id)
+            fallbackBookId = book.id
+        } else {
+            fallbackBookId = backup.books.first(where: { $0.isDefault })?.id ?? backup.books.first?.id
+        }
+        func resolvedBookId(_ id: UUID) -> UUID {
+            if knownBookIds.contains(id) { return id }
+            return fallbackBookId ?? id
+        }
+
         for dto in backup.books { context.insert(dto.makeModel()) }
-        for dto in backup.accounts { context.insert(dto.makeModel()) }
-        for dto in backup.categories { context.insert(dto.makeModel()) }
-        for dto in backup.txns { context.insert(dto.makeModel()) }
-        for dto in backup.claims { context.insert(dto.makeModel()) }
-        for dto in backup.loans { context.insert(dto.makeModel()) }
+        for var dto in backup.accounts { dto.bookId = resolvedBookId(dto.bookId); context.insert(dto.makeModel()) }
+        for var dto in backup.categories { dto.bookId = resolvedBookId(dto.bookId); context.insert(dto.makeModel()) }
+        for var dto in backup.txns { dto.bookId = resolvedBookId(dto.bookId); context.insert(dto.makeModel()) }
+        for var dto in backup.claims { dto.bookId = resolvedBookId(dto.bookId); context.insert(dto.makeModel()) }
+        for var dto in backup.loans { dto.bookId = resolvedBookId(dto.bookId); context.insert(dto.makeModel()) }
         for dto in backup.scheduleItems { context.insert(dto.makeModel()) }
         for dto in backup.statements { context.insert(dto.makeModel()) }
-        for dto in backup.reconciliationRuns { context.insert(dto.makeModel()) }
-        for dto in backup.debts { context.insert(dto.makeModel()) }
+        for var dto in backup.reconciliationRuns { dto.bookId = resolvedBookId(dto.bookId); context.insert(dto.makeModel()) }
+        for var dto in backup.debts { dto.bookId = resolvedBookId(dto.bookId); context.insert(dto.makeModel()) }
         for dto in backup.merchantRules { context.insert(dto.makeModel()) }
         for dto in backup.captureRecords { context.insert(dto.makeModel()) }
-        for dto in backup.recurringRules { context.insert(dto.makeModel()) }
-        for dto in backup.quickTemplates { context.insert(dto.makeModel()) }
-        for dto in backup.budgets ?? [] { context.insert(dto.makeModel()) }
-
-        if backup.books.isEmpty {
-            context.insert(Book())
-        }
+        for var dto in backup.recurringRules { dto.bookId = resolvedBookId(dto.bookId); context.insert(dto.makeModel()) }
+        for var dto in backup.quickTemplates { dto.bookId = resolvedBookId(dto.bookId); context.insert(dto.makeModel()) }
+        for var dto in backup.budgets ?? [] { dto.bookId = resolvedBookId(dto.bookId); context.insert(dto.makeModel()) }
     }
 
     /// 写入失败后的紧急写回：把恢复前的内存副本重新落盘。返回 nil 表示写回成功。
@@ -345,19 +358,34 @@ enum BackupService {
                 summary: counts.summaryText
             )
             let url = folder.appendingPathComponent(name)
-            try encodeEnvelope(envelope).write(to: url, options: .atomic)
+            try writePrivate(encodeEnvelope(envelope), to: url)
             return url
         }
 
         let url = folder.appendingPathComponent("恢复前自动备份-\(fileNameStamp(Date())).json")
-        try encode(current).write(to: url, options: .atomic)
+        try writePrivate(encode(current), to: url)
         return url
     }
 
     static func autoBackupFolder() -> URL {
-        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+        // 放在 App 私有目录，而不是 Documents：Info.plist 开了 UIFileSharingEnabled，
+        // Documents 会出现在「文件」App 里，没设口令时的明文备份就等于随手可读。
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
-        return documents.appendingPathComponent("AutoBackup", isDirectory: true)
+        return base.appendingPathComponent("AutoBackup", isDirectory: true)
+    }
+
+    /// 私有写盘：原子写 + 设备锁定时不可读 + 排除出 iCloud 备份。
+    private static func writePrivate(_ data: Data, to url: URL) throws {
+        try data.write(to: url, options: [.atomic, .completeFileProtection])
+        var target = url
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        do {
+            try target.setResourceValues(values)
+        } catch {
+            // 只是「不要同步到 iCloud」的标记，失败不影响备份本身可用。
+        }
     }
 
     @MainActor

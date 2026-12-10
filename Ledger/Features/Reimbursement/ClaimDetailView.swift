@@ -228,7 +228,7 @@ struct ClaimDetailView: View {
             saveError = "保存失败，已撤销本次改动"
             return
         }
-        let all = (try? context.fetch(FetchDescriptor<Txn>())) ?? []
+        guard let all = BalanceService.fetchAllTransactions(context) else { return }
         BalanceService.refreshAll(accounts: accounts, transactions: all)
         guard PersistenceGuard.save(context, "报销到账") else {
             saveError = "保存失败，已撤销本次改动"

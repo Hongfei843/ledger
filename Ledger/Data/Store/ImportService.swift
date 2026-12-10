@@ -201,8 +201,10 @@ enum ImportService {
             throw ImportError.saveFailed("保存失败，已回滚")
         }
 
-        let allTxns = (try? context.fetch(FetchDescriptor<Txn>())) ?? []
-        let refreshedAccounts = (try? context.fetch(FetchDescriptor<Account>())) ?? []
+        guard let allTxns = BalanceService.fetchAllTransactions(context),
+              let refreshedAccounts = BalanceService.fetchAllAccounts(context) else {
+            throw ImportError.balanceRefreshFailed("读取流水失败，余额未重算（数据已导入，下次打开会自动修正）")
+        }
         BalanceService.refreshAll(accounts: refreshedAccounts, transactions: allTxns)
         do {
             try context.save()
@@ -331,7 +333,9 @@ enum ImportService {
             throw ImportError.saveFailed("保存失败，已回滚")
         }
 
-        let allTxns = (try? context.fetch(FetchDescriptor<Txn>())) ?? []
+        guard let allTxns = BalanceService.fetchAllTransactions(context) else {
+            throw ImportError.balanceRefreshFailed("读取流水失败，余额未重算（数据已导入，下次打开会自动修正）")
+        }
         BalanceService.refreshAll(accounts: accounts, transactions: allTxns)
         do {
             try context.save()
@@ -580,8 +584,10 @@ enum ImportService {
             throw ImportError.saveFailed("保存失败，已回滚")
         }
 
-        let allTxns = (try? context.fetch(FetchDescriptor<Txn>())) ?? []
-        let refreshedAccounts = (try? context.fetch(FetchDescriptor<Account>())) ?? []
+        guard let allTxns = BalanceService.fetchAllTransactions(context),
+              let refreshedAccounts = BalanceService.fetchAllAccounts(context) else {
+            throw ImportError.balanceRefreshFailed("读取流水失败，余额未重算（数据已导入，下次打开会自动修正）")
+        }
         BalanceService.refreshAll(accounts: refreshedAccounts, transactions: allTxns)
         do {
             try context.save()

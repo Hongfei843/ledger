@@ -384,7 +384,7 @@ struct TxnDetailView: View {
         }
         PersistenceGuard.save(context, "保存账单改动")
 
-        let all = (try? context.fetch(FetchDescriptor<Txn>())) ?? []
+        guard let all = BalanceService.fetchAllTransactions(context) else { return }
         BalanceService.refreshAll(accounts: accounts, transactions: all)
         PersistenceGuard.save(context, "保存账单改动")
 

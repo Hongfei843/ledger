@@ -1186,7 +1186,15 @@ struct EntrySheet: View {
     }
 
     private func refreshBalances() {
-        let all = (try? context.fetch(FetchDescriptor<Txn>())) ?? []
+        let all: [Txn]
+        do {
+            all = try context.fetch(FetchDescriptor<Txn>())
+        } catch {
+            // 读不出流水时绝不能按空库重算再落盘：那会把所有账户余额清零（D19/H11）。
+            // 宁可这次不重算，下次打开 App 的启动校准会补上。
+            saveError = "余额暂未重算：读取流水失败，下次打开会自动修正"
+            return
+        }
         BalanceService.refreshAll(accounts: accounts, transactions: all)
         PersistenceGuard.save(context, "保存记账改动")
     }

@@ -162,7 +162,7 @@ extension AccountDTO {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
-        self.bookId = try container.decodeIfPresent(UUID.self, forKey: .bookId) ?? UUID()
+        self.bookId = try container.decodeIfPresent(UUID.self, forKey: .bookId) ?? BackupSentinel.missingBookId
         self.name = try container.decodeIfPresent(String.self, forKey: .name) ?? ""
         self.typeRaw = try container.decodeIfPresent(String.self, forKey: .typeRaw) ?? ""
         self.institution = try container.decodeIfPresent(String.self, forKey: .institution)
@@ -249,7 +249,7 @@ extension CategoryDTO {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
-        self.bookId = try container.decodeIfPresent(UUID.self, forKey: .bookId) ?? UUID()
+        self.bookId = try container.decodeIfPresent(UUID.self, forKey: .bookId) ?? BackupSentinel.missingBookId
         self.name = try container.decodeIfPresent(String.self, forKey: .name) ?? ""
         self.kindRaw = try container.decodeIfPresent(String.self, forKey: .kindRaw) ?? ""
         self.parentId = try container.decodeIfPresent(UUID.self, forKey: .parentId)
@@ -351,7 +351,7 @@ extension TxnDTO {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
-        self.bookId = try container.decodeIfPresent(UUID.self, forKey: .bookId) ?? UUID()
+        self.bookId = try container.decodeIfPresent(UUID.self, forKey: .bookId) ?? BackupSentinel.missingBookId
         self.typeRaw = try container.decodeIfPresent(String.self, forKey: .typeRaw) ?? ""
         self.amountMinor = try container.decodeIfPresent(Int64.self, forKey: .amountMinor) ?? 0
         self.accountId = try container.decodeIfPresent(UUID.self, forKey: .accountId) ?? UUID()
@@ -436,7 +436,7 @@ extension ClaimDTO {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
-        self.bookId = try container.decodeIfPresent(UUID.self, forKey: .bookId) ?? UUID()
+        self.bookId = try container.decodeIfPresent(UUID.self, forKey: .bookId) ?? BackupSentinel.missingBookId
         self.title = try container.decodeIfPresent(String.self, forKey: .title) ?? ""
         self.periodMonth = try container.decodeIfPresent(String.self, forKey: .periodMonth) ?? ""
         self.statusRaw = try container.decodeIfPresent(String.self, forKey: .statusRaw) ?? ""
@@ -536,7 +536,7 @@ extension LoanDTO {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
-        self.bookId = try container.decodeIfPresent(UUID.self, forKey: .bookId) ?? UUID()
+        self.bookId = try container.decodeIfPresent(UUID.self, forKey: .bookId) ?? BackupSentinel.missingBookId
         self.name = try container.decodeIfPresent(String.self, forKey: .name) ?? ""
         self.typeRaw = try container.decodeIfPresent(String.self, forKey: .typeRaw) ?? ""
         self.lender = try container.decodeIfPresent(String.self, forKey: .lender)
@@ -764,7 +764,7 @@ extension ReconciliationRunDTO {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
-        self.bookId = try container.decodeIfPresent(UUID.self, forKey: .bookId) ?? UUID()
+        self.bookId = try container.decodeIfPresent(UUID.self, forKey: .bookId) ?? BackupSentinel.missingBookId
         self.createdAt = try container.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date(timeIntervalSince1970: 0)
         self.accountCount = try container.decodeIfPresent(Int.self, forKey: .accountCount) ?? 0
         self.diffCount = try container.decodeIfPresent(Int.self, forKey: .diffCount) ?? 0
@@ -829,7 +829,7 @@ extension DebtDTO {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
-        self.bookId = try container.decodeIfPresent(UUID.self, forKey: .bookId) ?? UUID()
+        self.bookId = try container.decodeIfPresent(UUID.self, forKey: .bookId) ?? BackupSentinel.missingBookId
         self.directionRaw = try container.decodeIfPresent(String.self, forKey: .directionRaw) ?? ""
         self.counterparty = try container.decodeIfPresent(String.self, forKey: .counterparty) ?? ""
         self.amountMinor = try container.decodeIfPresent(Int64.self, forKey: .amountMinor) ?? 0
@@ -1040,7 +1040,7 @@ extension RecurringRuleDTO {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
-        self.bookId = try container.decodeIfPresent(UUID.self, forKey: .bookId) ?? UUID()
+        self.bookId = try container.decodeIfPresent(UUID.self, forKey: .bookId) ?? BackupSentinel.missingBookId
         self.title = try container.decodeIfPresent(String.self, forKey: .title) ?? ""
         self.templateTypeRaw = try container.decodeIfPresent(String.self, forKey: .templateTypeRaw) ?? ""
         self.amountMinor = try container.decodeIfPresent(Int64.self, forKey: .amountMinor) ?? 0
@@ -1117,7 +1117,7 @@ extension QuickTemplateDTO {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
-        self.bookId = try container.decodeIfPresent(UUID.self, forKey: .bookId) ?? UUID()
+        self.bookId = try container.decodeIfPresent(UUID.self, forKey: .bookId) ?? BackupSentinel.missingBookId
         self.name = try container.decodeIfPresent(String.self, forKey: .name) ?? ""
         self.typeRaw = try container.decodeIfPresent(String.self, forKey: .typeRaw) ?? ""
         self.amountMinor = try container.decodeIfPresent(Int64.self, forKey: .amountMinor)
@@ -1176,7 +1176,7 @@ extension BudgetDTO {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
-        self.bookId = try container.decodeIfPresent(UUID.self, forKey: .bookId) ?? UUID()
+        self.bookId = try container.decodeIfPresent(UUID.self, forKey: .bookId) ?? BackupSentinel.missingBookId
         self.categoryId = try container.decodeIfPresent(UUID.self, forKey: .categoryId)
         self.limitMinor = try container.decodeIfPresent(Int64.self, forKey: .limitMinor) ?? 0
         self.createdAt = try container.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date(timeIntervalSince1970: 0)

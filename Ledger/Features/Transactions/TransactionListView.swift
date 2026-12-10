@@ -1054,7 +1054,14 @@ struct TransactionListView: View {
     private func invalidateSnapshot() { cachedSnapshot = nil }
 
     private func refreshBalances() {
-        let all = (try? context.fetch(FetchDescriptor<Txn>())) ?? []
+        let all: [Txn]
+        do {
+            all = try context.fetch(FetchDescriptor<Txn>())
+        } catch {
+            // 读不出流水时不能按空库重算，否则余额会被清零后落盘（D19/H11）。
+            // 跳过这次重算，下一次打开 App 的启动校准会修正。
+            return
+        }
         BalanceService.refreshAll(accounts: accounts, transactions: all)
         PersistenceGuard.save(context, "账单操作")
     }

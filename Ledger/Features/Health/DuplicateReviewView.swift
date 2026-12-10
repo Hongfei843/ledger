@@ -211,9 +211,10 @@ private struct DuplicateRowSheet: View {
                         txn.deletedAt = Date()
                         txn.updatedAt = Date()
                         PersistenceGuard.save(context, "删除重复记录")
-                        let accounts = (try? context.fetch(FetchDescriptor<Account>())) ?? []
-                        let txns = (try? context.fetch(FetchDescriptor<Txn>())) ?? []
-                        BalanceService.refreshAll(accounts: accounts, transactions: txns)
+                        if let accounts = BalanceService.fetchAllAccounts(context),
+                           let txns = BalanceService.fetchAllTransactions(context) {
+                            BalanceService.refreshAll(accounts: accounts, transactions: txns)
+                        }
                         Haptics.success()
                         onDelete()
                         dismiss()

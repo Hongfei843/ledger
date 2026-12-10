@@ -284,7 +284,7 @@ struct BackupRestoreView: View {
         } header: {
             Text("恢复")
         } footer: {
-            Text("恢复会覆盖当前全部数据；恢复前会自动把当前数据加密存一份到「轻账 → AutoBackup」。")
+            Text("恢复会覆盖当前全部数据；恢复前会自动把当前数据存一份到 App 私有目录（设置了口令就加密），不会出现在「文件」App 里。")
         }
 
         Section {

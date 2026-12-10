@@ -331,8 +331,8 @@ struct AccountDetailView: View {
             Haptics.warning()
             return
         }
-        let all = (try? context.fetch(FetchDescriptor<Txn>())) ?? []
-        let accounts = (try? context.fetch(FetchDescriptor<Account>())) ?? []
+        guard let all = BalanceService.fetchAllTransactions(context),
+              let accounts = BalanceService.fetchAllAccounts(context) else { return }
         BalanceService.refreshAll(accounts: accounts, transactions: all)
         guard PersistenceGuard.save(context, "保存对账调整") else {
             reconcileMessage = "保存失败，已撤销本次改动"
@@ -579,8 +579,8 @@ struct StatementRepaySheet: View {
         )
         PersistenceGuard.save(context, "账户操作")
 
-        let all = (try? context.fetch(FetchDescriptor<Txn>())) ?? []
-        let allAccounts = (try? context.fetch(FetchDescriptor<Account>())) ?? []
+        guard let all = BalanceService.fetchAllTransactions(context),
+              let allAccounts = BalanceService.fetchAllAccounts(context) else { return }
         BalanceService.refreshAll(accounts: allAccounts, transactions: all)
         PersistenceGuard.save(context, "账户操作")
 

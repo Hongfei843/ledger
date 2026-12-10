@@ -238,8 +238,8 @@ struct AccountEditView: View {
 
         PersistenceGuard.save(context, "账户编辑")
 
-        let all = (try? context.fetch(FetchDescriptor<Txn>())) ?? []
-        let accounts = (try? context.fetch(FetchDescriptor<Account>())) ?? []
+        guard let all = BalanceService.fetchAllTransactions(context),
+              let accounts = BalanceService.fetchAllAccounts(context) else { return }
         BalanceService.refreshAll(accounts: accounts, transactions: all)
         PersistenceGuard.save(context, "账户编辑")
         // 账单日/还款日、账户删除归档都会影响信用卡提醒，立即重排。

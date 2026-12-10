@@ -235,8 +235,8 @@ struct ReconciliationView: View {
 
         PersistenceGuard.save(context, "保存对账结果")
 
-        let all = (try? context.fetch(FetchDescriptor<Txn>())) ?? []
-        let accounts = (try? context.fetch(FetchDescriptor<Account>())) ?? []
+        guard let all = BalanceService.fetchAllTransactions(context),
+              let accounts = BalanceService.fetchAllAccounts(context) else { return }
         BalanceService.refreshAll(accounts: accounts, transactions: all)
         PersistenceGuard.save(context, "保存对账结果")
 

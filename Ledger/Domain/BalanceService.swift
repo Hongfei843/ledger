@@ -1,4 +1,5 @@
 import Foundation
+import SwiftData
 
 /// 余额计算：资产为正、负债为负，统一一个公式。
 /// balance = opening + Σincome − Σexpense + ΣtransferIn − ΣtransferOut + Σadjustment
@@ -11,6 +12,27 @@ struct NetWorthTotals: Equatable {
 }
 
 enum BalanceService {
+    /// 读全量流水，失败时返回 nil。
+    ///
+    /// 调用方拿到 nil 必须「跳过这次重算」，不能当成空库去重算——
+    /// 空数组会把所有账户的缓存余额算成期初值再落盘（D19/H11 明令禁止）。
+    static func fetchAllTransactions(_ context: ModelContext) -> [Txn]? {
+        do {
+            return try context.fetch(FetchDescriptor<Txn>())
+        } catch {
+            return nil
+        }
+    }
+
+    /// 读全部账户，失败时返回 nil。规则同上。
+    static func fetchAllAccounts(_ context: ModelContext) -> [Account]? {
+        do {
+            return try context.fetch(FetchDescriptor<Account>())
+        } catch {
+            return nil
+        }
+    }
+
     static func balance(of account: Account, transactions: [Txn], openingBalanceMinor: Int64) -> Int64 {
         var balance = openingBalanceMinor
         for txn in transactions where txn.deletedAt == nil {
