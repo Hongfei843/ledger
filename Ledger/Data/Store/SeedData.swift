@@ -314,6 +314,18 @@ enum SeedData {
         context.insert(credit)
 
         PersistenceGuard.save(context, "写入默认数据")
+        ensureCurrentBook(context: context)
+    }
+
+    /// 保证「当前账本」一定有值：没有就取第一个未删除的账本。
+    /// BookScope.matches 现在遇到无当前账本时返回 false（宁可空白也不混账本），
+    /// 所以这一步是启动期的兜底，缺了它老用户升级后会看到空列表。
+    static func ensureCurrentBook(context: ModelContext) {
+        guard BookScope.currentId == nil else { return }
+        var descriptor = FetchDescriptor<Book>(predicate: #Predicate { $0.deletedAt == nil })
+        descriptor.fetchLimit = 1
+        guard let book = try? context.fetch(descriptor).first else { return }
+        BookScope.setCurrent(book.id)
     }
 
     private static func insertCategories(
