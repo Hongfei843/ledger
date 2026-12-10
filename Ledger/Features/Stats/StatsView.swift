@@ -634,7 +634,7 @@ struct StatsView: View {
             if snap.slices.isEmpty {
                 emptyHint(snap)
             } else {
-                ForEach(Array(snap.slices.prefix(10).enumerated()), id: \.element.id) { _, slice in
+                ForEach(Array(snap.slices.prefix(10).enumerated()), id: \.element.id) { index, slice in
                     NavigationLink {
                         CategoryTxnListView(
                             categoryId: slice.id,
@@ -643,7 +643,7 @@ struct StatsView: View {
                             caliber: snap.caliber
                         )
                     } label: {
-                        rankRow(slice, color: categoryColor(for: slice, in: snap), percentBase: snap.percentBase)
+                        rankRow(slice, rank: index + 1, color: categoryColor(for: slice, in: snap), percentBase: snap.percentBase)
                     }
                     .buttonStyle(.plain)
                 }
@@ -653,9 +653,16 @@ struct StatsView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func rankRow(_ slice: CategorySlice, color: Color, percentBase: Int64) -> some View {
+    private func rankRow(_ slice: CategorySlice, rank: Int, color: Color, percentBase: Int64) -> some View {
         let ratio = percentBase > 0 ? Double(slice.amountMinor) / Double(percentBase) : 0
-        return HStack(spacing: Theme.Spacing.m) {
+        return HStack(spacing: Theme.Spacing.s) {
+            // 序号是给色觉障碍用户的第二条线索：不靠颜色也能读出排名。
+            Text("\(rank)")
+                .font(.system(size: 12, weight: .semibold))
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .frame(width: 16, alignment: .trailing)
+
             CategoryIconView(emoji: slice.emoji, name: slice.name, colorHex: slice.colorHex, size: 28)
                 .overlay(alignment: .bottomTrailing) {
                     Circle()
