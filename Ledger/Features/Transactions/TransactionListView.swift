@@ -287,7 +287,7 @@ struct TransactionListView: View {
                     ScreenshotImportStore.save(draft)
                 }
             }
-            .sheet(isPresented: $showEntry) {
+            .fullScreenCover(isPresented: $showEntry) {
                 EntrySheet(
                     onSaved: { message in
                         savedMessage = message
@@ -299,13 +299,12 @@ struct TransactionListView: View {
                         }
                     }
                 )
-                .presentationDetents([.large])
             }
-            .sheet(item: $editingTxn) { txn in
+            .fullScreenCover(item: $editingTxn) { txn in
                 EntrySheet(editingTxn: txn) { message in
                     showToast(message)
                 }
-                .presentationDetents([.large])
+
             }
             .sheet(isPresented: $showCustomRange) {
                 customRangeSheet

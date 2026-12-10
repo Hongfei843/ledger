@@ -209,9 +209,8 @@ struct RootTabView: View {
     /// 第二段：弹窗、锁屏、生命周期。拆两段避免单个表达式类型检查超时（CI 226 实测）。
     private var bodyStage2: some View {
         bodyStage1
-        .sheet(item: $importDraft) { draft in
+        .fullScreenCover(item: $importDraft) { draft in
             EntrySheet(prefill: EntrySheetPrefill(draft: draft))
-                .presentationDetents([.large])
         }
         .alert(
             "截图导入",
@@ -227,9 +226,8 @@ struct RootTabView: View {
         .fullScreenCover(isPresented: $showOnboarding) {
             OnboardingView()
         }
-        .sheet(isPresented: $showQuickEntry) {
+        .fullScreenCover(isPresented: $showQuickEntry) {
             EntrySheet()
-                .presentationDetents([.large])
         }
         .overlay {
             if lockEnabled && !unlocked {

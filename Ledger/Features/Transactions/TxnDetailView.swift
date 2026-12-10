@@ -139,9 +139,8 @@ struct TxnDetailView: View {
                 }
             }
         }
-        .sheet(isPresented: $showEdit) {
+        .fullScreenCover(isPresented: $showEdit) {
             EntrySheet(editingTxn: txn)
-                .presentationDetents([.large])
         }
         .sheet(isPresented: $showRefund) {
             RefundSheet(original: txn, alreadyRefundedMinor: refundedMinor)

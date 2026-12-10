@@ -8,7 +8,7 @@ enum CategoryGridMetrics {
     /// 常规 iPhone（如 15/16 的 393pt）每行 5 个
     static let compactColumns = 5
     /// 大屏（Pro Max / Plus，≥ 430pt）每行 6 个
-    static let wideColumns = 6
+    static let wideColumns = 5
     /// 切成 6 列的容器宽度阈值
     static let wideThreshold: CGFloat = 430
 
