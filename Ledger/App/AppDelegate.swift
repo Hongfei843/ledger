@@ -17,6 +17,18 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
     func application(
         _ application: UIApplication,
+        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
+        // 1.0.426 之前恢复前备份写在 Documents/AutoBackup（会出现在「文件」App 里）。
+        // 升级后第一次启动把它搬进私有目录；放后台队列，别拖慢首屏。
+        DispatchQueue.global(qos: .utility).async {
+            BackupService.migrateLegacyAutoBackupFolder()
+        }
+        return true
+    }
+
+    func application(
+        _ application: UIApplication,
         performActionFor shortcutItem: UIApplicationShortcutItem,
         completionHandler: @escaping (Bool) -> Void
     ) {

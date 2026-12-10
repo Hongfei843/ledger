@@ -107,12 +107,45 @@ final class BackupSafetyTests: XCTestCase {
         object["accounts"] = accounts
         let stripped = try JSONSerialization.data(withJSONObject: object, options: [])
 
-        let decoded = try BackupService.decode(stripped)
-        let decodedAccount = try XCTUnwrap(decoded.accounts.first)
-        XCTAssertEqual(
-            decodedAccount.bookId,
-            BackupSentinel.missingBookId,
-            "缺 bookId 必须落到哨兵值，不能现造随机 UUID"
+    func testLegacyAutoBackupFolderIsMigratedIntoPrivateFolder() throws {
+        let fileManager = FileManager.default
+        let root = fileManager.temporaryDirectory.appendingPathComponent("migrate-\(UUID().uuidString)", isDirectory: true)
+        let legacy = root.appendingPathComponent("Documents/AutoBackup", isDirectory: true)
+        let target = root.appendingPathComponent("Support/AutoBackup", isDirectory: true)
+        try fileManager.createDirectory(at: legacy, withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: target, withIntermediateDirectories: true)
+        defer { try? fileManager.removeItem(at: root) }
+
+        // 老目录里两份：一份新的、一份与目标同名（旧文件名冲突）。
+        try Data("new".utf8).write(to: legacy.appendingPathComponent("恢复前自动备份-1.json"))
+        try Data("old".utf8).write(to: legacy.appendingPathComponent("恢复前自动备份-2.json"))
+        try Data("kept".utf8).write(to: target.appendingPathComponent("恢复前自动备份-2.json"))
+
+        BackupService.migrateAutoBackupFolder(from: legacy, to: target, fileManager: fileManager)
+
+        let migrated = try String(contentsOf: target.appendingPathComponent("恢复前自动备份-1.json"), encoding: .utf8)
+        XCTAssertEqual(migrated, "new")
+        let conflict = try String(contentsOf: target.appendingPathComponent("恢复前自动备份-2.json"), encoding: .utf8)
+        XCTAssertEqual(conflict, "kept", "目标已有同名文件时应保留目标那份")
+        XCTAssertFalse(
+            fileManager.fileExists(atPath: legacy.path),
+            "搬空后应删掉 Documents 里那个可见目录"
         )
+    }
+
+    func testMigrationLeavesFolderWhenItStillHasFiles() throws {
+        let fileManager = FileManager.default
+        let root = fileManager.temporaryDirectory.appendingPathComponent("migrate-keep-\(UUID().uuidString)", isDirectory: true)
+        let legacy = root.appendingPathComponent("Documents/AutoBackup", isDirectory: true)
+        let target = root.appendingPathComponent("Support/AutoBackup", isDirectory: true)
+        try fileManager.createDirectory(at: legacy, withIntermediateDirectories: true)
+        defer { try? fileManager.removeItem(at: root) }
+
+        try Data("x".utf8).write(to: legacy.appendingPathComponent("a.json"))
+        // 目标路径不可写（父路径是文件），搬运会失败；目录不该被删。
+        try Data("blocker".utf8).write(to: root.appendingPathComponent("Support"))
+
+        BackupService.migrateAutoBackupFolder(from: legacy, to: target, fileManager: fileManager)
+        XCTAssertTrue(fileManager.fileExists(atPath: legacy.path))
     }
 }

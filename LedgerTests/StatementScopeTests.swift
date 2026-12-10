@@ -31,8 +31,8 @@ final class StatementScopeTests: XCTestCase {
         context.insert(bookA)
         context.insert(bookB)
 
-        let cardA = Account(bookId: bookA.id, name: "A 的信用卡", type: .creditCard)
-        let cardB = Account(bookId: bookB.id, name: "B 的信用卡", type: .creditCard)
+        let cardA = Account(bookId: bookA.id, name: "A 的信用卡", type: .credit)
+        let cardB = Account(bookId: bookB.id, name: "B 的信用卡", type: .credit)
         context.insert(cardA)
         context.insert(cardB)
 
@@ -76,7 +76,7 @@ final class StatementScopeTests: XCTestCase {
         let context = makeContext()
         let book = Book(name: "唯一账本", isDefault: true)
         context.insert(book)
-        let card = Account(bookId: book.id, name: "信用卡", type: .creditCard)
+        let card = Account(bookId: book.id, name: "信用卡", type: .credit)
         context.insert(card)
         let statement = Statement(
             accountId: card.id,

@@ -375,6 +375,38 @@ enum BackupService {
         return base.appendingPathComponent("AutoBackup", isDirectory: true)
     }
 
+    /// 1.0.426 之前，恢复前的自动备份写在 `Documents/AutoBackup`——那会儿 `Info.plist` 已经开着文件共享，
+    /// 明文备份会直接出现在「文件」App 里。升级后把旧目录整体搬进 App 私有目录，再删掉可见目录。
+    /// 只搬运、不覆盖：目标已有同名文件时，删掉旧的那份（新的那份才是 1.0.426 之后写的）。
+    static func migrateLegacyAutoBackupFolder() {
+        let fileManager = FileManager.default
+        guard let documents = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
+        let legacy = documents.appendingPathComponent("AutoBackup", isDirectory: true)
+        migrateAutoBackupFolder(from: legacy, to: autoBackupFolder(), fileManager: fileManager)
+    }
+
+    /// 迁移的具体实现，抽出来是为了能在单测里用临时目录验证。
+    static func migrateAutoBackupFolder(from legacy: URL, to target: URL, fileManager: FileManager = .default) {
+        var isDirectory: ObjCBool = false
+        guard fileManager.fileExists(atPath: legacy.path, isDirectory: &isDirectory), isDirectory.boolValue else {
+            return
+        }
+        try? fileManager.createDirectory(at: target, withIntermediateDirectories: true)
+        let entries = (try? fileManager.contentsOfDirectory(at: legacy, includingPropertiesForKeys: nil)) ?? []
+        for entry in entries {
+            let destination = target.appendingPathComponent(entry.lastPathComponent)
+            if fileManager.fileExists(atPath: destination.path) {
+                try? fileManager.removeItem(at: entry)
+            } else {
+                try? fileManager.moveItem(at: entry, to: destination)
+            }
+        }
+        // 只有搬空了才删目录：还有别的东西（比如正在写）就留着，下次启动再试。
+        if let remaining = try? fileManager.contentsOfDirectory(atPath: legacy.path), remaining.isEmpty {
+            try? fileManager.removeItem(at: legacy)
+        }
+    }
+
     /// 私有写盘：原子写 + 设备锁定时不可读 + 排除出 iCloud 备份。
     private static func writePrivate(_ data: Data, to url: URL) throws {
         try data.write(to: url, options: [.atomic, .completeFileProtection])
