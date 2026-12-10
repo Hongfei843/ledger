@@ -476,7 +476,7 @@ struct EntrySheet: View {
     /// 分类区：「常用」常驻一行（5–6 个，整行放下、不横滑），下面是「全部」网格。
     /// 两块共用同一套列宽与列数，保证列对齐；常用只取「每行格数」个，刚好一行。
     private var categoryGrid: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
             if !frequentCategories.isEmpty {
                 sectionTitle("常用")
                     .padding(.horizontal, Theme.Spacing.l)
@@ -701,12 +701,12 @@ struct EntrySheet: View {
     private var inputRow: some View {
         // 四个控件挤一行时把水平留白收一点：商家/备注还留得住两三个字，
         // 右边的「细分类」与「报销」也不会把备注压成一条缝。
-        HStack(spacing: 6) {
+        HStack(spacing: 8) {
             if selectedType != .transfer {
                 TextField("商家 / 对方", text: $payee)
                     .font(.caption)
-                    .padding(.horizontal, 8)
-                    .frame(height: 34)
+                    .padding(.horizontal, 10)
+                    .frame(height: 36)
                     .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
                     .overlay {
                         RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous)
@@ -716,8 +716,8 @@ struct EntrySheet: View {
 
             TextField("备注", text: $note)
                 .font(.caption)
-                .padding(.horizontal, 8)
-                .frame(height: 34)
+                .padding(.horizontal, 10)
+                .frame(height: 36)
                 .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous)
@@ -732,7 +732,7 @@ struct EntrySheet: View {
                 } label: {
                     Image(systemName: "tag")
                         .font(.caption)
-                        .frame(width: 34, height: 34)
+                        .frame(width: 36, height: 36)
                         .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
                         .overlay {
                             RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous)
@@ -751,7 +751,7 @@ struct EntrySheet: View {
                     Text("报销")
                         .font(.caption.weight(.medium))
                         .padding(.horizontal, 9)
-                        .frame(height: 34)
+                        .frame(height: 36)
                         .background(
                             isReimbursable ? Theme.accent.opacity(0.14) : Theme.cardBackground,
                             in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous)
@@ -767,7 +767,8 @@ struct EntrySheet: View {
             }
         }
         .padding(.horizontal, Theme.Spacing.l)
-        .padding(.top, 2)
+        .padding(.top, Theme.Spacing.xs)
+        .padding(.bottom, Theme.Spacing.xs)
     }
 
     /// 二级细分类是「单选」：再点一次取消，选别的就替换。
