@@ -88,9 +88,9 @@ jobs:
           bash scripts/build-ipa.sh
 
       # 真正跑一遍单测：金额与摊销算错比编译不过更可怕
-      # 测试正常 90–190 秒；给 12 分钟上限，挂起时快速失败，而不是把 40 分钟的 job 跑满
+      # 测试正常 90–190 秒；给 15 分钟上限（2026-12 从 25 收紧）：挂起时快速失败，而不是让 job 白占半小时。
       - name: Run unit tests
-        timeout-minutes: 25
+        timeout-minutes: 15
         shell: bash
         run: |
           set -euo pipefail
@@ -118,6 +118,10 @@ jobs:
           )
           test -n "$DEVICE_ID" || { echo "ERROR: 未取得模拟器 ID"; exit 1; }
           echo "使用模拟器: $DEVICE_ID"
+          # 先显式启动模拟器：2026-12 有三次 job 卡在测试步 25 分钟以上，其中两次是模拟器
+          # 没起来、xcodebuild 在等它，日志里只有一行 "Waiting for simulator"。
+          xcrun simctl boot "$DEVICE_ID" 2>/dev/null || true
+          xcrun simctl bootstatus "$DEVICE_ID" -b || { echo "ERROR: 模拟器启动失败"; exit 1; }
           xcodebuild test \
             -project Ledger.xcodeproj \
             -scheme Ledger \
