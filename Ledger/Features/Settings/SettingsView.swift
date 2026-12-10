@@ -247,7 +247,7 @@ struct SettingsView: View {
             .padding(.vertical, 6)
             .contentShape(Rectangle())
         }
-        .buttonStyle(SoftPressButtonStyle())
+        .buttonStyle(PressableStyle())
     }
 
     @ViewBuilder
@@ -321,7 +321,7 @@ struct SettingsView: View {
                         .opacity(selected ? 1 : 0)
                 )
         }
-        .buttonStyle(SoftPressButtonStyle())
+        .buttonStyle(PressableStyle())
         .accessibilityLabel(preset.name)
     }
 }

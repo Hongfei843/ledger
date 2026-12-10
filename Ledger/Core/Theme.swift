@@ -285,9 +285,14 @@ extension View {
     }
 }
 
+/// 全 App 唯一的卡片容器：底色 + 0.5pt 描边 + 只在浅色下投影。
+/// 1.1 起 Theme.cardStyle 与 LedgerUI.ledgerSurface 共用这一份实现，
+/// 之前两套（描边一次走 primary 一次走 divider、一个裁切一个不裁）会在深浅色下露出两种边缘。
 private struct CardStyleModifier: ViewModifier {
     let radius: CGFloat
     let padding: CGFloat?
+
+    @Environment(\.colorScheme) private var scheme
 
     func body(content: Content) -> some View {
         content
@@ -296,12 +301,11 @@ private struct CardStyleModifier: ViewModifier {
                 Theme.cardBackground,
                 in: RoundedRectangle(cornerRadius: radius, style: .continuous)
             )
-            .overlay(
+            .overlay {
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.045), lineWidth: 0.5)
-            )
-            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .shadow(color: .black.opacity(0.045), radius: 18, x: 0, y: 8)
+                    .strokeBorder(Theme.divider.opacity(scheme == .dark ? 0.7 : 1), lineWidth: 0.5)
+            }
+            .shadow(color: .black.opacity(scheme == .dark ? 0 : 0.035), radius: 10, x: 0, y: 4)
     }
 }
 
@@ -413,14 +417,6 @@ struct LedgerBadge: View {
     }
 }
 
-struct SoftPressButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? 0.975 : 1)
-            .opacity(configuration.isPressed ? 0.88 : 1)
-            .animation(.spring(response: 0.24, dampingFraction: 0.78), value: configuration.isPressed)
-    }
-}
 
 private struct ToolbarCapsuleLabel: ViewModifier {
     func body(content: Content) -> some View {

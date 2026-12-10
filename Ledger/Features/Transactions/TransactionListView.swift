@@ -477,7 +477,7 @@ struct TransactionListView: View {
             .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
             .shadow(color: .black.opacity(0.12), radius: 12, y: 5)
         }
-        .buttonStyle(SoftPressButtonStyle())
+        .buttonStyle(PressableStyle())
         // 与 Tab 栏外缘对齐，避免悬浮按钮比底栏更靠里、看起来没对齐。
         .padding(.trailing, Theme.Spacing.m)
         // 真机截图已确认：页面铺满到屏幕底部，按钮需显式抬高一个 Tab 栏高度。

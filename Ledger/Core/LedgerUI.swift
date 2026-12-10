@@ -8,31 +8,15 @@ extension View {
     /// 标准卡片：纸白底 + 0.5pt 描边 + 极轻投影。
     ///
     /// 投影只给浅色：深色背景下投影看不出层次，反而会在卡片周围糊一圈灰。
+    /// 1.1 起与 Theme.cardStyle 共用同一份实现，保留方法名是为了不动既有调用点。
     func ledgerSurface(
         radius: CGFloat = Theme.Radius.card,
         padding: CGFloat? = nil
     ) -> some View {
-        modifier(LedgerSurfaceModifier(radius: radius, padding: padding))
+        cardStyle(radius: radius, padding: padding)
     }
 }
 
-private struct LedgerSurfaceModifier: ViewModifier {
-    let radius: CGFloat
-    let padding: CGFloat?
-
-    @Environment(\.colorScheme) private var scheme
-
-    func body(content: Content) -> some View {
-        content
-            .padding(padding ?? 0)
-            .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .strokeBorder(Theme.divider.opacity(scheme == .dark ? 0.7 : 1), lineWidth: 0.5)
-            }
-            .shadow(color: .black.opacity(scheme == .dark ? 0 : 0.035), radius: 10, x: 0, y: 4)
-    }
-}
 
 /// 图标底：统一 12pt 圆角 + 12% 同色底，让 emoji/线条图标与品牌色图标看起来是同一套。
 struct LedgerIconTile: View {
@@ -72,14 +56,18 @@ struct LedgerSectionLabel: View {
 }
 
 /// 按压反馈：0.97 缩放 + 轻微降透明度，替代默认的灰色高亮，点击手感更「有回应」。
+/// 全 App 唯一的按压样式（1.1 起合并了原来的 SoftPressButtonStyle）。
+/// 数值取原 SoftPress 那一档：卡片和宫格 tile 面积大，缩放 0.975 已足够"按下去"，
+/// 用 0.97 会连相邻元素一起晃。
 struct PressableStyle: ButtonStyle {
-    var scale: CGFloat = 0.97
+    var scale: CGFloat = 0.975
+    var pressedOpacity: CGFloat = 0.88
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed ? scale : 1)
-            .opacity(configuration.isPressed ? 0.86 : 1)
-            .animation(.spring(response: 0.24, dampingFraction: 0.7), value: configuration.isPressed)
+            .opacity(configuration.isPressed ? pressedOpacity : 1)
+            .animation(.spring(response: 0.24, dampingFraction: 0.78), value: configuration.isPressed)
     }
 }
 

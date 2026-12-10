@@ -594,7 +594,7 @@ struct EntrySheet: View {
             .padding(.vertical, 1)
             .background(selected ? Theme.accent.opacity(0.07) : Color.clear, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
         }
-        .buttonStyle(SoftPressButtonStyle())
+        .buttonStyle(PressableStyle())
     }
 
     private var transferSection: some View {
@@ -852,7 +852,7 @@ struct EntrySheet: View {
                     .background(canSave ? Theme.accentSolid : Theme.subtleBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
                     .foregroundStyle(canSave ? .white : .secondary)
             }
-            .buttonStyle(SoftPressButtonStyle())
+            .buttonStyle(PressableStyle())
             .disabled(!canSave)
             .padding(.horizontal, Theme.Spacing.l)
         }
@@ -1291,6 +1291,6 @@ struct EntryKeypad: View {
                 .frame(height: 38)
                 .background(Theme.subtleBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
         }
-        .buttonStyle(SoftPressButtonStyle())
+        .buttonStyle(PressableStyle())
     }
 }
