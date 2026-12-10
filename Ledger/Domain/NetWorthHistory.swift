@@ -23,6 +23,8 @@ enum NetWorthHistory {
         guard months > 0 else { return [] }
         let calendar = AppCalendar.gregorian
         let liveTxns = transactions.filter { $0.deletedAt == nil }
+        // 与 BalanceService.totals 一致：贷款账户不进净资产，还本金的转账对净资产中性。
+        let loanAccountIds = Set(accounts.filter { $0.type == .loan }.map { $0.id })
         let currentMonthStart = AppCalendar.startOfMonth(endingAt)
         var points: [NetWorthPoint] = []
 
@@ -45,7 +47,7 @@ enum NetWorthHistory {
                 && !account.isArchived
                 && account.includeInNetWorth
                 && account.type != .loan {
-                let balance = balance(of: account, transactions: liveTxns, before: cutoff)
+                let balance = balance(of: account, transactions: liveTxns, before: cutoff, loanAccountIds: loanAccountIds)
                 if balance >= 0 {
                     assets += balance
                 } else {
@@ -66,11 +68,17 @@ enum NetWorthHistory {
         return points
     }
 
-    private static func balance(of account: Account, transactions: [Txn], before cutoff: Date) -> Int64 {
+    private static func balance(
+        of account: Account,
+        transactions: [Txn],
+        before cutoff: Date,
+        loanAccountIds: Set<UUID> = []
+    ) -> Int64 {
         var balance = account.openingBalanceMinor
         for txn in transactions where txn.occurredAt < cutoff {
             switch txn.type {
             case .transfer:
+                if let target = txn.counterAccountId, loanAccountIds.contains(target), txn.accountId == account.id { continue }
                 if txn.accountId == account.id { balance -= txn.amountMinor }
                 if txn.counterAccountId == account.id { balance += txn.amountMinor }
             case .expense:

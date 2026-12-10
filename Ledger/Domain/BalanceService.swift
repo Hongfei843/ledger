@@ -113,6 +113,9 @@ enum BalanceService {
                 && account.includeInNetWorth
                 && account.type != .loan
         }
+        // 贷款账户按口径 1A 不进净资产；还本金是「现金 → 贷款」的转账，
+        // 若照常扣现金，净资产会凭空少掉这笔本金。所以对贷款账户的转账对净资产中性。
+        let loanAccountIds = Set(accounts.filter { $0.type == .loan }.map { $0.id })
         var balances = Dictionary(uniqueKeysWithValues: eligible.map { ($0.id, $0.openingBalanceMinor) })
         for txn in transactions where txn.deletedAt == nil && (bookId == nil || txn.bookId == bookId) {
             switch txn.type {
@@ -121,6 +124,7 @@ enum BalanceService {
             case .income:
                 if balances[txn.accountId] != nil { balances[txn.accountId] = (balances[txn.accountId] ?? 0) + txn.amountMinor }
             case .transfer:
+                if let target = txn.counterAccountId, loanAccountIds.contains(target) { break }
                 if balances[txn.accountId] != nil { balances[txn.accountId] = (balances[txn.accountId] ?? 0) - txn.amountMinor }
                 if let targetId = txn.counterAccountId, balances[targetId] != nil {
                     balances[targetId] = (balances[targetId] ?? 0) + txn.amountMinor
