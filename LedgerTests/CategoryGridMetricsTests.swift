@@ -22,10 +22,10 @@ final class CategoryGridMetricsTests: XCTestCase {
         XCTAssertEqual(width ?? 0, (390 - 32 - 16) / 5, accuracy: 0.001)
     }
 
-    /// 大屏（Pro Max / Plus 430pt 起）切 6 列
-    func testWideScreenUsesSixColumns() {
-        XCTAssertEqual(CategoryGridMetrics.columns(for: 430), 6)
-        XCTAssertEqual(CategoryGridMetrics.columns(for: 440), 6)
+    /// 1.1 起固定 5 列：440pt 的 Pro Max 也只排 5 个，格子更宽、常用一行放得下
+    func testWideScreenStillUsesFiveColumns() {
+        XCTAssertEqual(CategoryGridMetrics.columns(for: 430), 5)
+        XCTAssertEqual(CategoryGridMetrics.columns(for: 440), 5)
         XCTAssertEqual(CategoryGridMetrics.columns(for: 402), 5)
     }
 
