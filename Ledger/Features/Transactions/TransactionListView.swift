@@ -301,10 +301,9 @@ struct TransactionListView: View {
                 )
             }
             .fullScreenCover(item: $editingTxn) { txn in
-                EntrySheet(editingTxn: txn) { message in
+                EntrySheet(editingTxn: txn, onSaved: { message in
                     showToast(message)
-                }
-
+                })
             }
             .sheet(isPresented: $showCustomRange) {
                 customRangeSheet
