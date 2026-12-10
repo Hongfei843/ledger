@@ -107,6 +107,15 @@ final class BackupSafetyTests: XCTestCase {
         object["accounts"] = accounts
         let stripped = try JSONSerialization.data(withJSONObject: object, options: [])
 
+        let decoded = try BackupService.decode(stripped)
+        let decodedAccount = try XCTUnwrap(decoded.accounts.first)
+        XCTAssertEqual(
+            decodedAccount.bookId,
+            BackupSentinel.missingBookId,
+            "缺 bookId 必须落到哨兵值，不能现造随机 UUID"
+        )
+    }
+
     func testLegacyAutoBackupFolderIsMigratedIntoPrivateFolder() throws {
         let fileManager = FileManager.default
         let root = fileManager.temporaryDirectory.appendingPathComponent("migrate-\(UUID().uuidString)", isDirectory: true)
