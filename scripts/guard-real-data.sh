@@ -19,7 +19,10 @@
 set -uo pipefail
 
 INC=(--include='*.swift' --include='*.plist' --include='*.yml' --include='*.md')
-SCOPE=(Ledger LedgerTests project.yml)
+# 2026-12-16 扩范围：仓库根的 01–04 / DEV.md 也在推送范围内、同样公开可读，
+# 也可能被人贴进真实账单片段，所以一并扫描。
+# scripts/ 故意不扫：图标文件名（xxx@2x.png / xxx@3x.png）会被邮箱规则误判。
+SCOPE=(Ledger LedgerTests project.yml ./*.md)
 fail=0
 
 scan() { grep -rIn "${INC[@]}" "$@" "${SCOPE[@]}" 2>/dev/null; }

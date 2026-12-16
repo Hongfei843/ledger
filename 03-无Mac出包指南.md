@@ -3,6 +3,15 @@
 > 适用：你没有 Mac、没有苹果开发者账号、不打算上架，只想拿到一个能自签安装的 `.ipa`。
 > 结论：**用 GitHub Actions 的 macOS 云电脑构建**。全程免费，不需要苹果账号，不需要发布注册。
 
+> **⚠️ 现状补充（2026-12-16）**——本文写于立项时，以下几点已变化，先看这段再照做：
+> - **只在 `workflow_dispatch` 手动触发**：push 不再自动跑构建（避免每次推送产生两份排队）。第四节「自动/手动」已不准确。
+> - **Run workflow 有两个输入**：`runner`（默认 `macos-15-intel`；可选 `macos-15` / `macos-26` / `xcode-27-arm64`。**不要写 `macos-15-arm64` 这类镜像目录名**——标签不存在，job 会永远排队）与 `version`（**留空 = `1.0.<run_number>` 日常开发版**；要出封版包必须填，例如 `1.1.0`）。
+> - **产物名**：`Ledger-<版本号>-unsigned-ipa`（不是 `Ledger-unsigned-ipa`），另有 `preview-screenshots`（20 页光/暗渲染图 + 4 张诊断图，best-effort，失败不影响 IPA）。
+> - **排队后被 cancelled ≠ 编译失败**：macOS 托管 runner 容量紧张时，job 会排队约 15 分钟，然后在「0 步执行」的状态下被 cancelled（`runner_name` 为空）。换 `runner` 标签或隔一会儿重跑即可；本地有 `D:\开发\.gh\retry-ci.ps1` 自动重放。
+> - **仓库可见性**：本仓库实际是 **public**（公开仓库 Actions 免费不限时，代价是代码与全部历史提交公开可读）。改成 private 不会清除已公开的历史提交。
+> - **真实数据守卫**：CI（`build.yml` 的 `Guard against real statement data in sources`）与本地推送脚本都会扫描源码/测试里的真实账单数据（规则见 `D:\开发\.gh\deny-real-data.txt`），命中即失败。真实账单只放本地 `D:\开发\fixtures`，**禁止入库**。
+> - **现行文档**：仓库里**没有** `docs/`；项目现行文档在本地 `D:\开发\docs\`，入口 `00-核心项目文档.md`。
+
 ---
 
 ## 一、先说清楚三件事
