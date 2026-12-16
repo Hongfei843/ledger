@@ -204,6 +204,16 @@ final class ScreenshotRendererTests: XCTestCase {
         return window
     }
 
+    /// 上一张截图的 PNG 数据。`drawHierarchy(afterScreenUpdates: false)` 画的是窗口
+    /// 当前已提交的内容，某页没在等待时间内提交完就会画到上一页（run 451 的
+    /// 04-claims-dark 就是 03-assets-dark 的旧帧），所以记下来用于发现并重试。
+    @MainActor
+    private static var lastCapture: (name: String, data: Data)?
+
+    /// 重试后仍与上一张逐字节相同的页面，写进 manifest 供人工核对。
+    @MainActor
+    private static var staleNotes: [String] = []
+
     @MainActor
     private func render(_ name: String, scheme: ColorScheme, content: AnyView) -> Bool {
         let root = ZStack {
@@ -225,20 +235,35 @@ final class ScreenshotRendererTests: XCTestCase {
         }
 
         // 等布局与 @Query 数据就绪
-        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.8))
         hosting.view.setNeedsLayout()
         hosting.view.layoutIfNeeded()
 
-        let image: UIImage = autoreleasepool {
-            let format = UIGraphicsImageRendererFormat()
-            format.scale = 2
-            let renderer = UIGraphicsImageRenderer(bounds: window.bounds, format: format)
-            return renderer.image { _ in
-                window.drawHierarchy(in: window.bounds, afterScreenUpdates: false)
+        // 与上一张逐字节相同就多等一会儿重画，最多 3 次（0.6 / 1.2 / 1.8 秒）。
+        var image: UIImage?
+        var attempt = 0
+        repeat {
+            if attempt > 0 {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.6 * Double(attempt)))
+                hosting.view.setNeedsLayout()
+                hosting.view.layoutIfNeeded()
             }
-        }
+            image = autoreleasepool {
+                let format = UIGraphicsImageRendererFormat()
+                format.scale = 2
+                let renderer = UIGraphicsImageRenderer(bounds: window.bounds, format: format)
+                return renderer.image { _ in
+                    window.drawHierarchy(in: window.bounds, afterScreenUpdates: false)
+                }
+            }
+            attempt += 1
+        } while image != nil && attempt <= 3 && Self.lastCapture?.data == image?.pngData()
 
-        guard let data = image.pngData() else { return false }
+        guard let captured = image, let data = captured.pngData() else { return false }
+        if let last = Self.lastCapture, last.data == data {
+            Self.staleNotes.append("\(name) 与 \(last.name) 逐字节相同（疑似陈旧帧）")
+        }
+        Self.lastCapture = (name: name, data: data)
         do {
             try FileManager.default.createDirectory(at: Self.outputRoot, withIntermediateDirectories: true)
             try data.write(to: Self.outputRoot.appendingPathComponent("\(name).png"))
@@ -250,6 +275,8 @@ final class ScreenshotRendererTests: XCTestCase {
 
     @MainActor
     func testRenderPreviewScreens() {
+        Self.lastCapture = nil
+        Self.staleNotes = []
         let (container, sampleTxn, creditAccount, sampleCategory) = makeSeededContainer()
         var results: [(String, Bool)] = []
 
@@ -330,6 +357,12 @@ final class ScreenshotRendererTests: XCTestCase {
         var manifest = "screenshot-renderer manifest (\(Date()))\n"
         for (name, ok) in results {
             manifest += "\(ok ? "OK" : "FAIL")  \(name)\n"
+        }
+        if !Self.staleNotes.isEmpty {
+            manifest += "\n—— 疑似陈旧帧（与上一张逐字节相同，重试后仍相同）——\n"
+            for note in Self.staleNotes {
+                manifest += "WARN  \(note)\n"
+            }
         }
         try? manifest.write(to: Self.outputRoot.appendingPathComponent("manifest.txt"), atomically: true, encoding: .utf8)
 
