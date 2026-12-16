@@ -371,5 +371,10 @@ final class ScreenshotRendererTests: XCTestCase {
         // 现在逐页要求成功：失败的名字会直接出现在 CI 日志里，截图管线才是真的守门。
         XCTAssertTrue(failed.isEmpty, "以下页面渲染失败：\(failed.joined(separator: ", "))")
         XCTAssertGreaterThan(results.count, 0, "截图管线跑空了")
+        // 陈旧帧（重试后仍与上一张逐字节相同）同样判红：run 451 的 04-claims-dark
+        // 其实是 03-assets-dark 的旧帧、17-search-light 是 10-categories-light 的旧帧，
+        // 页面「看起来正常」但内容是错的，光靠 manifest 里的 WARN 行容易被忽略。
+        // 截图步骤在 build.yml 里是 continue-on-error，所以这里失败不会挡住 IPA。
+        XCTAssertTrue(Self.staleNotes.isEmpty, "以下页面疑似陈旧帧（重试后仍与上一张逐字节相同）：\(Self.staleNotes.joined(separator: ", "))")
     }
 }
