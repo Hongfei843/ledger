@@ -38,6 +38,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # H13 兜底：源码/测试里出现真实账单特征就直接判红，不让账单原文进入构建产物。
+      # 精确的真实值黑名单只在本机（D:\开发\.gh\deny-real-data.txt，由 _push_now.ps1 拦截），
+      # 仓库里这份脚本只做结构特征判断，因此可以安全入库。
+      - name: Guard: no real statement data in sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/guard-real-data.sh
+
       - name: Show runner info
         shell: bash
         run: |

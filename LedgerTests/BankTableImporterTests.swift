@@ -6,10 +6,10 @@ final class BankTableImporterTests: XCTestCase {
     /// 建行导出的列顺序：序号 / 摘要 / 币别 / 钞汇 / 交易日期 / 交易金额 / 账户余额 / 交易地点附言 / 对方账号与户名
     private let chineseBank = """
     序号\t摘要\t币别\t钞汇\t交易日期\t交易金额\t账户余额\t交易地点/附言\t对方账号与户名
-    1\t消费\t人民币元\t钞\t20261101\t-37.91\t1,276.49\t拼多多支付-拼多多平台商户\t4******9202/***商户
-    2\t消费退货\t人民币元\t钞\t20261105\t51.17\t1,327.66\t拼多多支付-旭瑞柠服饰\tZ******0014/***服饰
-    3\t还款\t人民币元\t钞\t20261119\t-36.99\t7,322.87\t支付宝-支付宝-还款\t6******0001/***还款
-    4\t银联入账\t人民币元\t钞\t20261103\t6,350.00\t7,412.61\t（云闪付APP）\t6214830377744163/陶泓霏
+    1\t消费\t人民币元\t钞\t20261101\t-30.00\t1,000.00\t示例平台支付-示例平台商户\t0******0000/示例商户
+    2\t消费退货\t人民币元\t钞\t20261105\t50.00\t1,050.00\t示例平台支付-示例服饰\t0******0001/示例服饰
+    3\t还款\t人民币元\t钞\t20261119\t-35.00\t2,000.00\t示例支付-示例支付-还款\t0******0002/示例还款
+    4\t银联入账\t人民币元\t钞\t20261103\t5,000.00\t7,000.00\t（示例APP）\t0000000000000000/示例户名
     """
 
     func testParsesChineseBankColumns() {
@@ -17,10 +17,10 @@ final class BankTableImporterTests: XCTestCase {
         XCTAssertEqual(records.count, 4)
 
         // 按时间正序：11-01 消费、11-03 入账、11-05 退货、11-19 还款
-        XCTAssertEqual(records[0].amountMinor, -3_791)
-        XCTAssertEqual(records[1].amountMinor, 635_000)
+        XCTAssertEqual(records[0].amountMinor, -3_000)
+        XCTAssertEqual(records[1].amountMinor, 500_000)
         XCTAssertTrue(records[1].isIncome)
-        XCTAssertEqual(records[2].amountMinor, 5_117)
+        XCTAssertEqual(records[2].amountMinor, 5_000)
     }
 
     func testRepaymentAndTopUpAreTransfers() {
@@ -45,10 +45,10 @@ final class BankTableImporterTests: XCTestCase {
     }
 
     func testAmountAndDateParsingToleratesFormats() {
-        XCTAssertEqual(BankTableImporter.parseAmount("1,276.49"), 127_649)
-        XCTAssertEqual(BankTableImporter.parseAmount("-37.91"), -3_791)
-        XCTAssertEqual(BankTableImporter.parseAmount("¥6,350.00"), 635_000)
-        XCTAssertEqual(BankTableImporter.parseAmount("51.17元"), 5_117)
+        XCTAssertEqual(BankTableImporter.parseAmount("1,000.00"), 100_000)
+        XCTAssertEqual(BankTableImporter.parseAmount("-30.00"), -3_000)
+        XCTAssertEqual(BankTableImporter.parseAmount("¥5,000.00"), 500_000)
+        XCTAssertEqual(BankTableImporter.parseAmount("50.00元"), 5_000)
         XCTAssertNil(BankTableImporter.parseAmount("—"))
 
         XCTAssertNotNil(BankTableImporter.parseDate("20261101"))

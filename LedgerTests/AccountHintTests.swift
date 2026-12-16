@@ -3,20 +3,20 @@ import XCTest
 
 final class AccountHintTests: XCTestCase {
     func testDebitCard() {
-        let hint = AccountHint.parse("招商银行储蓄卡(4163)")
+        let hint = AccountHint.parse("招商银行储蓄卡(0001)")
         XCTAssertEqual(hint?.bankName, "招商银行")
         XCTAssertEqual(hint?.cardKind, "储蓄卡")
-        XCTAssertEqual(hint?.tail, "4163")
+        XCTAssertEqual(hint?.tail, "0001")
         XCTAssertEqual(hint?.accountType, .debit)
-        XCTAssertEqual(hint?.displayName, "招商银行储蓄卡(4163)")
+        XCTAssertEqual(hint?.displayName, "招商银行储蓄卡(0001)")
         XCTAssertTrue(hint?.isUsable == true)
     }
 
     func testCreditCardIsLiability() {
-        let hint = AccountHint.parse("中信银行信用卡(5173)")
+        let hint = AccountHint.parse("中信银行信用卡(0002)")
         XCTAssertEqual(hint?.cardKind, "信用卡")
         XCTAssertEqual(hint?.accountType, .credit)
-        XCTAssertEqual(hint?.displayName, "中信银行信用卡(5173)")
+        XCTAssertEqual(hint?.displayName, "中信银行信用卡(0002)")
     }
 
     func testWallets() {
@@ -57,7 +57,7 @@ final class AccountHintTests: XCTestCase {
         XCTAssertEqual(AccountHint.canonical("微信零钱"), "零钱")
         XCTAssertEqual(AccountHint.canonical("微信分付"), "分付")
         // 银行账户名不能被误伤
-        XCTAssertEqual(AccountHint.canonical("招商银行储蓄卡(4163)"), "招商银行储蓄卡(4163)")
+        XCTAssertEqual(AccountHint.canonical("招商银行储蓄卡(0001)"), "招商银行储蓄卡(0001)")
         XCTAssertEqual(AccountHint.canonicalKey("CMB  "), "cmb")
     }
 }

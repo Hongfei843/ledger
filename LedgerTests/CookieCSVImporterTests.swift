@@ -14,7 +14,7 @@ final class CookieCSVImporterTests: XCTestCase {
         Cookie账单(全部)
         时间,收支,一级分类,二级分类,金额,币种,备注,卡包,账本,标签,其他
         2026-11-23 21:37:08,支出,餐饮,,¥38,CNY,"水煮,油炸",,,,\(m1)
-        2026-11-18 14:57:20,收入,工资,,¥769.23,CNY,金科力,,,,\(m2)
+        2026-11-18 14:57:20,收入,工资,,¥700.00,CNY,示例公司,,,,\(m2)
         """
     }
 
@@ -32,7 +32,7 @@ final class CookieCSVImporterTests: XCTestCase {
 
         let second = records[1]
         XCTAssertTrue(second.isIncome)
-        XCTAssertEqual(second.amountMinor, 76923)
+        XCTAssertEqual(second.amountMinor, 70000)
     }
 
     func testParseSkipsTitleAndHeader() throws {

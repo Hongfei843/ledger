@@ -30,8 +30,8 @@ final class ExternalBillsImportTests: XCTestCase {
     共 3 笔记录
     ---------------------------------交易记录明细列表------------------------------------
     交易时间,交易分类,交易对方,对方账号,商品说明,收/支,金额,收/付款方式,交易状态,交易订单号,商家订单号,备注
-    2026-11-03 08:15:20,餐饮美食,星巴克咖啡,,拿铁,"支出","¥32.00",招商银行储蓄卡(4163),交易成功,2026110322001,1699,
-    2026-11-05 09:12:00,收入,某某公司,,10 月工资,"收入","¥18000.00",招商银行储蓄卡(4163),交易成功,2026110522002,,
+    2026-11-03 08:15:20,餐饮美食,星巴克咖啡,,拿铁,"支出","¥32.00",招商银行储蓄卡(0001),交易成功,2026110322001,1699,
+    2026-11-05 09:12:00,收入,某某公司,,10 月工资,"收入","¥10000.00",招商银行储蓄卡(0001),交易成功,2026110522002,,
     2026-11-08 10:00:00,投资理财,余额宝,,余额宝-转入,"不计收支","¥5000.00",余额宝,交易成功,2026110822003,,
     """
 
@@ -53,10 +53,10 @@ final class ExternalBillsImportTests: XCTestCase {
         ])
         rows.append([
             "2026-11-06 19:40:00", "商户消费", "盒马鲜生", "买菜", "支出", "¥128.50",
-            "中信银行信用卡(5173)", "支付成功", "4200000000202611061234568", "1699000002", "/"
+            "中信银行信用卡(0002)", "支付成功", "4200000000202611061234568", "1699000002", "/"
         ])
         rows.append([
-            "2026-11-09 10:00:00", "零钱提现", "招商银行储蓄卡(4163)", "提现", "/", "¥3000.00",
+            "2026-11-09 10:00:00", "零钱提现", "招商银行储蓄卡(0001)", "提现", "/", "¥3000.00",
             "零钱", "提现已到账", "4200000000202611091234569", "/", "/"
         ])
         rows.append([
@@ -81,11 +81,11 @@ final class ExternalBillsImportTests: XCTestCase {
 
         XCTAssertEqual(summary.inserted, 2, "支出 + 收入各一条落账")
         XCTAssertEqual(summary.skippedNeutral, 1, "余额宝转入是不计收支，不能当消费")
-        XCTAssertEqual(summary.accountsCreated, 1, "招商银行储蓄卡(4163) 自动建卡")
+        XCTAssertEqual(summary.accountsCreated, 1, "招商银行储蓄卡(0001) 自动建卡")
 
         let accounts = try context.fetch(FetchDescriptor<Account>())
         let card = try XCTUnwrap(accounts.first {
-            AccountHint.normalize($0.name) == AccountHint.normalize("招商银行储蓄卡(4163)")
+            AccountHint.normalize($0.name) == AccountHint.normalize("招商银行储蓄卡(0001)")
         })
         XCTAssertEqual(card.type, .debit)
 
@@ -94,7 +94,7 @@ final class ExternalBillsImportTests: XCTestCase {
         let categories = try context.fetch(FetchDescriptor<Ledger.Category>())
         let coffee = try XCTUnwrap(txns.first { $0.amountMinor == 3200 })
         XCTAssertEqual(categories.first { $0.id == coffee.categoryId }?.name, "餐饮")
-        let salary = try XCTUnwrap(txns.first { $0.amountMinor == 1_800_000 })
+        let salary = try XCTUnwrap(txns.first { $0.amountMinor == 1_000_000 })
         XCTAssertEqual(categories.first { $0.id == salary.categoryId }?.name, "工资")
     }
 
@@ -149,7 +149,7 @@ final class ExternalBillsImportTests: XCTestCase {
         XCTAssertEqual(categories.first { $0.id == redPacket.categoryId }?.name, "红包收入")
 
         let accounts = try context.fetch(FetchDescriptor<Account>())
-        XCTAssertNotNil(accounts.first { AccountHint.normalize($0.name) == AccountHint.normalize("中信银行信用卡(5173)") })
+        XCTAssertNotNil(accounts.first { AccountHint.normalize($0.name) == AccountHint.normalize("中信银行信用卡(0002)") })
         XCTAssertNotNil(accounts.first { AccountHint.canonicalKey($0.name) == AccountHint.canonicalKey("微信零钱") })
     }
 
@@ -157,7 +157,7 @@ final class ExternalBillsImportTests: XCTestCase {
     func testWeChatParsesExcelSerialDate() throws {
         let grid: [[String]] = [
             ["交易时间", "交易类型", "交易对方", "商品", "收/支", "金额(元)", "支付方式", "当前状态", "交易单号", "商户单号", "备注"],
-            ["46356.88601851852", "商户消费", "国家电网", "电费", "支出", "88.6", "零钱", "支付成功", "4200000000202612011234001", "1699000010", "/"]
+            ["46356.88601851852", "商户消费", "国家电网", "电费", "支出", "100", "零钱", "支付成功", "4200000000202612011234001", "1699000010", "/"]
         ]
         let records = try WeChatXLSXImporter.parse(grid: grid)
         XCTAssertEqual(records.count, 1)
@@ -168,7 +168,7 @@ final class ExternalBillsImportTests: XCTestCase {
         XCTAssertEqual(parts.month, 11)
         XCTAssertEqual(parts.day, 30)
         XCTAssertEqual(parts.hour, 21, "46356.886 是 2026-11-30 21:16（上海）")
-        XCTAssertEqual(records[0].amountMinor, 8860)
+        XCTAssertEqual(records[0].amountMinor, 10_000)
     }
 
     /// 支付宝的「网上银行福利金抵扣」「红包」不是账户：不能为它们建卡。
@@ -221,7 +221,7 @@ final class ExternalBillsImportTests: XCTestCase {
         )
 
         let accounts = try context.fetch(FetchDescriptor<Account>())
-        let sameCard = accounts.filter { $0.name.contains("招商银行储蓄卡") && $0.name.contains("4163") }
+        let sameCard = accounts.filter { $0.name.contains("招商银行储蓄卡") && $0.name.contains("0001") }
         XCTAssertEqual(sameCard.count, 1, "两份账单里的同一张卡必须是同一个账户")
     }
 

@@ -25,7 +25,7 @@ final class BillCSVTests: XCTestCase {
         2026-11-23 21:37:08,餐饮美食,水煮店,水煮油炸,支出,38.00,余额宝,交易成功,20261123001,M001,
         2026-11-22 10:00:00,转账,张三,转账,不计收支,100.00,余额宝,交易成功,20261122002,M002,
         2026-11-21 09:00:00,退款,某商城,退款,收入,20.00,余额宝,退款成功,20261121003,M003,
-        2026-11-20 18:00:00,工资,公司,工资,收入,7690.00,银行卡,交易成功,20261120004,M004,
+        2026-11-20 18:00:00,工资,公司,工资,收入,7000.00,银行卡,交易成功,20261120004,M004,
         """
     }
 
@@ -50,7 +50,7 @@ final class BillCSVTests: XCTestCase {
 
         XCTAssertTrue(result.rows[2].isIncome)
         XCTAssertFalse(result.rows[2].isRefund)
-        XCTAssertEqual(result.rows[2].amountMinor, 769000)
+        XCTAssertEqual(result.rows[2].amountMinor, 700000)
     }
 
     func testRefundFingerprintIsStableWithoutOrderId() throws {
