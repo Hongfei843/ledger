@@ -14,15 +14,17 @@
 #   4) 掩码证件 / 卡号形状：非 0 开头 + 6 个星号 + 4 位数字
 #   5) 车牌形状：赣X + 5 位；占位车牌「赣A00000」放行
 #
-# 只扫源码类文件（.swift / .plist / .yml / .md），不扫 Assets 里的 .json——
+# 只扫源码类文件（.swift / .plist / .yml / .md / .py），不扫 Assets 里的 .json——
 # 否则 bank_yeb@1x.png 这类文件名会被邮箱规则误判。
 set -uo pipefail
 
-INC=(--include='*.swift' --include='*.plist' --include='*.yml' --include='*.md')
+INC=(--include='*.swift' --include='*.plist' --include='*.yml' --include='*.md' --include='*.py')
 # 2026-12-16 扩范围：仓库根的 01–04 / DEV.md 也在推送范围内、同样公开可读，
 # 也可能被人贴进真实账单片段，所以一并扫描。
-# scripts/ 故意不扫：图标文件名（xxx@2x.png / xxx@3x.png）会被邮箱规则误判。
-SCOPE=(Ledger LedgerTests project.yml ./*.md)
+# 2026-12-17 再扩范围：.github/workflows/build.yml 与 scripts/*.py 同样在推送范围内。
+# scripts/*.sh 仍不扫：build-ipa.sh 里的图标文件名（xxx@2x.png / xxx@3x.png）会被
+# 邮箱规则误判；本机黑名单层（_push_now.ps1）按扩展名扫全树，不受此限。
+SCOPE=(Ledger LedgerTests project.yml ./*.md .github scripts)
 fail=0
 
 scan() { grep -rIn "${INC[@]}" "$@" "${SCOPE[@]}" 2>/dev/null; }
