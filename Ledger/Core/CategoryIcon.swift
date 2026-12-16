@@ -94,7 +94,7 @@ enum CategoryIcon {
         "报销差额": "paperclip",
         "税费": "percent",
         "其他": "shippingbox",
-        // v10 一级分类
+        // v10 / v11 新增的一级分类
         "人情往来": "gift",
         "订阅": "bell",
         "闲置": "arrow.2.squarepath",

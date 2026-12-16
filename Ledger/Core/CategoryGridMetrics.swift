@@ -3,13 +3,13 @@ import CoreGraphics
 /// 记一笔分类格的列宽计算。
 ///
 /// 「常用」常驻一行（不再横滑）与「全部」网格共用同一套公式，保证两边格子一样大、列对齐。
-/// 每行 5 个（常规 iPhone）或 6 个（≥ 430pt 的大屏），由容器宽度决定。
+/// 每行固定 5 个（常规 iPhone 与 ≥ 430pt 的大屏一致），由容器宽度决定走 compact 还是 wide 分支。
 enum CategoryGridMetrics {
     /// 常规 iPhone（如 15/16 的 393pt）每行 5 个
     static let compactColumns = 5
-    /// 大屏（Pro Max / Plus，≥ 430pt）每行 6 个
+    /// 大屏（Pro Max / Plus，≥ 430pt）每行 5 个——与 compact 相同，格子在大屏上按宽度等分放大
     static let wideColumns = 5
-    /// 切成 6 列的容器宽度阈值
+    /// 走 wide 分支的容器宽度阈值
     static let wideThreshold: CGFloat = 430
 
     /// 按容器宽度决定每行格数

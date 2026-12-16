@@ -13,14 +13,15 @@ enum SeedData {
     }
 
     private static let versionKey = "seed.categories.version"
-    /// 10：分类体系 v3（2026-12-01）——26 → 22 个支出一级，
+    /// 11：分类体系 v11——在 v10（22 支出 + 10 收入）上新增支出「订阅」「水电燃气」「闲置」
+    /// 与收入「闲置收入」，现为 25 支出 + 11 收入。
     /// 一级只保留「生活里天天会遇到的钱包出口」，二级用 subcategoryHints 做提示而不建父子关系。
     static let currentVersion = 11
 
     /// 已经写进 UserDefaults 的种子版本（升级自检用）。
     static var storedVersion: Int { UserDefaults.standard.integer(forKey: versionKey) }
 
-    /// 支出分类：22 个一级（v10）。原则：覆盖全、不过分细、按真实频率与金额。
+    /// 支出分类：25 个一级（v11）。原则：覆盖全、不过分细、按真实频率与金额。
     /// 一级是统计与环形图的粒度；二级（早餐/外卖/打车…）只作为记账时的提示，不单独建分类。
     static let expenseCategories: [CategorySeed] = [
         CategorySeed(name: "餐饮", emoji: "🍜", colorHex: "B4644A"),

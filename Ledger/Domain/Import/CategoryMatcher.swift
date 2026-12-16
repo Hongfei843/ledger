@@ -3,7 +3,7 @@ import Foundation
 /// 把导入数据里的分类名映射到本地已有分类。
 /// 目的：外部账单的分类叫法五花八门（「美食」「App 订阅」「电费」），
 /// 直接建新分类会让分类表越滚越乱，应该落到已有的宽口径一级分类上。
-/// v10：目标名必须与 `SeedData.expenseCategories` / `incomeCategories` 完全一致（22 + 10）。
+/// v11：目标名必须与 `SeedData.expenseCategories` / `incomeCategories` 完全一致（25 + 11）。
 enum CategoryMatcher {
     private struct Rule {
         let keywords: [String]
