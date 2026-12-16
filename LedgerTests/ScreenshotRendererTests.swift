@@ -53,13 +53,14 @@ final class ScreenshotRendererTests: XCTestCase {
         }
 
         func txn(_ type: TxnType, _ amount: Int64, _ account: Account, _ dayOffset: Int,
-                 category: String? = nil, note: String? = nil, counter: Account? = nil) -> Txn {
+                 category: String? = nil, note: String? = nil, counter: Account? = nil,
+                 at: Date? = nil) -> Txn {
             let t = Txn(
                 bookId: book.id,
                 type: type,
                 amountMinor: amount,
                 accountId: account.id,
-                occurredAt: day(dayOffset),
+                occurredAt: at ?? day(dayOffset),
                 categoryId: category.flatMap { cat($0) },
                 counterAccountId: counter?.id,
                 payee: nil,
@@ -81,6 +82,25 @@ final class ScreenshotRendererTests: XCTestCase {
         _ = txn(.expense, 660_00, debit, -19, category: "旅行", note: "机票 · 上海")
         _ = txn(.expense, 245_00, debit, -21, category: "人情往来", note: "同事结婚")
         _ = txn(.expense, 35_00, cash, -25, category: "娱乐", note: "电影票")
+
+        // 分类下钻页（20-category）的「近 6 个月」趋势要看到 6 根柱子：
+        // 给「餐饮」补前 5 个自然月的支出。定位用「月初 + 固定日」而不是「now 减 N 天」，
+        // 否则跨月边界跑测试时会有月份落到 6 个月窗口之外，柱子缺一根。
+        let monthStart = AppCalendar.startOfMonth(now)
+        func monthDate(monthsAgo: Int, dayOfMonth: Int) -> Date {
+            let base = calendar.date(byAdding: .month, value: -monthsAgo, to: monthStart) ?? monthStart
+            return calendar.date(byAdding: .day, value: dayOfMonth - 1, to: base) ?? base
+        }
+        _ = txn(.expense, 43_80, debit, 0, category: "餐饮", note: "午餐 · 兰州拉面",
+                at: monthDate(monthsAgo: 1, dayOfMonth: 12))
+        _ = txn(.expense, 131_50, debit, 0, category: "餐饮", note: "聚餐 · 海底捞",
+                at: monthDate(monthsAgo: 2, dayOfMonth: 9))
+        _ = txn(.expense, 38_00, debit, 0, category: "餐饮", note: "午餐 · 兰州拉面",
+                at: monthDate(monthsAgo: 3, dayOfMonth: 15))
+        _ = txn(.expense, 96_00, debit, 0, category: "餐饮", note: "聚餐 · 海底捞",
+                at: monthDate(monthsAgo: 4, dayOfMonth: 8))
+        _ = txn(.expense, 52_50, debit, 0, category: "餐饮", note: "午餐 · 兰州拉面",
+                at: monthDate(monthsAgo: 5, dayOfMonth: 18))
         _ = txn(.transfer, 3_000_00, debit, -1, counter: credit)
         let refundSource = txn(.expense, 89_90, credit, -5, category: "购物", note: "优衣库 · 卫衣")
         let refund = txn(.income, 89_90, credit, -3, category: "退款", note: "退款 · 优衣库")
@@ -151,7 +171,11 @@ final class ScreenshotRendererTests: XCTestCase {
         BalanceService.refreshAll(accounts: accounts, transactions: allTxns)
         try? context.save()
 
-        let sampleTxn = allTxns.first { $0.type == .expense && $0.categoryId != nil && $0.refundOfTxnId == nil }!
+        // 样本固定取「餐饮 · 午餐」里最近的一笔：08-txn 与 20-category 两页每次渲染结果稳定，
+        // 20-category 的「近 6 个月」趋势也一定看得到（上面补了前 5 个自然月的餐饮支出）。
+        let lunchTxns = allTxns.filter { $0.note == "午餐 · 兰州拉面" }
+        let sampleTxn = lunchTxns.max(by: { $0.occurredAt < $1.occurredAt })
+            ?? allTxns.first { $0.type == .expense && $0.categoryId != nil && $0.refundOfTxnId == nil }!
         let allCategories = (try? context.fetch(FetchDescriptor<Ledger.Category>())) ?? []
         let sampleCategory = allCategories.first { $0.id == sampleTxn.categoryId } ?? allCategories[0]
         return (container, sampleTxn, credit, sampleCategory)
