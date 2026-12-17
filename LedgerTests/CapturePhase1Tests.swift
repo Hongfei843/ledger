@@ -290,7 +290,7 @@ final class CaptureWriterTests: XCTestCase {
     }
 
     @MainActor
-    private func makeSeed(_ context: ModelContext) -> (cash: Account, credit: Account, food: Category, salary: Category) {
+    private func makeSeed(_ context: ModelContext) -> (cash: Account, credit: Account, food: Ledger.Category, salary: Ledger.Category) {
         let cash = Account(bookId: bookId, name: "现金", type: .cash, openingBalanceMinor: 100_000)
         let credit = Account(bookId: bookId, name: "信用卡", type: .credit, openingBalanceMinor: 0)
         let food = Category(bookId: bookId, name: "餐饮", kind: .expense)
