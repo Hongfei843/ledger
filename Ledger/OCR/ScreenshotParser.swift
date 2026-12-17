@@ -165,7 +165,7 @@ enum ScreenshotParser {
             return date
         }
 
-        if let regex = try? NSRegularExpression(pattern: #"(\d{4})\s*[-/年]\s*(\d{1,2})\s*[-/月]\s*(\d{1,2})\s*[日号]?(?:\s+(\d{1,2}):(\d{2}))?"#) {
+        if let regex = try? NSRegularExpression(pattern: #"(\d{4})\s*[-/年]\s*(\d{1,2})\s*[-/月]\s*(\d{1,2})(?:\s*[日号])?(?:\s+(\d{1,2}):(\d{2}))?"#) {
             let full = NSRange(joined.startIndex..<joined.endIndex, in: joined)
             if let m = regex.firstMatch(in: joined, range: full),
                let y = intGroup(m, 1, in: joined),
@@ -179,7 +179,7 @@ enum ScreenshotParser {
             }
         }
 
-        if let regex = try? NSRegularExpression(pattern: #"(?<!\d)(\d{1,2})\s*月\s*(\d{1,2})\s*[日号]?(?:\s+(\d{1,2}):(\d{2}))?"#) {
+        if let regex = try? NSRegularExpression(pattern: #"(?<!\d)(\d{1,2})\s*月\s*(\d{1,2})(?:\s*[日号])?(?:\s+(\d{1,2}):(\d{2}))?"#) {
             let full = NSRange(joined.startIndex..<joined.endIndex, in: joined)
             if let m = regex.firstMatch(in: joined, range: full),
                let mo = intGroup(m, 1, in: joined),

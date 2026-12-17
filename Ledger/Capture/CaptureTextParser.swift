@@ -660,8 +660,8 @@ struct TextDraftParser: DraftParser {
     }
 
     private static func context(for range: Range<String.Index>, in text: String) -> (bonus: Double, penalty: Double, negative: Bool) {
-        let beforeStart = text.index(range.lowerBound, offsetBy: -8, limitedBy: text.startIndex) ?? text.startIndex
-        let afterEnd = text.index(range.upperBound, offsetBy: 5, limitedBy: text.endIndex) ?? text.endIndex
+        let beforeStart = text.index(range.lowerBound, offsetBy: -12, limitedBy: text.startIndex) ?? text.startIndex
+        let afterEnd = text.index(range.upperBound, offsetBy: 6, limitedBy: text.endIndex) ?? text.endIndex
         let before = String(text[beforeStart..<range.lowerBound])
         let after = String(text[range.upperBound..<afterEnd])
         let positive = ["实付", "实际", "合计", "一共", "总共", "共花", "花了", "付了", "付款", "支付", "消费", "用了", "充值", "交了", "买", "吃", "喝", "转了", "转给", "给了", "还了"]
