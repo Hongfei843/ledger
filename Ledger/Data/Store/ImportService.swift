@@ -524,6 +524,7 @@ enum ImportService {
 
         let existingTxns = (try? context.fetch(FetchDescriptor<Txn>())) ?? []
         var knownExternalIds = Set(existingTxns.filter { $0.deletedAt == nil }.compactMap { $0.externalId })
+        var knownFingerprints = Set(existingTxns.filter { $0.deletedAt == nil }.compactMap { ImportDuplicateDetector.fingerprint(for: $0) })
 
         let allCategories = ((try? context.fetch(FetchDescriptor<Category>())) ?? [])
             .filter { $0.bookId == bookId && $0.deletedAt == nil && !$0.isArchived }
@@ -534,8 +535,20 @@ enum ImportService {
 
         for row in rows {
             guard let kind = row.kind else { continue }
-            if let externalId = row.externalId {
+            var rowFingerprint: ImportDuplicateDetector.Fingerprint?
+            if let externalId = row.externalId, !externalId.isEmpty {
                 if knownExternalIds.contains(externalId) {
+                    summary.skippedDuplicate += 1
+                    continue
+                }
+            } else {
+                rowFingerprint = ImportDuplicateDetector.fingerprint(
+                    occurredAt: row.occurredAt,
+                    amountMinor: row.amountMinor,
+                    payee: row.payee,
+                    isIncome: kind == .income
+                )
+                if let fp = rowFingerprint, knownFingerprints.contains(fp) {
                     summary.skippedDuplicate += 1
                     continue
                 }
@@ -574,9 +587,10 @@ enum ImportService {
             )
             txn.externalId = row.externalId
             context.insert(txn)
-            if let externalId = row.externalId {
+            if let externalId = row.externalId, !externalId.isEmpty {
                 knownExternalIds.insert(externalId)
             }
+            if let fp = rowFingerprint { knownFingerprints.insert(fp) }
             summary.inserted += 1
         }
 

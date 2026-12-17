@@ -1,0 +1,237 @@
+import XCTest
+import SwiftData
+@testable import Ledger
+
+final class ImportDuplicateDetectorTests: XCTestCase {
+
+    private func date(_ y: Int, _ m: Int, _ d: Int, _ h: Int = 12) -> Date {
+        var comps = DateComponents()
+        comps.year = y
+        comps.month = m
+        comps.day = d
+        comps.hour = h
+        comps.minute = 0
+        return AppCalendar.gregorian.date(from: comps) ?? Date()
+    }
+
+    private func txn(
+        externalId: String? = nil,
+        amount: Int64,
+        payee: String?,
+        at: Date,
+        type: TxnType = .expense,
+        deleted: Bool = false
+    ) -> Txn {
+        let t = Txn(
+            bookId: UUID(),
+            type: type,
+            amountMinor: amount,
+            accountId: UUID(),
+            occurredAt: at,
+            payee: payee,
+            note: nil
+        )
+        t.externalId = externalId
+        t.deletedAt = deleted ? at : nil
+        return t
+    }
+
+    private func row(
+        externalId: String? = nil,
+        amount: Int64,
+        payee: String?,
+        at: Date,
+        kind: CategoryKind? = .expense
+    ) -> ImportService.ExternalBillRow {
+        ImportService.ExternalBillRow(
+            occurredAt: at,
+            externalId: externalId,
+            amountMinor: amount,
+            kind: kind,
+            categoryHint: "餐饮美食",
+            payee: payee,
+            note: nil,
+            accountRaw: nil
+        )
+    }
+
+    func testDuplicateByExternalIdAcrossAndWithinBatch() {
+        let day = date(2026, 12, 10)
+        let existing = [txn(externalId: "A", amount: 1000, payee: "店", at: day)]
+        let rows = [
+            row(externalId: "A", amount: 1000, payee: "店", at: day),
+            row(externalId: "A", amount: 1000, payee: "店", at: day),
+            row(externalId: "B", amount: 2000, payee: "店", at: day)
+        ]
+        let marks = ImportDuplicateDetector.analyze(rows: rows, existingTxns: existing)
+        XCTAssertEqual(marks.map(\.reason), ["订单号已导入", "订单号已导入", nil])
+        XCTAssertEqual(ImportDuplicateDetector.duplicateCount(marks), 2)
+        XCTAssertEqual(ImportDuplicateDetector.importableCount(rows: rows, marks: marks), 1)
+    }
+
+    func testDeletedTxnsDoNotCountAsDuplicate() {
+        let day = date(2026, 12, 10)
+        let existing = [txn(externalId: "A", amount: 1000, payee: "店", at: day, deleted: true)]
+        let rows = [row(externalId: "A", amount: 1000, payee: "店", at: day)]
+        let marks = ImportDuplicateDetector.analyze(rows: rows, existingTxns: existing)
+        XCTAssertFalse(marks[0].isDuplicate, "回收站里的流水不算重复")
+    }
+
+    func testFingerprintFallbackWithoutExternalId() {
+        let existing = [txn(amount: 1890, payee: "瑞幸咖啡", at: date(2026, 12, 10, 9))]
+        let rows = [
+            row(amount: 1890, payee: " 瑞幸咖啡 ", at: date(2026, 12, 10, 15)),
+            row(amount: 1900, payee: "瑞幸咖啡", at: date(2026, 12, 10, 9)),
+            row(amount: 1890, payee: "瑞幸咖啡", at: date(2026, 12, 11, 9)),
+            row(amount: 1890, payee: "瑞幸咖啡", at: date(2026, 12, 10, 9), kind: .income),
+            row(amount: 1890, payee: nil, at: date(2026, 12, 10, 9))
+        ]
+        let marks = ImportDuplicateDetector.analyze(rows: rows, existingTxns: existing)
+        XCTAssertEqual(marks[0].reason, "同日同额同商户", "同日同额同商户（无订单号）应判重复")
+        XCTAssertFalse(marks[1].isDuplicate, "金额不同不算重复")
+        XCTAssertFalse(marks[2].isDuplicate, "日期不同不算重复")
+        XCTAssertFalse(marks[3].isDuplicate, "收支方向不同不算重复")
+        XCTAssertFalse(marks[4].isDuplicate, "没有商户名不做指纹兜底")
+    }
+
+    func testNeutralRowsIgnored() {
+        let day = date(2026, 12, 10)
+        let rows = [
+            row(externalId: "A", amount: 1000, payee: "店", at: day, kind: nil),
+            row(externalId: "B", amount: 1000, payee: "店", at: day, kind: .expense)
+        ]
+        let marks = ImportDuplicateDetector.analyze(rows: rows, existingTxns: [])
+        XCTAssertEqual(ImportDuplicateDetector.importableCount(rows: rows, marks: marks), 1)
+        XCTAssertFalse(marks[0].isDuplicate)
+    }
+
+    func testFieldMappingsPerSource() {
+        let weChat = ImportFieldMappingCatalog.mappings(for: "微信支付 XLSX")
+        XCTAssertTrue(weChat.contains { $0.source == "交易单号" && $0.target == "去重键" })
+        XCTAssertTrue(weChat.contains { $0.source == "金额(元)" && $0.target == "金额" })
+        let alipay = ImportFieldMappingCatalog.mappings(for: "支付宝 CSV")
+        XCTAssertTrue(alipay.contains { $0.source == "交易订单号" && $0.target == "去重键" })
+        let bank = ImportFieldMappingCatalog.mappings(for: "银行表格")
+        XCTAssertTrue(bank.contains { $0.source == "流水号" && $0.target == "去重键" })
+        let cookie = ImportFieldMappingCatalog.mappings(for: "Cookie 记账")
+        XCTAssertFalse(cookie.isEmpty)
+        XCTAssertEqual(Set(weChat.map(\.id)).count, weChat.count)
+    }
+}
+
+@MainActor
+final class ImportPreviewIntegrationTests: XCTestCase {
+    private var container: ModelContainer?
+    private let bookId = UUID()
+
+    override func tearDown() {
+        container = nil
+        super.tearDown()
+    }
+
+    private func makeContext() -> ModelContext {
+        let container = ModelContainerFactory.preview()
+        self.container = container
+        return container.mainContext
+    }
+
+    private func makeSeed(_ context: ModelContext) -> (cash: Account, food: Ledger.Category) {
+        let cash = Account(bookId: bookId, name: "现金", type: .cash, openingBalanceMinor: 100_000)
+        let food = Ledger.Category(bookId: bookId, name: "餐饮", kind: .expense)
+        context.insert(cash)
+        context.insert(food)
+        _ = PersistenceGuard.save(context, "测试种子")
+        return (cash, food)
+    }
+
+    private func date(_ y: Int, _ m: Int, _ d: Int, _ h: Int) -> Date {
+        var comps = DateComponents()
+        comps.year = y
+        comps.month = m
+        comps.day = d
+        comps.hour = h
+        comps.minute = 0
+        return AppCalendar.gregorian.date(from: comps) ?? Date()
+    }
+
+    func testImportExternalRowsSkipsFingerprintDuplicateWithoutExternalId() throws {
+        let context = makeContext()
+        let seed = makeSeed(context)
+        let day = date(2026, 12, 10, 9)
+        let rows = [
+            ImportService.ExternalBillRow(
+                occurredAt: day,
+                externalId: nil,
+                amountMinor: 1890,
+                kind: .expense,
+                categoryHint: "餐饮美食",
+                payee: "瑞幸咖啡",
+                note: "拿铁",
+                accountRaw: nil
+            )
+        ]
+        let first = try ImportService.importExternalRows(
+            rows,
+            skippedNeutral: 0,
+            defaultAccountId: seed.cash.id,
+            bookId: bookId,
+            context: context
+        )
+        XCTAssertEqual(first.inserted, 1)
+
+        let second = try ImportService.importExternalRows(
+            rows,
+            skippedNeutral: 0,
+            defaultAccountId: seed.cash.id,
+            bookId: bookId,
+            context: context
+        )
+        XCTAssertEqual(second.inserted, 0, "无订单号的同商户同日同额第二次导入应跳过")
+        XCTAssertEqual(second.skippedDuplicate, 1)
+        let live = try context.fetch(FetchDescriptor<Txn>()).filter { $0.deletedAt == nil }
+        XCTAssertEqual(live.count, 1)
+    }
+
+    func testBatchHistoryCanUndoOlderBatchIndependently() throws {
+        let context = makeContext()
+        let seed = makeSeed(context)
+        let suite = "import.batch.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+
+        func makeTxn(_ amount: Int64, day: Int) -> Txn {
+            let t = Txn(
+                bookId: bookId,
+                type: .expense,
+                amountMinor: amount,
+                accountId: seed.cash.id,
+                occurredAt: date(2026, 12, day, 12),
+                categoryId: seed.food.id,
+                payee: "店\(day)",
+                note: nil
+            )
+            context.insert(t)
+            return t
+        }
+
+        let t1 = makeTxn(1000, day: 10)
+        let t2 = makeTxn(2000, day: 11)
+        let t3 = makeTxn(3000, day: 12)
+        _ = PersistenceGuard.save(context, "测试流水")
+
+        let older = ImportBatch(sourceName: "微信支付 XLSX", txnIds: [t1.id, t2.id])
+        let newer = ImportBatch(sourceName: "支付宝 CSV", txnIds: [t3.id])
+        ImportBatchStore.record(older, defaults: defaults)
+        ImportBatchStore.record(newer, defaults: defaults)
+        XCTAssertEqual(ImportBatchStore.load(defaults: defaults).count, 2)
+
+        let accounts = try context.fetch(FetchDescriptor<Account>())
+        let count = ImportBatchStore.undo(batchId: older.id, context: context, accounts: accounts, defaults: defaults)
+        XCTAssertEqual(count, 2)
+        let live = try context.fetch(FetchDescriptor<Txn>()).filter { $0.deletedAt == nil }
+        XCTAssertEqual(Set(live.map(\.id)), [t3.id], "只撤销旧批次，新批次不动")
+        let remaining = ImportBatchStore.load(defaults: defaults)
+        XCTAssertEqual(remaining.map(\.id), [newer.id])
+        let trashed = try context.fetch(FetchDescriptor<Txn>()).filter { $0.deletedAt != nil }
+        XCTAssertEqual(trashed.count, 2)
+    }
+}

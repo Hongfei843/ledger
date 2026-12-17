@@ -105,6 +105,20 @@ final class ScreenshotRendererTests: XCTestCase {
         let refundSource = txn(.expense, 89_90, credit, -5, category: "购物", note: "优衣库 · 卫衣")
         let refund = txn(.income, 89_90, credit, -3, category: "退款", note: "退款 · 优衣库")
         refund.refundOfTxnId = refundSource.id
+        // 25-import-preview 的重复检测样本：库里已有一笔「瑞幸咖啡」，导入预览里同订单号的行会标重复
+        let importExisting = Txn(
+            bookId: book.id,
+            type: .expense,
+            amountMinor: 18_90,
+            accountId: debit.id,
+            occurredAt: day(-1),
+            categoryId: cat("餐饮"),
+            payee: "瑞幸咖啡",
+            note: "生椰拿铁",
+            source: .imported
+        )
+        importExisting.externalId = "demo-dup-001"
+        context.insert(importExisting)
 
         let claim = Claim(bookId: book.id, title: "本月报销", periodMonth: AppCalendar.monthKey(now))
         context.insert(claim)
@@ -364,6 +378,19 @@ final class ScreenshotRendererTests: XCTestCase {
                 ("22-voice-capture-\(suffix)", withContainer(AnyView(VoiceCaptureSheet(catalog: CaptureCatalog.load(context: container.mainContext, bookId: nil), onDraft: { _ in })))),
                 ("23-trash-\(suffix)", withContainer(AnyView(TrashView()))),
                 ("24-text-capture-\(suffix)", withContainer(AnyView(TextCaptureSheet(catalog: CaptureCatalog(), onDraft: { _ in })))),
+                ("25-import-preview-\(suffix)", withContainer(AnyView(ImportView(previewSeed: ImportPreviewSeed(
+                    rows: [
+                        ImportService.ExternalBillRow(occurredAt: day(-1), externalId: "demo-dup-001", amountMinor: 18_90, kind: .expense, categoryHint: "餐饮美食", payee: "瑞幸咖啡", note: "生椰拿铁", accountRaw: "招商银行储蓄卡(0001)"),
+                        ImportService.ExternalBillRow(occurredAt: day(0), externalId: "demo-new-002", amountMinor: 32_50, kind: .expense, categoryHint: "餐饮美食", payee: "星巴克", note: "拿铁", accountRaw: "支付宝余额"),
+                        ImportService.ExternalBillRow(occurredAt: day(-2), externalId: "demo-new-003", amountMinor: 5_000, kind: .income, categoryHint: "工资", payee: "兼职补贴", note: "补贴", accountRaw: "招商银行储蓄卡(0001)")
+                    ],
+                    sourceName: "微信支付 XLSX",
+                    batches: [
+                        ImportBatch(createdAt: day(-1), sourceName: "微信支付 XLSX", txnIds: [UUID(), UUID(), UUID()]),
+                        ImportBatch(createdAt: day(-4), sourceName: "支付宝 CSV", txnIds: [UUID(), UUID()])
+                    ],
+                    fileName: "示例微信账单.xlsx"
+                ))))),
             ]
             // 深色抽查：主力三页 + 设置 / 记账 / 预算 / 月报 / 确认卡 / 语音页
             let darkSubset: Set<String> = ["01-today", "02-insights", "03-assets", "05-settings", "06-entry", "11-budget", "12-monthly-report", "21-capture-confirm", "22-voice-capture"]

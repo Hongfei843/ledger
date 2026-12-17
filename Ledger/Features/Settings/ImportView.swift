@@ -11,8 +11,9 @@ struct ImportView: View {
     @Environment(\.dismiss) private var dismiss
     @Query private var accounts: [Account]
     @Query private var books: [Book]
-    @State private var latestBatch: ImportBatch? = ImportBatchStore.latest()
-    @State private var batchMessage: String?
+    @Query private var allTxns: [Txn]
+    @State private var batches: [ImportBatch] = ImportBatchStore.load()
+    @State private var batchMessages: [UUID: String] = [:]
 
     @State private var showPicker = false
     @State private var records: [CookieRecord] = []
@@ -32,10 +33,16 @@ struct ImportView: View {
 
     /// 从系统分享面板 / 「用其他应用打开」传进来的文件
     private let initialFileURL: URL?
+    private let previewSeed: ImportPreviewSeed?
 
-    init(initialFileURL: URL? = nil, showsCloseButton: Bool = false) {
+    init(initialFileURL: URL? = nil, showsCloseButton: Bool = false, previewSeed: ImportPreviewSeed? = nil) {
         self.initialFileURL = initialFileURL
         self.showsCloseButton = showsCloseButton
+        self.previewSeed = previewSeed
+        _externalRows = State(initialValue: previewSeed?.rows ?? [])
+        _externalSourceName = State(initialValue: previewSeed?.sourceName ?? "")
+        _batches = State(initialValue: previewSeed?.batches ?? ImportBatchStore.load())
+        _fileName = State(initialValue: previewSeed?.fileName ?? "")
     }
 
     private var targetBookId: UUID? {
@@ -80,41 +87,50 @@ struct ImportView: View {
     private var expenseTotal: Int64 { externalRows.filter { $0.kind == .expense }.reduce(0) { $0 + abs($1.amountMinor) } }
     private var incomeTotal: Int64 { externalRows.filter { $0.kind == .income }.reduce(0) { $0 + abs($1.amountMinor) } }
 
+    /// 与库里现有流水比对出的重复标记（逐行，顺序与 externalRows 一致）
+    private var duplicateMarks: [ImportDuplicateDetector.RowMark] {
+        // 预览种子模式下 allTxns 来自容器，真实走同一套检测逻辑
+        ImportDuplicateDetector.analyze(rows: externalRows, existingTxns: Array(allTxns))
+    }
+
+    private var duplicateCount: Int { ImportDuplicateDetector.duplicateCount(duplicateMarks) }
+
+    private var importableExternalCount: Int {
+        ImportDuplicateDetector.importableCount(rows: externalRows, marks: duplicateMarks)
+    }
+
+    private var fieldMappings: [ImportFieldMapping] {
+        ImportFieldMappingCatalog.mappings(for: externalSourceName)
+    }
+
     var body: some View {
         content
             .task {
                 lastReceipt = ImportReceipt.load()
-                latestBatch = ImportBatchStore.latest()
+                if previewSeed == nil {
+                    batches = ImportBatchStore.load()
+                }
             }
     }
 
-    /// 最近一次导入的回执 + 整批撤销（30 天内可在回收站找回）
+    /// 导入批次历史：默认展开最近 3 批，其余可展开；每批都能单独整批撤销（30 天内回收站可找回）。
     @ViewBuilder
     private var batchSection: some View {
-        if let batch = latestBatch {
+        if !batches.isEmpty {
             Section {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("\(batch.sourceName) · \(BrainCardEngine.dayText(batch.createdAt)) · \(batch.count) 条")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                    Button(role: .destructive) {
-                        undoLatestBatch()
-                    } label: {
-                        Text("撤销这次导入（\(batch.count) 条）")
-                            .frame(maxWidth: .infinity)
-                            .frame(minHeight: 44)
-                    }
-                    if let batchMessage {
-                        Text(batchMessage)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
+                ForEach(batches) { batch in
+                    ImportBatchHistoryRow(
+                        batch: batch,
+                        message: batchMessages[batch.id],
+                        isWorking: isWorking
+                    ) {
+                        undoBatch(batch)
                     }
                 }
-                .padding(.vertical, 2)
             } header: {
-                Text("最近一次导入")
+                Text("导入记录（30 天内可整批撤销）")
             } footer: {
-                Text("撤销会把这一批流水移进回收站，30 天内还能恢复。")
+                Text("每批独立撤销：会把这一批流水移进回收站，30 天内还能恢复。")
             }
         }
     }
@@ -225,9 +241,13 @@ struct ImportView: View {
             if !externalRows.isEmpty {
                 Section("识别结果") {
                     LabeledContent("来源", value: externalSourceName)
-                    LabeledContent("可入账", value: "\(externalRows.filter { $0.kind != nil }.count) 条")
+                    LabeledContent("可入账", value: "\(importableExternalCount) 条")
                     LabeledContent("支出", value: "\(expenseCount) 笔 · \(Money.format(expenseTotal))")
                     LabeledContent("收入", value: "\(incomeCount) 笔 · \(Money.format(incomeTotal))")
+                    if duplicateCount > 0 {
+                        LabeledContent("已存在（将跳过）", value: "\(duplicateCount) 条")
+                            .foregroundStyle(Theme.warning)
+                    }
                     Text("对一下账单页顶部的「支出合计 / 收入合计」，数字一致就说明没漏。")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
@@ -246,36 +266,37 @@ struct ImportView: View {
                 }
 
                 Section {
-                    ForEach(Array(externalRows.prefix(8).enumerated()), id: \.offset) { _, row in
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(row.payee ?? row.categoryHint)
-                                    .font(.subheadline)
-                                Text("\(dateText(row.occurredAt)) · \(row.categoryHint)\(row.accountRaw.map { " · \($0)" } ?? "")")
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Text(row.kind == nil ? "不计" : Money.format(row.amountMinor))
-                                .font(.subheadline)
-                                .monospacedDigit()
-                                .foregroundStyle(row.kind == .income ? Theme.income : (row.kind == nil ? .secondary : .primary))
-                        }
+                    ImportFieldMappingList(mappings: fieldMappings)
+                } header: {
+                    Text("字段映射")
+                } footer: {
+                    Text("账单里的列会按这张表落到轻账字段；认不出的分类先记「其他」。")
+                }
+
+                Section {
+                    let marks = duplicateMarks
+                    ForEach(Array(externalRows.prefix(8).enumerated()), id: \.offset) { index, row in
+                        ImportPreviewRow(
+                            row: row,
+                            duplicateReason: index < marks.count ? marks[index].reason : nil,
+                            dateText: dateText(row.occurredAt)
+                        )
                     }
                 } header: {
                     Text("预览")
                 } footer: {
-                    Text("付款方式里的「银行 + 卡种 + 尾号」会自动建成账户，同一张卡两次导入只建一个；账单分类按内置 22 类映射，认不出的先记「其他」。")
+                    Text("暖色底 + 「重复」徽标的行已存在，导入时会跳过；付款方式里的「银行 + 卡种 + 尾号」会自动建成账户，同一张卡两次导入只建一个。")
                 }
 
                 Section {
                     Button {
                         runExternalImport()
                     } label: {
-                        Text(isWorking ? "导入中…" : "导入 \(externalRows.filter { $0.kind != nil }.count) 条记录")
+                        Text(isWorking ? "导入中…" : (importableExternalCount == 0 ? "没有可导入的新记录" : "导入 \(importableExternalCount) 条记录"))
                             .frame(maxWidth: .infinity)
+                            .frame(minHeight: 44)
                     }
-                    .disabled(defaultAccountId == nil || isWorking)
+                    .disabled(defaultAccountId == nil || isWorking || importableExternalCount == 0)
                 }
             }
 
@@ -387,13 +408,15 @@ struct ImportView: View {
             Text(summary?.description ?? "")
         }
         .onAppear {
-            if defaultAccountId == nil {
-                defaultAccountId = selectableAccounts.first?.id
+            if previewSeed == nil {
+                if defaultAccountId == nil {
+                    defaultAccountId = selectableAccounts.first?.id
+                }
+                refreshInbox()
             }
-            refreshInbox()
         }
         .task {
-            if let url = initialFileURL {
+            if previewSeed == nil, let url = initialFileURL {
                 // 分享进来的副本放在「导入」目录里，导入成功后一并清掉
                 pendingInboxFile = url
                 load(url: url)
@@ -412,20 +435,18 @@ struct ImportView: View {
         let newIds = after.filter { !before.contains($0.id) && $0.deletedAt == nil }.map(\.id)
         guard !newIds.isEmpty else { return }
         ImportBatchStore.record(ImportBatch(sourceName: sourceName, txnIds: newIds))
-        latestBatch = ImportBatchStore.latest()
-        batchMessage = nil
+        batches = ImportBatchStore.load()
     }
 
-    private func undoLatestBatch() {
-        guard let batch = latestBatch else { return }
+    private func undoBatch(_ batch: ImportBatch) {
         let allAccounts = (try? context.fetch(FetchDescriptor<Account>())) ?? []
         let count = ImportBatchStore.undo(batchId: batch.id, context: context, accounts: allAccounts)
-        latestBatch = ImportBatchStore.latest()
+        batches = ImportBatchStore.load()
         if count > 0 {
-            batchMessage = "已撤销 \(count) 条，流水已移入回收站，30 天内可恢复。"
+            batchMessages[batch.id] = "已撤销 \(count) 条，流水已移入回收站，30 天内可恢复。"
             Haptics.success()
         } else {
-            batchMessage = "这批流水已经不在或已撤销。"
+            batchMessages[batch.id] = "这批流水已经不在或已撤销。"
         }
     }
 
