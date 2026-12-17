@@ -141,7 +141,8 @@ struct LogSentenceIntent: AppIntent {
 /// 快捷指令 / Siri 共用的执行流程：解析 → 幂等 → 锁边界 → 高置信直接入账 / 否则存草稿。
 @MainActor
 enum LogIntentRunner {
-    static func run(form: CaptureForm) async -> some IntentResult & ProvidesDialog {
+    /// 显式写出 `.result(dialog:)` 的底层具体类型：避免在外层 perform 里与 opaque 返回混用。
+    static func run(form: CaptureForm) async -> IntentResultContainer<Never, Never, Never, IntentDialog> {
         // 幂等：同一句话同一分钟内只处理一次（Siri 重试 / 快捷指令连点）
         let token = CaptureIdempotency.token(source: .intent, text: form.composedText, now: Date())
         guard CaptureIdempotency.shouldAccept(token) else {
