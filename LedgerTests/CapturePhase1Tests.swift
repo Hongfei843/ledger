@@ -123,13 +123,13 @@ final class CaptureDraftContractTests: XCTestCase {
 final class CaptureTextParserTests: XCTestCase {
 
     private func makeCatalog(bookId: UUID = UUID()) -> CaptureCatalog {
-        let categories: [Category] = [
-            Category(bookId: bookId, name: "餐饮", kind: .expense),
-            Category(bookId: bookId, name: "交通", kind: .expense),
-            Category(bookId: bookId, name: "购物", kind: .expense),
-            Category(bookId: bookId, name: "居住", kind: .expense),
-            Category(bookId: bookId, name: "工资", kind: .income),
-            Category(bookId: bookId, name: "兼职", kind: .income)
+        let categories: [Ledger.Category] = [
+            Ledger.Category(bookId: bookId, name: "餐饮", kind: .expense),
+            Ledger.Category(bookId: bookId, name: "交通", kind: .expense),
+            Ledger.Category(bookId: bookId, name: "购物", kind: .expense),
+            Ledger.Category(bookId: bookId, name: "居住", kind: .expense),
+            Ledger.Category(bookId: bookId, name: "工资", kind: .income),
+            Ledger.Category(bookId: bookId, name: "兼职", kind: .income)
         ]
         let cash = Account(bookId: bookId, name: "现金", type: .cash)
         let debit = Account(bookId: bookId, name: "招商银行储蓄卡", type: .debit)
@@ -293,8 +293,8 @@ final class CaptureWriterTests: XCTestCase {
     private func makeSeed(_ context: ModelContext) -> (cash: Account, credit: Account, food: Ledger.Category, salary: Ledger.Category) {
         let cash = Account(bookId: bookId, name: "现金", type: .cash, openingBalanceMinor: 100_000)
         let credit = Account(bookId: bookId, name: "信用卡", type: .credit, openingBalanceMinor: 0)
-        let food = Category(bookId: bookId, name: "餐饮", kind: .expense)
-        let salary = Category(bookId: bookId, name: "工资", kind: .income)
+        let food = Ledger.Category(bookId: bookId, name: "餐饮", kind: .expense)
+        let salary = Ledger.Category(bookId: bookId, name: "工资", kind: .income)
         cash.sortOrder = 0
         credit.sortOrder = 1
         context.insert(cash)
@@ -385,7 +385,7 @@ final class CaptureWriterTests: XCTestCase {
     func testSoftDeleteRestoreAndPurge() throws {
         let context = makeContext()
         let seed = makeSeed(context)
-        let draft = CaptureDraft(amountMinor: 5000, type: .expense, source: .voice, occurredAt: Date())
+        let draft = CaptureDraft(amountMinor: 5000, type: .expense, occurredAt: Date(), source: .voice)
         let outcome = try CaptureWriter.commit(
             draft, context: context, bookId: bookId, accounts: [seed.cash], categories: [seed.food]
         )
@@ -503,7 +503,7 @@ final class CaptureScreenshotAndIntakeTests: XCTestCase {
 
     func testScreenshotCaptureDraftHasSixFieldsAndAlwaysNeedsConfirm() {
         let bookId = UUID()
-        let food = Category(bookId: bookId, name: "餐饮", kind: .expense)
+        let food = Ledger.Category(bookId: bookId, name: "餐饮", kind: .expense)
         let credit = Account(bookId: bookId, name: "招行信用卡", type: .credit)
         credit.bankId = "cmb"
         credit.cardTail = "5678"
@@ -529,7 +529,7 @@ final class CaptureScreenshotAndIntakeTests: XCTestCase {
 
     func testURLAddProducesDraftAndIsIdempotent() {
         let bookId = UUID()
-        let food = Category(bookId: bookId, name: "餐饮", kind: .expense)
+        let food = Ledger.Category(bookId: bookId, name: "餐饮", kind: .expense)
         let catalog = CaptureCatalog.make(categories: [food], accounts: [], rules: [], bookId: bookId)
         let suite = "capture.url.tests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
@@ -551,8 +551,8 @@ final class CaptureScreenshotAndIntakeTests: XCTestCase {
 
     func testCaptureFormOverridesAmountCategoryPayeeAndIncome() {
         let bookId = UUID()
-        let food = Category(bookId: bookId, name: "餐饮", kind: .expense)
-        let salary = Category(bookId: bookId, name: "工资", kind: .income)
+        let food = Ledger.Category(bookId: bookId, name: "餐饮", kind: .expense)
+        let salary = Ledger.Category(bookId: bookId, name: "工资", kind: .income)
         let catalog = CaptureCatalog.make(categories: [food, salary], accounts: [], rules: [], bookId: bookId)
 
         let form = CaptureForm(
@@ -620,7 +620,7 @@ final class BrainCardEngineTests: XCTestCase {
 
     func testBudgetOverrunAnomaly() {
         let account = Account(bookId: bookId, name: "现金", type: .cash)
-        let food = Category(bookId: bookId, name: "餐饮", kind: .expense)
+        let food = Ledger.Category(bookId: bookId, name: "餐饮", kind: .expense)
         let budget = Budget(bookId: bookId, categoryId: food.id, limitMinor: 10000)
         let txns = [
             Txn(bookId: bookId, type: .expense, amountMinor: 8000, accountId: account.id, occurredAt: day(-2), categoryId: food.id),
