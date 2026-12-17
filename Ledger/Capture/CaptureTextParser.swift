@@ -157,6 +157,10 @@ struct TextDraftParser: DraftParser {
         if Self.containsAny(normalized, keywords: Self.incomeKeywords) {
             draft.type = .income
         }
+        // 退款/退货：方向按收入，但写入时挂到原支出上冲减，不计入普通收入。
+        if draft.type == .income && Self.containsAny(normalized, keywords: ["退款", "退回", "退货", "退货款"]) {
+            draft.isRefund = true
+        }
 
         // 3. 金额（从改口后的文本取）
         let amount = Self.extractAmount(in: working)

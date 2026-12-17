@@ -27,6 +27,36 @@ enum RefundService {
         return max(0, txn.amountMinor - refundedMinor(of: txn, all: all))
     }
 
+    /// 为一条退款收入寻找原支出：同账本、未删除、金额相同、日期 ±90 天内；
+    /// 有商家时优先商家归一后相等/互相包含，候选多个取日期最近的一条。
+    static func matchOriginal(
+        amountMinor: Int64,
+        payee: String?,
+        date: Date,
+        bookId: UUID,
+        all: [Txn],
+        calendar: Calendar = AppCalendar.gregorian
+    ) -> Txn? {
+        let key = MerchantRuleKey.normalize(payee ?? "")
+        let window = calendar.date(byAdding: .day, value: 90, to: date) ?? date
+        let earliest = calendar.date(byAdding: .day, value: -90, to: date) ?? date
+        let candidates = all.filter { txn in
+            txn.deletedAt == nil && txn.bookId == bookId && txn.type == .expense
+                && txn.amountMinor == amountMinor && txn.occurredAt <= window && txn.occurredAt >= earliest
+        }
+        guard !candidates.isEmpty else { return nil }
+        let payeeMatched = candidates.filter { txn in
+            guard !key.isEmpty, key.count >= 2 else { return false }
+            let other = MerchantRuleKey.normalize(txn.payee ?? "")
+            return !other.isEmpty && (other == key || other.contains(key) || key.contains(other))
+        }
+        let pool = payeeMatched.isEmpty ? (key.isEmpty ? candidates : []) : payeeMatched
+        guard !pool.isEmpty else { return nil }
+        return pool.min { lhs, rhs in
+            abs(lhs.occurredAt.timeIntervalSince(date)) < abs(rhs.occurredAt.timeIntervalSince(date))
+        }
+    }
+
     /// 净支出 = 支出 - 退款，最低 0（防止跨月退款把当月支出冲成负数）
     static func netExpense(expenseMinor: Int64, refundMinor: Int64) -> Int64 {
         max(0, expenseMinor - max(0, refundMinor))

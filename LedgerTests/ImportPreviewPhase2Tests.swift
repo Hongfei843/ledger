@@ -303,6 +303,76 @@ final class ImportPreviewIntegrationTests: XCTestCase {
         XCTAssertNil(expense.deletedAt)
         XCTAssertNil(refund.deletedAt, "恢复支出时连带恢复退款流水")
     }
+
+    func testRefundDraftLinksOriginalExpenseAndKeepsCategory() throws {
+        let context = makeContext()
+        let seed = makeSeed(context)
+        let original = Txn(
+            bookId: bookId, type: .expense, amountMinor: 3200, accountId: seed.cash.id,
+            occurredAt: date(2026, 12, 16, 10), categoryId: seed.food.id, payee: "瑞幸", note: nil
+        )
+        context.insert(original)
+        _ = PersistenceGuard.save(context, "测试流水")
+        let accounts = try context.fetch(FetchDescriptor<Account>())
+        let cats = try context.fetch(FetchDescriptor<Ledger.Category>())
+        let catalog = CaptureCatalog.make(categories: cats, accounts: accounts, bookId: bookId)
+        var draft = TextDraftParser(catalog: catalog, source: .voice, now: date(2026, 12, 17, 12)).parse("昨天瑞幸退款32")
+        XCTAssertEqual(draft.type, .income)
+        XCTAssertEqual(draft.isRefund, true)
+        XCTAssertEqual(draft.amountMinor, 3200)
+        let outcome = try CaptureWriter.commit(
+            draft, context: context, bookId: bookId, accounts: accounts, categories: cats
+        )
+        let all = try context.fetch(FetchDescriptor<Txn>())
+        guard let refund = all.first(where: { $0.id == outcome.txnId }) else {
+            return XCTFail("未写入退款流水")
+        }
+        XCTAssertEqual(refund.refundOfTxnId, original.id, "退款应挂到原支出")
+        XCTAssertEqual(refund.categoryId, seed.food.id, "退款回原支出分类")
+        XCTAssertTrue(RefundService.isRefund(refund))
+        XCTAssertEqual(RefundService.refundedMinor(of: original, all: all), 3200)
+        XCTAssertTrue(outcome.message.contains("退款"))
+    }
+
+    func testRefundDraftWithoutOriginalFallsBackToIncome() throws {
+        let context = makeContext()
+        let seed = makeSeed(context)
+        let accounts = try context.fetch(FetchDescriptor<Account>())
+        let cats = try context.fetch(FetchDescriptor<Ledger.Category>())
+        let catalog = CaptureCatalog.make(categories: cats, accounts: accounts, bookId: bookId)
+        let draft = TextDraftParser(catalog: catalog, source: .text, now: date(2026, 12, 17, 12)).parse("收到退款32")
+        XCTAssertEqual(draft.isRefund, true)
+        let outcome = try CaptureWriter.commit(
+            draft, context: context, bookId: bookId, accounts: accounts, categories: cats
+        )
+        let refund = try XCTUnwrap((try context.fetch(FetchDescriptor<Txn>())).first { $0.id == outcome.txnId })
+        XCTAssertNil(refund.refundOfTxnId, "找不到原支出时不乱挂")
+        XCTAssertEqual(refund.amountMinor, 3200)
+    }
+
+    func testPurgeExpiredCascadesLinkedRefund() throws {
+        let context = makeContext()
+        let seed = makeSeed(context)
+        let expense = Txn(
+            bookId: bookId, type: .expense, amountMinor: 4000, accountId: seed.cash.id,
+            occurredAt: date(2026, 11, 1, 10), categoryId: seed.food.id, payee: "测试商户", note: nil
+        )
+        let refund = Txn(
+            bookId: bookId, type: .income, amountMinor: 4000, accountId: seed.cash.id,
+            occurredAt: date(2026, 11, 2, 10), categoryId: seed.food.id, payee: "测试商户", note: "退款"
+        )
+        refund.refundOfTxnId = expense.id
+        let old = date(2026, 11, 3, 10)
+        expense.deletedAt = old
+        refund.deletedAt = old
+        context.insert(expense)
+        context.insert(refund)
+        _ = PersistenceGuard.save(context, "测试流水")
+        _ = TrashService.purgeExpired(context: context, now: date(2026, 12, 17, 10))
+        let all = try context.fetch(FetchDescriptor<Txn>())
+        XCTAssertFalse(all.contains { $0.id == expense.id }, "过期原支出应硬删除")
+        XCTAssertFalse(all.contains { $0.id == refund.id }, "挂在过期原支出上的退款应一并清理，避免孤儿")
+    }
 }
 
 final class HumanFactorsPhase2Tests: XCTestCase {

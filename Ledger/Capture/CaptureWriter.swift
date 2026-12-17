@@ -75,25 +75,55 @@ enum CaptureWriter {
             }?.id
         }
 
+        // 退款：挂到原支出上冲减，分类沿用原支出分类（口径红线：退款回原分类，不计普通收入）。
+        var linkedRefund: Txn? = nil
+        var resolvedCategoryId = validCategoryId
+        if type == .income && (draft.isRefund == true || draft.refundOfTxnId != nil) {
+            let existing = (try? context.fetch(FetchDescriptor<Txn>())) ?? []
+            if let chosen = draft.refundOfTxnId {
+                linkedRefund = existing.first {
+                    $0.id == chosen && $0.bookId == bookId && $0.type == .expense && $0.deletedAt == nil
+                }
+            }
+            if linkedRefund == nil {
+                linkedRefund = RefundService.matchOriginal(
+                    amountMinor: amount,
+                    payee: draft.payee,
+                    date: draft.occurredAt ?? now,
+                    bookId: bookId,
+                    all: existing
+                )
+            }
+            if let original = linkedRefund, let originalCategory = original.categoryId,
+               categories.contains(where: {
+                   $0.id == originalCategory && $0.deletedAt == nil && !$0.isArchived && $0.bookId == bookId
+               }) {
+                resolvedCategoryId = originalCategory
+            }
+        }
+
         let txn = Txn(
             bookId: bookId,
             type: type,
             amountMinor: amount,
             accountId: accountId,
             occurredAt: draft.occurredAt ?? now,
-            categoryId: validCategoryId,
+            categoryId: resolvedCategoryId,
             payee: cleaned(draft.payee),
             note: cleaned(draft.note),
             source: draft.source.txnSource
         )
         txn.captureId = draft.id
+        if let original = linkedRefund {
+            txn.refundOfTxnId = original.id
+        }
         context.insert(txn)
 
         learnMerchantRule(
             context: context,
             payee: draft.payee,
-            categoryId: validCategoryId,
-            kind: kind,
+            categoryId: resolvedCategoryId,
+            kind: linkedRefund == nil ? kind : .expense,
             bookId: bookId
         )
         recordCapture(context: context, draft: draft)
@@ -104,8 +134,15 @@ enum CaptureWriter {
         }
         refreshBalances(context: context, accounts: accounts)
 
-        let categoryName = categories.first { $0.id == validCategoryId }?.name ?? "未分类"
-        let verb = type == .income ? "已记收入" : "已记"
+        let categoryName = categories.first { $0.id == resolvedCategoryId }?.name ?? "未分类"
+        let verb: String
+        if linkedRefund != nil {
+            verb = "已记退款（冲减原支出）"
+        } else if type == .income {
+            verb = "已记收入"
+        } else {
+            verb = "已记"
+        }
         return CommitOutcome(txnId: txn.id, message: "\(verb)：\(categoryName) \(Money.format(amount))")
     }
 
@@ -248,7 +285,26 @@ enum TrashService {
             return deletedAt < cutoff
         }
         guard !expired.isEmpty else { return 0 }
-        for txn in expired { context.delete(txn) }
+        let expiredIds = Set(expired.map(\.id))
+        // 硬删除原支出时，连带清理挂在其上的退款流水，避免孤儿引用；
+        // 并重建受影响账户的账单结算，保证信用卡已还/未还口径一致。
+        let linkedRefunds = all.filter { txn in
+            guard let original = txn.refundOfTxnId else { return false }
+            return expiredIds.contains(original) && !expiredIds.contains(txn.id)
+        }
+        let toDelete = expired + linkedRefunds
+        let affectedAccountIds = Set(toDelete.map(\.accountId))
+        let deletedIds = Set(toDelete.map(\.id))
+        for txn in toDelete { context.delete(txn) }
+        let remaining = all.filter { !deletedIds.contains($0.id) }
+        let statements = (try? context.fetch(FetchDescriptor<Statement>())) ?? []
+        for accountId in affectedAccountIds {
+            StatementSettlementService.rebuild(
+                accountId: accountId,
+                transactions: remaining,
+                statements: statements
+            )
+        }
         _ = PersistenceGuard.save(context, "清理回收站")
         return expired.count
     }

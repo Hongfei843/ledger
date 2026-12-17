@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import UIKit
 
 /// 统一确认卡：四路输入（语音 / 截图 / 快捷指令 / 链接）产出的 CaptureDraft 都在这里核对后入账。
 /// 置信度低的字段自动高亮并默认聚焦，用户改过的字段立即变绿；入账后由上层给 5 秒撤销条。
@@ -24,6 +25,9 @@ struct CaptureConfirmSheet: View {
     @State private var confidence: FieldConfidences
     @State private var errorMessage: String?
     @State private var showRawText = false
+    @State private var isSaving = false
+    /// 低置信但无法用键盘焦点表达的字段（分类/账户/日期）：用高亮框 + 滚动定位提示核对。
+    @State private var highlightedField: CaptureField?
     @FocusState private var focused: CaptureField?
 
     init(draft: CaptureDraft, onCommitted: @escaping (CaptureWriter.CommitOutcome) -> Void) {
@@ -259,6 +263,7 @@ struct CaptureConfirmSheet: View {
                     .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
             }
             .buttonStyle(PressableStyle())
+            .disabled(isSaving)
             .padding(.horizontal, Theme.Spacing.l)
             .padding(.vertical, Theme.Spacing.s)
             .background(Theme.pageBackground.opacity(0.96))
@@ -269,10 +274,17 @@ struct CaptureConfirmSheet: View {
                 if accountId != nil { confidence.set(.account, 0.5) }
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                switch draft.focusField {
-                case .amount where !draft.hasValidAmount: focused = .amount
-                case .payee where confidence.score(.payee) < 0.6: focused = .payee
-                default: break
+                let target = draft.focusField
+                switch target {
+                case .amount where !draft.hasValidAmount:
+                    focused = .amount
+                case .payee where confidence.score(.payee) < 0.6:
+                    focused = .payee
+                default:
+                    // 分类 / 账户 / 日期等 Menu、DatePicker 无法直接接收键盘焦点：
+                    // 用 2pt 高亮框 + VoiceOver 播报把注意力落到最低置信字段。
+                    highlightedField = target
+                    UIAccessibility.post(notification: .announcement, argument: "请核对\(target.displayName)")
                 }
             }
         }
@@ -341,9 +353,15 @@ struct CaptureConfirmSheet: View {
         .padding(.horizontal, Theme.Spacing.m)
         .padding(.vertical, Theme.Spacing.s)
         .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+        .id(field?.rawValue ?? "note")
         .overlay(
             RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
-                .strokeBorder(!showsConfidence || level == .high ? Color.clear : tint(for: level).opacity(0.5), lineWidth: 1)
+                .strokeBorder(
+                    highlightedField == field && field != nil
+                        ? tint(for: level).opacity(0.9)
+                        : (!showsConfidence || level == .high ? Color.clear : tint(for: level).opacity(0.5)),
+                    lineWidth: highlightedField == field && field != nil ? 2 : 1
+                )
         )
     }
 
@@ -368,18 +386,23 @@ struct CaptureConfirmSheet: View {
     // MARK: - 写入
 
     private func save() {
+        guard !isSaving else { return }
+        isSaving = true
         guard let minor = Money.parse(amountText), minor > 0 else {
             errorMessage = "请填写大于 0 的金额。"
+            isSaving = false
             Haptics.warning()
             return
         }
         guard let bookId = targetBookId else {
             errorMessage = "没有可用的账本。"
+            isSaving = false
             Haptics.warning()
             return
         }
         guard let accountId = accountId ?? activeAccounts.first?.id else {
-            errorMessage = "还没有可用账户，请先在「设置 → 账户」里添加。"
+            errorMessage = "还没有可用账户，请先到「资产」页添加一个账户。"
+            isSaving = false
             Haptics.warning()
             return
         }
@@ -413,6 +436,7 @@ struct CaptureConfirmSheet: View {
             onCommitted(outcome)
             dismiss()
         } catch {
+            isSaving = false
             errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             Haptics.warning()
         }

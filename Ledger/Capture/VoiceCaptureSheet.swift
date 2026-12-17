@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // MARK: - 语音记账（端侧识别 + 键盘听写兜底）
 
@@ -349,7 +350,12 @@ struct TextCaptureSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
+    @State private var source: CaptureSource = .text
     @FocusState private var focused: Bool
+
+    private var clipboardText: String {
+        (UIPasteboard.general.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 
     private let examples = ["午饭 32 块", "昨天打车 26 用招行", "上周三 超市 128 块 5 毛", "工资到账 15000", "房租 2800 昨天 招行"]
 
@@ -382,6 +388,7 @@ struct TextCaptureSheet: View {
                         ForEach(examples, id: \.self) { example in
                             Button {
                                 text = example
+                                source = .text
                                 Haptics.selection()
                             } label: {
                                 Text(example)
@@ -392,6 +399,22 @@ struct TextCaptureSheet: View {
                                     .background(Theme.cardBackground, in: Capsule())
                             }
                             .buttonStyle(.plain)
+                        }
+                        if !clipboardText.isEmpty {
+                            Button {
+                                text = clipboardText
+                                source = .clipboard
+                                Haptics.tap()
+                            } label: {
+                                Label("粘贴剪贴板", systemImage: "doc.on.clipboard")
+                                    .font(Theme.Fonts.small)
+                                    .foregroundStyle(Theme.accent)
+                                    .padding(.horizontal, 12)
+                                    .frame(minHeight: 44)
+                                    .background(Theme.cardBackground, in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityHint("把剪贴板里的支付通知或账单文字填进输入框")
                         }
                     }
                 }
@@ -452,7 +475,7 @@ struct TextCaptureSheet: View {
     private func submit() {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        let draft = TextDraftParser(catalog: catalog, source: .text).parse(trimmed)
+        let draft = TextDraftParser(catalog: catalog, source: source).parse(trimmed)
         Haptics.tap()
         onDraft(draft)
         dismiss()

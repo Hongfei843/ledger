@@ -145,6 +145,10 @@ struct CaptureDraft: Codable, Equatable, Identifiable {
     var rawText: String?
     /// 可解释提示（歧义金额、噪声词、推断依据等）
     var warnings: [String] = []
+    /// 是否为退款/退货（收入方向但应冲减原支出）；Optional 兼容旧版已存草稿解码。
+    var isRefund: Bool? = nil
+    /// 手工/自动关联的原支出 id；写入时兜底按同账本同额匹配。
+    var refundOfTxnId: UUID? = nil
     var createdAt: Date = Date()
 
     var hasValidAmount: Bool { (amountMinor ?? 0) > 0 }
