@@ -119,17 +119,20 @@ struct LogTransactionIntent: AppIntent {
     }
 }
 
-/// 只带一个「一句话」参数：供 Siri 短语注入（「用轻账记一笔 午饭 32」）。
+/// 只带一个「一句话」参数：供快捷指令 / Siri 调用（参数在快捷指令里填写，或在 App 内用文字/语音入口）。
 struct LogSentenceIntent: AppIntent {
     static var title: LocalizedStringResource = "一句话记一笔"
     static var description = IntentDescription("说一句话记一笔，例如「午饭 32 块，招行」。")
     static var openAppWhenRun: Bool { true }
 
     @Parameter(title: "一句话", description: "例如：午饭 32 块，招行")
-    var sentence: String
+    var sentence: String?
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
+        guard let sentence, !sentence.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return .result(dialog: IntentDialog(stringLiteral: "请告诉我要记什么，例如：午饭 32。"))
+        }
         let form = CaptureForm(sentence: sentence, sourceText: nil)
         return await LogIntentRunner.run(form: form)
     }
@@ -263,10 +266,9 @@ struct LedgerAppShortcuts: AppShortcutsProvider {
             intent: LogSentenceIntent(),
             phrases: [
                 "用\(.applicationName)记一笔",
-                "\(.applicationName)记一笔 \(\.$sentence)",
-                "用\(.applicationName)记 \(\.$sentence)"
+                "\(.applicationName)记一笔"
             ],
-            shortTitle: "记一笔",
+            shortTitle: "一句话记账",
             systemImageName: "square.and.pencil"
         )
         AppShortcut(
