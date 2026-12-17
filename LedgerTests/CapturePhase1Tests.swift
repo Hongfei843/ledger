@@ -458,7 +458,9 @@ final class CaptureWriterTests: XCTestCase {
         XCTAssertEqual(undone, 3)
         let all = (try? context.fetch(FetchDescriptor<Txn>())) ?? []
         XCTAssertEqual(all.filter { $0.deletedAt != nil }.count, 3, "整批进回收站")
-        XCTAssertNil(ImportBatchStore.latest(defaults: defaults, now: now))
+        // 阶段 2：撤销后批次保留在历史并标记已撤销（30 天内可核对），不再从列表移除。
+        XCTAssertEqual(ImportBatchStore.latest(defaults: defaults, now: now)?.id, batch.id)
+        XCTAssertEqual(ImportBatchStore.latest(defaults: defaults, now: now)?.isRevoked, true)
 
         // 撤销后进入回收站，可单笔恢复
         XCTAssertTrue(CaptureWriter.restore(txnId: ids[0], context: context, accounts: [seed.cash]))
