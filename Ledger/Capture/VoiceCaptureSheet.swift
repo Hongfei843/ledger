@@ -241,7 +241,7 @@ struct VoiceCaptureSheet: View {
                 Text("听到了这些")
                     .font(.system(size: 22, weight: .bold, design: .rounded))
                     .padding(.top, Theme.Spacing.l)
-                Text("不对可以直接改，改完点「确认并记账」。")
+                Text("核对文稿，不对就在下面改；字段要改，点「确认并记账」后在下一步修改。")
                     .font(Theme.Fonts.small)
                     .foregroundStyle(.secondary)
             }

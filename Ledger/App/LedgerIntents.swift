@@ -164,14 +164,15 @@ enum LogIntentRunner {
 
         // 高置信（金额 ≥0.9 且分类 ≥0.8）→ 直接入账，0 额外点击；回到 App 后展示 5 秒撤销条。
         if draft.canAutoCommit, let bookId = loaded.bookId {
-            if let outcome = try? CaptureWriter.commit(
-                draft,
-                context: loaded.context,
-                bookId: bookId,
-                accounts: loaded.accounts,
-                categories: loaded.categories,
-                fallbackAccountId: CaptureDefaults.lastAccountId
-            ) {
+            do {
+                let outcome = try CaptureWriter.commit(
+                    draft,
+                    context: loaded.context,
+                    bookId: bookId,
+                    accounts: loaded.accounts,
+                    categories: loaded.categories,
+                    fallbackAccountId: CaptureDefaults.lastAccountId
+                )
                 CaptureDefaults.lastAccountId = draft.accountId
                 if let categoryId = draft.categoryId, draft.type != .income {
                     CaptureDefaults.lastCategoryId = categoryId
@@ -180,6 +181,10 @@ enum LogIntentRunner {
                     AutoCommitReceipt(txnId: outcome.txnId, message: outcome.message, createdAt: Date())
                 )
                 return .result(dialog: IntentDialog(stringLiteral: outcome.message + "，5 秒内可在轻账里撤销。"))
+            } catch {
+                // 红线：保存失败不能吞。明确告知写入失败并落草稿，解锁/打开后核对再入账。
+                CaptureDraftStore.save(draft)
+                return .result(dialog: IntentDialog(stringLiteral: "写入没有成功，已把这句话存为待确认草稿，打开轻账核对后再入账。"))
             }
         }
 

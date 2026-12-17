@@ -271,4 +271,70 @@ final class HumanFactorsPhase2Tests: XCTestCase {
         let uncategorized = cards.first { $0.id.hasPrefix("pending.uncategorized") }
         XCTAssertEqual(uncategorized?.tintKey, "neutral", "待核（未分类）走灰档")
     }
+
+    func testMerchantRulesDoNotLeakAcrossBooks() {
+        let bookA = UUID()
+        let bookB = UUID()
+        let catA = Ledger.Category(bookId: bookA, name: "餐饮", kind: .expense)
+        let catB = Ledger.Category(bookId: bookB, name: "餐饮", kind: .expense)
+        let ruleB = MerchantRule(payeeKey: "星巴克", categoryId: catB.id)
+        let ruleA = MerchantRule(payeeKey: "瑞幸", categoryId: catA.id)
+        let catalog = CaptureCatalog.make(
+            categories: [catA, catB],
+            accounts: [],
+            rules: [ruleA, ruleB],
+            bookId: bookA
+        )
+        XCTAssertNotNil(catalog.merchantRules["瑞幸"])
+        XCTAssertNil(catalog.merchantRules["星巴克"], "别的账本学到的商家规则不能串到当前账本")
+    }
+}
+
+/// 审查 P0-1：应用锁开启时，本地通知锁屏/通知中心不得出现金额、账户名、贷款名、分类名。
+final class NotificationPrivacyTests: XCTestCase {
+
+    private func assertNoSensitive(_ text: String, _ forbidden: [String], file: StaticString = #filePath, line: UInt = #line) {
+        for item in forbidden {
+            XCTAssertFalse(text.contains(item), "锁开通知文案不应包含「\(item)」：\(text)", file: file, line: line)
+        }
+        XCTAssertNil(text.rangeOfCharacter(from: .decimalDigits), "锁开通知文案不应出现数字：\(text)", file: file, line: line)
+    }
+
+    func testLoanNotificationRedactedWhenLocked() {
+        let lockedCopy = NotificationCopy.loan(name: "招商车贷", totalMinor: 123456, principalMinor: 100000, interestMinor: 23456, locked: true)
+        assertNoSensitive(lockedCopy.title, ["招商", "车贷"])
+        assertNoSensitive(lockedCopy.body, ["招商", "车贷", "¥", "1,234", "1234"])
+        let openCopy = NotificationCopy.loan(name: "招商车贷", totalMinor: 123456, principalMinor: 100000, interestMinor: 23456, locked: false)
+        XCTAssertTrue(openCopy.title.contains("招商车贷"))
+        XCTAssertTrue(openCopy.body.contains("1,234"))
+    }
+
+    func testCardAndBillNotificationsRedactedWhenLocked() {
+        let cardLocked = NotificationCopy.card(accountName: "招行信用卡", dueText: "2026-12-25", locked: true)
+        assertNoSensitive(cardLocked.title, ["招行", "信用卡："])
+        assertNoSensitive(cardLocked.body, ["招行", "2026", "12-25"])
+        let cardOpen = NotificationCopy.card(accountName: "招行信用卡", dueText: "2026-12-25", locked: false)
+        XCTAssertTrue(cardOpen.title.contains("招行信用卡"))
+        XCTAssertTrue(cardOpen.body.contains("2026-12-25"))
+
+        let billLocked = NotificationCopy.billIssued(accountName: "招行信用卡", locked: true)
+        assertNoSensitive(billLocked.title, ["招行"])
+        assertNoSensitive(billLocked.body, ["招行"])
+        let billOpen = NotificationCopy.billIssued(accountName: "招行信用卡", locked: false)
+        XCTAssertTrue(billOpen.title.contains("招行信用卡"))
+    }
+
+    func testRecurringAndBudgetRedactedWhenLocked() {
+        let recLocked = NotificationCopy.recurring(plannedTitle: "房租明天扣款", plannedBody: "房租 ¥3,200.00 将于明天自动记账", locked: true)
+        assertNoSensitive(recLocked.title, ["房租"])
+        assertNoSensitive(recLocked.body, ["房租", "3,200"])
+        let recOpen = NotificationCopy.recurring(plannedTitle: "房租明天扣款", plannedBody: "房租 ¥3,200.00", locked: false)
+        XCTAssertTrue(recOpen.body.contains("3,200"))
+
+        let budgetLocked = NotificationCopy.budget(plannedTitle: "餐饮预算已用 80%", plannedBody: "已花 ¥800.00，预算 ¥1,000.00", locked: true)
+        assertNoSensitive(budgetLocked.title, ["餐饮", "80"])
+        assertNoSensitive(budgetLocked.body, ["¥", "800", "1,000"])
+        let budgetOpen = NotificationCopy.budget(plannedTitle: "餐饮预算已用 80%", plannedBody: "已花 ¥800.00", locked: false)
+        XCTAssertTrue(budgetOpen.title.contains("餐饮"))
+    }
 }

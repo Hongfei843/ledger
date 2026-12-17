@@ -14,6 +14,8 @@ struct ImportView: View {
     @Query private var allTxns: [Txn]
     @State private var batches: [ImportBatch] = ImportBatchStore.load()
     @State private var batchMessages: [UUID: String] = [:]
+    /// 整批撤销前的二次确认：破坏性操作不能一点即执行。
+    @State private var pendingUndoBatch: ImportBatch?
 
     @State private var showPicker = false
     @State private var records: [CookieRecord] = []
@@ -124,13 +126,27 @@ struct ImportView: View {
                         message: batchMessages[batch.id],
                         isWorking: isWorking
                     ) {
-                        undoBatch(batch)
+                        pendingUndoBatch = batch
                     }
                 }
             } header: {
                 Text("导入记录（30 天内可整批撤销）")
             } footer: {
                 Text("每批独立撤销：会把这一批流水移进回收站，30 天内还能恢复。")
+            }
+            .alert("撤销这批导入？", isPresented: Binding(
+                get: { pendingUndoBatch != nil },
+                set: { if !$0 { pendingUndoBatch = nil } }
+            )) {
+                Button("撤销这批", role: .destructive) {
+                    if let batch = pendingUndoBatch {
+                        pendingUndoBatch = nil
+                        undoBatch(batch)
+                    }
+                }
+                Button("取消", role: .cancel) { pendingUndoBatch = nil }
+            } message: {
+                Text("将把这一批 \(pendingUndoBatch?.count ?? 0) 条流水移入回收站，30 天内可恢复；超过 30 天会永久删除。")
             }
         }
     }

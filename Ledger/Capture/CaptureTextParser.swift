@@ -87,6 +87,8 @@ struct CaptureCatalog {
             }
         var ruleMap: [String: UUID] = [:]
         for rule in rules where rule.deletedAt == nil {
+            // 只采纳能落到当前账本分类上的规则，避免多账本之间串学
+            guard catalog.category(id: rule.categoryId) != nil else { continue }
             ruleMap[rule.payeeKey] = rule.categoryId
         }
         catalog.merchantRules = ruleMap

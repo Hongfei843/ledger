@@ -11,6 +11,11 @@ enum NotificationService {
         UserDefaults.standard.bool(forKey: enabledKey)
     }
 
+    /// 应用锁是否开启。通知属于对外可见通道，锁开启时一律使用脱敏文案（不含金额/账户/贷款/分类名）。
+    static var isLocked: Bool {
+        UserDefaults.standard.bool(forKey: "security.lockEnabled")
+    }
+
     static func requestAuthorization() async -> Bool {
         let center = UNUserNotificationCenter.current()
         do {
@@ -22,10 +27,11 @@ enum NotificationService {
 
     /// 重排所有提醒：贷款剩余期次 + 信用卡还款日 + 周期记账 + 月度对账/备份。
     /// - Parameter rules: 周期规则（房租、订阅等）；传空数组等于清掉周期提醒。
-    static func reschedule(loans: [Loan], items: [LoanScheduleItem], accounts: [Account], rules: [RecurringRule]) {
+    static func reschedule(loans: [Loan], items: [LoanScheduleItem], accounts: [Account], rules: [RecurringRule], locked: Bool? = nil) {
         let center = UNUserNotificationCenter.current()
         center.removeAllPendingNotificationRequests()
         guard isEnabled else { return }
+        let lockActive = locked ?? isLocked
 
         // 贷款：接下来 3 期，提前 3 天与当天各提醒一次
         let upcoming = items
@@ -35,9 +41,16 @@ enum NotificationService {
 
         for item in upcoming {
             guard let loan = loans.first(where: { $0.id == item.loanId }) else { continue }
+            let copy = NotificationCopy.loan(
+                name: loan.name,
+                totalMinor: item.totalMinor,
+                principalMinor: item.principalMinor,
+                interestMinor: item.interestMinor,
+                locked: lockActive
+            )
             schedule(
-                title: "还款提醒：\(loan.name)",
-                body: "本期应还 \(Money.format(item.totalMinor))，其中本金 \(Money.format(item.principalMinor))、利息 \(Money.format(item.interestMinor))",
+                title: copy.title,
+                body: copy.body,
                 date: item.dueDate,
                 identifier: "loan-\(item.id.uuidString)",
                 daysBefore: [3, 0]
@@ -49,18 +62,23 @@ enum NotificationService {
             guard let billDay = account.billDay, let dueDay = account.dueDay, billDay > 0, dueDay > 0 else { continue }
             let cycle = CreditCardCycle(billDay: billDay, dueDay: dueDay)
             guard let due = cycle.dueDate(reference: Date()) else { continue }
+            let copy = NotificationCopy.card(
+                accountName: account.name,
+                dueText: DateFormatter.ledgerShort.string(from: due),
+                locked: lockActive
+            )
             schedule(
-                title: "信用卡还款：\(account.name)",
-                body: "最后还款日 \(DateFormatter.ledgerShort.string(from: due))，请核对账单金额",
+                title: copy.title,
+                body: copy.body,
                 date: due,
                 identifier: "card-\(account.id.uuidString)",
                 daysBefore: [3, 0]
             )
         }
 
-        scheduleRecurringReminders(rules: rules)
+        scheduleRecurringReminders(rules: rules, locked: lockActive)
         scheduleMonthlyReconciliation()
-        scheduleBillIssuedReminders(accounts: accounts)
+        scheduleBillIssuedReminders(accounts: accounts, locked: lockActive)
         scheduleBackupReminder()
     }
 
@@ -71,12 +89,12 @@ enum NotificationService {
         let accounts = (try? context.fetch(FetchDescriptor<Account>())) ?? []
         let rules = (try? context.fetch(FetchDescriptor<RecurringRule>())) ?? []
         reschedule(loans: loans, items: items, accounts: accounts, rules: rules)
-        scheduleBudgetAlerts(context: context)
+        scheduleBudgetAlerts(context: context, locked: isLocked)
     }
 
     /// 预算提醒：把当月支出与预算比对，80% 与超支各提醒一次。
     /// 预算条数少（个位数），这里直接全量算，不特殊优化。
-    private static func scheduleBudgetAlerts(context: ModelContext) {
+    private static func scheduleBudgetAlerts(context: ModelContext, locked: Bool = false) {
         let budgets = (try? context.fetch(FetchDescriptor<Budget>())) ?? []
         guard !budgets.isEmpty else { return }
         let txns = (try? context.fetch(FetchDescriptor<Txn>())) ?? []
@@ -102,8 +120,9 @@ enum NotificationService {
         let calendar = AppCalendar.gregorian
         for alert in alerts {
             let content = UNMutableNotificationContent()
-            content.title = alert.title
-            content.body = alert.body
+            let copy = NotificationCopy.budget(plannedTitle: alert.title, plannedBody: alert.body, locked: locked)
+            content.title = copy.title
+            content.body = copy.body
             content.sound = .default
             let comps = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: alert.fireDate)
             let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
@@ -115,7 +134,7 @@ enum NotificationService {
 
     /// 周期记账：下次生成日当天 9:00 提醒；提前 3 天的提醒交给 App 打开时自然滚动。
     /// 全部日期计算在 `RecurringReminderPlanner` 里，便于单测。
-    private static func scheduleRecurringReminders(rules: [RecurringRule]) {
+    private static func scheduleRecurringReminders(rules: [RecurringRule], locked: Bool = false) {
         let calendar = AppCalendar.gregorian
         let now = Date()
         for rule in rules where rule.deletedAt == nil && !rule.isPaused {
@@ -129,8 +148,9 @@ enum NotificationService {
             )
             for reminder in reminders {
                 let content = UNMutableNotificationContent()
-                content.title = reminder.title
-                content.body = reminder.body
+                let copy = NotificationCopy.recurring(plannedTitle: reminder.title, plannedBody: reminder.body, locked: locked)
+                content.title = copy.title
+                content.body = copy.body
                 content.sound = .default
 
                 let comps = calendar.dateComponents(
@@ -149,7 +169,7 @@ enum NotificationService {
     }
 
     /// 账单日次日提醒登记账单
-    private static func scheduleBillIssuedReminders(accounts: [Account]) {
+    private static func scheduleBillIssuedReminders(accounts: [Account], locked: Bool = false) {
         let calendar = AppCalendar.gregorian
         for account in accounts where account.deletedAt == nil && account.type.isCreditLike {
             guard let billDay = account.billDay, billDay >= 1 else { continue }
@@ -162,8 +182,9 @@ enum NotificationService {
             ) else { continue }
 
             let content = UNMutableNotificationContent()
-            content.title = "账单已出：\(account.name)"
-            content.body = "记得登记本期账单金额，再核对一下 App 算的对不对。"
+            let copy = NotificationCopy.billIssued(accountName: account.name, locked: locked)
+            content.title = copy.title
+            content.body = copy.body
             content.sound = .default
 
             var comps = calendar.dateComponents([.year, .month, .day], from: fire)

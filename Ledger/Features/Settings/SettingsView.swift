@@ -11,6 +11,7 @@ struct SettingsView: View {
     }
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var modelContext
     @Query private var txns: [Txn]
     @Query private var accounts: [Account]
     @Query private var loans: [Loan]
@@ -138,12 +139,15 @@ struct SettingsView: View {
 
                     Toggle("面容 ID / 密码锁", isOn: $lockEnabled)
                         .onChange(of: lockEnabled) { _, enabled in
-                            guard enabled else { return }
                             Task {
-                                let ok = await BiometricLock.authenticate(reason: "开启应用锁")
-                                if !ok {
-                                    await MainActor.run { lockEnabled = false }
+                                if enabled {
+                                    let ok = await BiometricLock.authenticate(reason: "开启应用锁")
+                                    if !ok {
+                                        await MainActor.run { lockEnabled = false }
+                                    }
                                 }
+                                // 锁开关变化后按脱敏口径重排通知，避免旧的含金额通知残留。
+                                NotificationService.reschedule(context: modelContext)
                             }
                         }
                 }
