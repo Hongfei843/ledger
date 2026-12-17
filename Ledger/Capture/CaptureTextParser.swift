@@ -547,8 +547,9 @@ struct TextDraftParser: DraftParser {
         var strongRanges: [Range<String.Index>] = []
 
         // 1) ¥ / ￥ 前缀
-        for (m, range) in matches(#"[¥]\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?"#, in: masked) {
-            guard let whole = group(m, 1, in: masked),
+        for m in matches(#"[¥]\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?"#, in: masked) {
+            guard let range = Range(m.range, in: masked),
+                  let whole = group(m, 1, in: masked),
                   let minor = arabicMinor(whole: whole, frac: group(m, 2, in: masked)) else { continue }
             let ctx = context(for: range, in: masked)
             candidates.append(.init(minor: minor, score: 4.0 + ctx.bonus - ctx.penalty, strong: true, wasChinese: false, negative: ctx.negative, raw: String(masked[range])))
@@ -556,7 +557,8 @@ struct TextDraftParser: DraftParser {
         }
 
         // 2) 阿拉伯数字 + 块 / 元（可带 毛 / 角 / 分）
-        for (m, range) in matches(#"(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?\s*(?:块钱|块|元|圆)(?:\s*(\d)\s*(?:毛|角)?|\s*(\d)\s*分)?"#, in: masked) {
+        for m in matches(#"(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?\s*(?:块钱|块|元|圆)(?:\s*(\d)\s*(?:毛|角)?|\s*(\d)\s*分)?"#, in: masked) {
+            guard let range = Range(m.range, in: masked) else { continue }
             if overlaps(range, strongRanges) { continue }
             guard let wholeText = group(m, 1, in: masked),
                   let whole = arabicWhole(wholeText) else { continue }
@@ -578,7 +580,8 @@ struct TextDraftParser: DraftParser {
         }
 
         // 3) 中文数字 + 块 / 元（可带 毛 / 角）
-        for (m, range) in matches(#"([零〇一二两三四五六七八九十百千万]+)\s*(?:块钱|块|元)\s*(?:([零一二三四五六七八九])\s*[毛角])?"#, in: masked) {
+        for m in matches(#"([零〇一二两三四五六七八九十百千万]+)\s*(?:块钱|块|元)\s*(?:([零一二三四五六七八九])\s*[毛角])?"#, in: masked) {
+            guard let range = Range(m.range, in: masked) else { continue }
             if overlaps(range, strongRanges) { continue }
             guard let wholeText = group(m, 1, in: masked),
                   let whole = chineseNumber(wholeText) else { continue }
@@ -592,7 +595,8 @@ struct TextDraftParser: DraftParser {
         }
 
         // 4) 中文「N毛 / N角」单独出现
-        for (m, range) in matches(#"([一二两三四五六七八九十]+)\s*[毛角]"#, in: masked) {
+        for m in matches(#"([一二两三四五六七八九十]+)\s*[毛角]"#, in: masked) {
+            guard let range = Range(m.range, in: masked) else { continue }
             if overlaps(range, strongRanges) { continue }
             guard let textPart = group(m, 1, in: masked), let n = chineseNumber(textPart) else { continue }
             let minor = n * 10
@@ -607,8 +611,9 @@ struct TextDraftParser: DraftParser {
         for range in strongRanges.sorted(by: { $0.lowerBound > $1.lowerBound }) {
             residual.replaceSubrange(range, with: String(repeating: " ", count: residual.distance(from: range.lowerBound, to: range.upperBound)))
         }
-        for (m, range) in matches(#"(?<![\d.,])(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?(?![\d.])"#, in: residual) {
-            guard let whole = group(m, 1, in: residual),
+        for m in matches(#"(?<![\d.,])(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?(?![\d.])"#, in: residual) {
+            guard let range = Range(m.range, in: residual),
+                  let whole = group(m, 1, in: residual),
                   let minor = arabicMinor(whole: whole, frac: group(m, 2, in: residual)),
                   minor > 0 else { continue }
             let ctx = context(for: range, in: residual)
@@ -616,8 +621,9 @@ struct TextDraftParser: DraftParser {
         }
 
         // 6) 纯中文数字（≥2 字，或包含十百千万）
-        for (m, range) in matches(#"([零〇一二两三四五六七八九十百千万]{2,})"#, in: residual) {
-            guard let part = group(m, 1, in: residual),
+        for m in matches(#"([零〇一二两三四五六七八九十百千万]{2,})"#, in: residual) {
+            guard let range = Range(m.range, in: residual),
+                  let part = group(m, 1, in: residual),
                   let minor = chineseNumber(part), minor > 0 else { continue }
             let ctx = context(for: range, in: residual)
             candidates.append(.init(minor: minor * 100, score: 0.8 + ctx.bonus - ctx.penalty, strong: false, wasChinese: true, negative: ctx.negative, raw: part))
@@ -736,6 +742,9 @@ struct TextDraftParser: DraftParser {
 
         // 3) 残余词：去掉金额 / 日期词 / 分类关键词 / 支付方式 / 口头词后还剩 1–8 个字，视为小商户名
         var residual = text
+        if let noteRange = residual.range(of: "备注") {
+            residual = String(residual[..<noteRange.lowerBound])
+        }
         let stripPatterns = [
             #"[¥]?\s*\d[\d,]*(?:\.\d+)?"#,
             #"[零〇一二两三四五六七八九十百千万]+\s*(?:块钱|块|元|毛|角)?"#

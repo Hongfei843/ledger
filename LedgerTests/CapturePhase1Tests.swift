@@ -290,7 +290,7 @@ final class CaptureWriterTests: XCTestCase {
     }
 
     @MainActor
-    private func seed(_ context: ModelContext) -> (cash: Account, credit: Account, food: Category, salary: Category) {
+    private func makeSeed(_ context: ModelContext) -> (cash: Account, credit: Account, food: Category, salary: Category) {
         let cash = Account(bookId: bookId, name: "现金", type: .cash, openingBalanceMinor: 100_000)
         let credit = Account(bookId: bookId, name: "信用卡", type: .credit, openingBalanceMinor: 0)
         let food = Category(bookId: bookId, name: "餐饮", kind: .expense)
@@ -308,7 +308,7 @@ final class CaptureWriterTests: XCTestCase {
     @MainActor
     func testCommitCreatesTxnLearnsRuleAndRecordsCapture() throws {
         let context = makeContext()
-        let seed = seed(context)
+        let seed = makeSeed(context)
         let draft = CaptureDraft(
             amountMinor: 3200,
             type: .expense,
@@ -350,7 +350,7 @@ final class CaptureWriterTests: XCTestCase {
     @MainActor
     func testCommitRejectsInvalidAmountAndMissingAccount() {
         let context = makeContext()
-        let seed = seed(context)
+        let seed = makeSeed(context)
         let empty = CaptureDraft(amountMinor: 0, source: .voice)
         XCTAssertThrowsError(try CaptureWriter.commit(empty, context: context, bookId: bookId, accounts: [], categories: []))
         let otherBook = CaptureDraft(amountMinor: 100, source: .voice)
@@ -363,7 +363,7 @@ final class CaptureWriterTests: XCTestCase {
     @MainActor
     func testCommitIncomeClearsExpenseCategoryAndUsesFallbackAccount() throws {
         let context = makeContext()
-        let seed = seed(context)
+        let seed = makeSeed(context)
         var draft = CaptureDraft(amountMinor: 800000, type: .income, source: .text)
         draft.categoryId = seed.food.id // 方向不一致
         let outcome = try CaptureWriter.commit(
@@ -384,7 +384,7 @@ final class CaptureWriterTests: XCTestCase {
     @MainActor
     func testSoftDeleteRestoreAndPurge() throws {
         let context = makeContext()
-        let seed = seed(context)
+        let seed = makeSeed(context)
         let draft = CaptureDraft(amountMinor: 5000, type: .expense, source: .voice, occurredAt: Date())
         let outcome = try CaptureWriter.commit(
             draft, context: context, bookId: bookId, accounts: [seed.cash], categories: [seed.food]
@@ -426,7 +426,7 @@ final class CaptureWriterTests: XCTestCase {
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         let context = makeContext()
-        let seed = seed(context)
+        let seed = makeSeed(context)
         let now = Date()
 
         var ids: [UUID] = []
@@ -608,8 +608,9 @@ final class BrainCardEngineTests: XCTestCase {
 
     func testDuplicateExpenseAnomaly() {
         let account = Account(bookId: bookId, name: "现金", type: .cash)
-        let first = Txn(bookId: bookId, type: .expense, amountMinor: 3200, accountId: account.id, occurredAt: day(0), payee: "星巴克", note: "拿铁")
-        let second = Txn(bookId: bookId, type: .expense, amountMinor: 3200, accountId: account.id, occurredAt: day(0).addingTimeInterval(60), payee: "星巴克", note: "拿铁")
+        let morning = day(0).addingTimeInterval(-3600)
+        let first = Txn(bookId: bookId, type: .expense, amountMinor: 3200, accountId: account.id, occurredAt: morning, payee: "星巴克", note: "拿铁")
+        let second = Txn(bookId: bookId, type: .expense, amountMinor: 3200, accountId: account.id, occurredAt: morning.addingTimeInterval(60), payee: "星巴克", note: "拿铁")
         let cards = BrainCardEngine.make(txns: [first, second], accounts: [account], categories: [], now: now)
         let dup = cards.first { $0.kind == .anomaly }
         XCTAssertNotNil(dup)

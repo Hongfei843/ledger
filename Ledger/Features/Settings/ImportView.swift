@@ -33,8 +33,9 @@ struct ImportView: View {
     /// 从系统分享面板 / 「用其他应用打开」传进来的文件
     private let initialFileURL: URL?
 
-    init(initialFileURL: URL? = nil) {
+    init(initialFileURL: URL? = nil, showsCloseButton: Bool = false) {
         self.initialFileURL = initialFileURL
+        self.showsCloseButton = showsCloseButton
     }
 
     private var targetBookId: UUID? {

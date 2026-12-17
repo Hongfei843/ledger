@@ -245,166 +245,183 @@ struct RootTabView: View {
         }
     }
 
-    /// 第二段：弹窗、锁屏、生命周期。拆两段避免单个表达式类型检查超时（CI 226 实测）。
+    /// 第二段：四个采集/设置 sheet + 相册选择 + 提示 alert。
+    /// 表达式拆成多个小组，避免单个 View 链类型检查超时（CI 226 / 464 实测）。
     private var bodyStage2: some View {
-        bodyStage1
-        .sheet(isPresented: $showSettings) {
-            SettingsView(showsCloseButton: true)
-        }
-        .sheet(isPresented: $showImport) {
-            NavigationStack {
-                ImportView(showsCloseButton: true)
+        bodyStage3
+            .onReceive(NotificationCenter.default.publisher(for: AppDelegate.openFileNotification)) { note in
+                if let url = note.object as? URL { handleIncomingFileURL(url) }
             }
-        }
-        .sheet(isPresented: $showVoice, onDismiss: { deliverPendingSheetDraft() }) {
-            VoiceCaptureSheet(catalog: makeCatalog(), onDraft: { draft in
-                pendingSheetDraft = draft
-            })
-        }
-        .sheet(isPresented: $showTextCapture, onDismiss: { deliverPendingSheetDraft() }) {
-            TextCaptureSheet(catalog: makeCatalog(), onDraft: { draft in
-                pendingSheetDraft = draft
-            })
-        }
-        .sheet(item: $confirmDraft) { draft in
-            CaptureConfirmSheet(draft: draft, onCommitted: { outcome in
-                handleCommitted(AutoCommitReceipt(txnId: outcome.txnId, message: outcome.message, createdAt: Date()))
-            })
-        }
-        .photosPicker(isPresented: $showPhotoPicker, selection: $photoSelection, matching: .images)
-        .onChange(of: photoSelection) { _, item in
-            handlePhotoSelection(item)
-        }
-        .alert(
-            "截图导入",
-            isPresented: Binding(
-                get: { importHint != nil },
-                set: { if !$0 { importHint = nil } }
-            )
-        ) {
-            Button("好", role: .cancel) {}
-        } message: {
-            Text(importHint ?? "")
-        }
-        .fullScreenCover(isPresented: $showOnboarding) {
-            OnboardingView()
-        }
-        .fullScreenCover(isPresented: $showQuickEntry) {
-            EntrySheet()
-        }
-        .overlay {
-            if lockEnabled && !unlocked {
-                LockScreenView { unlocked = true }
-                    .transition(.identity)
+            .task { await boot() }
+    }
+
+    private var bodyStage3: some View {
+        bodyStage4
+            .onReceive(NotificationCenter.default.publisher(for: .captureDraftReady)) { _ in
+                takePendingCaptureDrafts()
             }
-        }
-        .animation(nil, value: unlocked)
-        .overlay {
-            if showPrivacyShield {
-                PrivacyShieldView()
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
+                // 系统在窗口真正显示之前就发这个通知：此刻撤掉遮罩，用户看不到「内容已隐藏」的那一帧；
+                // 后台期间遮罩一直盖着，任务切换器的快照仍然受保护。
+                showPrivacyShield = false
             }
-        }
-        .overlay(alignment: .bottom) {
-            undoOverlay
-        }
-        .persistenceFailureBanner()
-        .onChange(of: selectedTab) { _, newTab in
-            visitedTabs.insert(newTab)
-        }
-        .onChange(of: scenePhase) { _, phase in
-            handleScenePhase(phase)
-        }
-        .onChange(of: showOnboarding) { _, showing in
-            if !showing { takePendingCaptureDrafts() }
-        }
-        .onChange(of: unlocked) { _, didUnlock in
-            guard didUnlock else { return }
-            takePendingCaptureDrafts()
-            if pendingQuickEntry {
-                pendingQuickEntry = false
-                showQuickEntry = true
+            .onReceive(NotificationCenter.default.publisher(for: AppDelegate.quickActionNotification)) { note in
+                if let type = note.object as? String { handleQuickAction(type) }
             }
-            if let file = pendingIncomingFile {
-                pendingIncomingFile = nil
-                incomingFile = file
+            .onReceive(NotificationCenter.default.publisher(for: .intentOpenEntry)) { _ in
+                IntentBridge.clearPending()
+                presentEntry()
             }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .captureDraftReady)) { _ in
-            takePendingCaptureDrafts()
-        }
-        // 系统在窗口真正显示之前就发这个通知：此刻撤掉遮罩，用户看不到「内容已隐藏」的那一帧；
-        // 后台期间遮罩一直盖着，任务切换器的快照仍然受保护。
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
-            showPrivacyShield = false
-        }
-        .onReceive(NotificationCenter.default.publisher(for: AppDelegate.quickActionNotification)) { note in
-            if let type = note.object as? String {
-                handleQuickAction(type)
+            .onReceive(NotificationCenter.default.publisher(for: .intentImportScreenshot)) { _ in
+                IntentBridge.clearPending()
+                importScreenshotFromInbox()
             }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .intentOpenEntry)) { _ in
-            IntentBridge.clearPending()
-            presentEntry()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .intentImportScreenshot)) { _ in
-            IntentBridge.clearPending()
-            importScreenshotFromInbox()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: AppDelegate.openFileNotification)) { note in
-            if let url = note.object as? URL {
-                handleIncomingFileURL(url)
+    }
+
+    private var bodyStage4: some View {
+        overlayStage
+            .onChange(of: selectedTab) { _, newTab in
+                visitedTabs.insert(newTab)
             }
-        }
-        .task {
-            SeedData.bootstrapIfNeeded(context: context)
-            ReimbursementSettlementService.backfillMissingShortfalls(context: context)
-            let accounts = (try? context.fetch(FetchDescriptor<Account>())) ?? []
-            let statements = (try? context.fetch(FetchDescriptor<Statement>())) ?? []
-            let allTxns = (try? context.fetch(FetchDescriptor<Txn>())) ?? []
-            for account in accounts where account.type.isCreditLike && account.deletedAt == nil {
-                StatementSettlementService.rebuild(
-                    accountId: account.id,
-                    transactions: allTxns,
-                    statements: statements
-                )
+            .onChange(of: showOnboarding) { _, showing in
+                if !showing { takePendingCaptureDrafts() }
             }
-            PersistenceGuard.save(context, "启动自检重建账单")
-            // 回收站：超过 30 天的软删除流水在启动时清理
-            _ = TrashService.purgeExpired(context: context)
-            let loans = (try? context.fetch(FetchDescriptor<Loan>())) ?? []
-            let loanItems = (try? context.fetch(FetchDescriptor<LoanScheduleItem>())) ?? []
-            NotificationService.reschedule(context: context)
-            let books = (try? context.fetch(FetchDescriptor<Book>())) ?? []
-            let liveBooks = books.filter { $0.deletedAt == nil }
-            if let current = BookScope.currentId, liveBooks.contains(where: { $0.id == current }) {
-                // 当前账本有效
-            } else if let book = liveBooks.first(where: { $0.isDefault }) ?? liveBooks.first {
-                BookScope.setCurrent(book.id)
-            }
-            if let pending = UserDefaults.standard.string(forKey: AppDelegate.pendingQuickActionKey) {
-                handleQuickAction(pending)
-            }
-            if let action = IntentBridge.takePending() {
-                switch action {
-                case .entry: presentEntry()
-                case .screenshot: importScreenshotFromInbox()
+            .onChange(of: unlocked) { _, didUnlock in
+                guard didUnlock else { return }
+                takePendingCaptureDrafts()
+                if pendingQuickEntry {
+                    pendingQuickEntry = false
+                    showQuickEntry = true
+                }
+                if let file = pendingIncomingFile {
+                    pendingIncomingFile = nil
+                    incomingFile = file
                 }
             }
-            // 补记周期交易（房租、订阅等），失败不影响启动
-            _ = RecurringService.run(context: context)
-            if !onboardingCompleted {
-                showOnboarding = true
+    }
+
+    private var overlayStage: some View {
+        coverStage
+            .overlay {
+                if lockEnabled && !unlocked {
+                    LockScreenView { unlocked = true }
+                }
             }
-            // 冷启动兜底：从「文件」分享进来时偶尔会先走启动流程、onOpenURL 被吞掉，
-            // 系统投递到 Documents/Inbox 的那份还留着，这里补一次分流。
-            if !didScanDeliveredFiles {
-                didScanDeliveredFiles = true
-                processDeliveredFiles()
+            .animation(nil, value: unlocked)
+            .overlay {
+                if showPrivacyShield {
+                    PrivacyShieldView()
+                }
             }
-            // 快捷指令拉起 App 时，识别结果可能比 UI 晚一点点
-            try? await Task.sleep(nanoseconds: 600_000_000)
-            takePendingCaptureDrafts()
+            .overlay(alignment: .bottom) {
+                undoOverlay
+            }
+            .persistenceFailureBanner()
+            .onChange(of: scenePhase) { _, phase in
+                handleScenePhase(phase)
+            }
+    }
+
+    private var coverStage: some View {
+        sheetsStage
+            .fullScreenCover(isPresented: $showOnboarding) {
+                OnboardingView()
+            }
+            .fullScreenCover(isPresented: $showQuickEntry) {
+                EntrySheet()
+            }
+    }
+
+    private var sheetsStage: some View {
+        bodyStage1
+            .sheet(isPresented: $showSettings) {
+                SettingsView(showsCloseButton: true)
+            }
+            .sheet(isPresented: $showImport) {
+                NavigationStack {
+                    ImportView(showsCloseButton: true)
+                }
+            }
+            .sheet(isPresented: $showVoice, onDismiss: { deliverPendingSheetDraft() }) {
+                VoiceCaptureSheet(catalog: makeCatalog(), onDraft: { draft in
+                    pendingSheetDraft = draft
+                })
+            }
+            .sheet(isPresented: $showTextCapture, onDismiss: { deliverPendingSheetDraft() }) {
+                TextCaptureSheet(catalog: makeCatalog(), onDraft: { draft in
+                    pendingSheetDraft = draft
+                })
+            }
+            .sheet(item: $confirmDraft) { draft in
+                CaptureConfirmSheet(draft: draft, onCommitted: { outcome in
+                    handleCommitted(AutoCommitReceipt(txnId: outcome.txnId, message: outcome.message, createdAt: Date()))
+                })
+            }
+            .photosPicker(isPresented: $showPhotoPicker, selection: $photoSelection, matching: .images)
+            .onChange(of: photoSelection) { _, item in
+                handlePhotoSelection(item)
+            }
+            .alert(
+                "截图导入",
+                isPresented: Binding(
+                    get: { importHint != nil },
+                    set: { if !$0 { importHint = nil } }
+                )
+            ) {
+                Button("好", role: .cancel) {}
+            } message: {
+                Text(importHint ?? "")
+            }
+    }
+
+    /// 启动自检（原 `.task` 内联体抽出，降低视图表达式的类型检查负担）。
+    private func boot() async {
+        SeedData.bootstrapIfNeeded(context: context)
+        ReimbursementSettlementService.backfillMissingShortfalls(context: context)
+        let accounts = (try? context.fetch(FetchDescriptor<Account>())) ?? []
+        let statements = (try? context.fetch(FetchDescriptor<Statement>())) ?? []
+        let allTxns = (try? context.fetch(FetchDescriptor<Txn>())) ?? []
+        for account in accounts where account.type.isCreditLike && account.deletedAt == nil {
+            StatementSettlementService.rebuild(
+                accountId: account.id,
+                transactions: allTxns,
+                statements: statements
+            )
         }
+        PersistenceGuard.save(context, "启动自检重建账单")
+        // 回收站：超过 30 天的软删除流水在启动时清理
+        _ = TrashService.purgeExpired(context: context)
+        NotificationService.reschedule(context: context)
+        let books = (try? context.fetch(FetchDescriptor<Book>())) ?? []
+        let liveBooks = books.filter { $0.deletedAt == nil }
+        if let current = BookScope.currentId, liveBooks.contains(where: { $0.id == current }) {
+            // 当前账本有效
+        } else if let book = liveBooks.first(where: { $0.isDefault }) ?? liveBooks.first {
+            BookScope.setCurrent(book.id)
+        }
+        if let pending = UserDefaults.standard.string(forKey: AppDelegate.pendingQuickActionKey) {
+            handleQuickAction(pending)
+        }
+        if let action = IntentBridge.takePending() {
+            switch action {
+            case .entry: presentEntry()
+            case .screenshot: importScreenshotFromInbox()
+            }
+        }
+        // 补记周期交易（房租、订阅等），失败不影响启动
+        _ = RecurringService.run(context: context)
+        if !onboardingCompleted {
+            showOnboarding = true
+        }
+        // 冷启动兜底：从「文件」分享进来时偶尔会先走启动流程、onOpenURL 被吞掉，
+        // 系统投递到 Documents/Inbox 的那份还留着，这里补一次分流。
+        if !didScanDeliveredFiles {
+            didScanDeliveredFiles = true
+            processDeliveredFiles()
+        }
+        // 快捷指令拉起 App 时，识别结果可能比 UI 晚一点点
+        try? await Task.sleep(nanoseconds: 600_000_000)
+        takePendingCaptureDrafts()
     }
 
     // MARK: - 撤销条 / 轻提示

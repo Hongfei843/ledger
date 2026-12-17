@@ -135,23 +135,18 @@ struct LogSentenceIntent: AppIntent {
     }
 }
 
-/// 快捷指令统一返回的具体类型：避免 `some IntentResult & ProvidesDialog` 在多分支里无法推断。
-struct LedgerIntentResult: IntentResult, ProvidesDialog {
-    var dialog: IntentDialog
-}
-
 /// 快捷指令 / Siri 共用的执行流程：解析 → 幂等 → 锁边界 → 高置信直接入账 / 否则存草稿。
 @MainActor
 enum LogIntentRunner {
-    static func run(form: CaptureForm) async -> LedgerIntentResult {
+    static func run(form: CaptureForm) async -> some IntentResult & ProvidesDialog {
         // 幂等：同一句话同一分钟内只处理一次（Siri 重试 / 快捷指令连点）
         let token = CaptureIdempotency.token(source: .intent, text: form.composedText, now: Date())
         guard CaptureIdempotency.shouldAccept(token) else {
-            return LedgerIntentResult(dialog: IntentDialog(stringLiteral: "刚才这句已经记过了。"))
+            return .result(dialog: IntentDialog(stringLiteral: "刚才这句已经记过了。"))
         }
 
         guard let loaded = IntentCaptureLoader.load() else {
-            return LedgerIntentResult(dialog: IntentDialog(stringLiteral: "轻账的数据还没准备好，请先打开一次 App。"))
+            return .result(dialog: IntentDialog(stringLiteral: "轻账的数据还没准备好，请先打开一次 App。"))
         }
 
         let draft = form.makeDraft(catalog: loaded.catalog, source: .intent, now: Date())
@@ -160,7 +155,7 @@ enum LogIntentRunner {
         let locked = UserDefaults.standard.bool(forKey: "security.lockEnabled")
         if locked {
             CaptureDraftStore.save(draft)
-            return LedgerIntentResult(dialog: IntentDialog(stringLiteral: "轻账已锁定，已把这句话存为待确认草稿，解锁后核对入账。"))
+            return .result(dialog: IntentDialog(stringLiteral: "轻账已锁定，已把这句话存为待确认草稿，解锁后核对入账。"))
         }
 
         // 高置信（金额 ≥0.9 且分类 ≥0.8）→ 直接入账，0 额外点击；回到 App 后展示 5 秒撤销条。
@@ -180,13 +175,13 @@ enum LogIntentRunner {
                 CaptureDraftStore.saveAutoCommit(
                     AutoCommitReceipt(txnId: outcome.txnId, message: outcome.message, createdAt: Date())
                 )
-                return LedgerIntentResult(dialog: IntentDialog(stringLiteral: outcome.message + "，5 秒内可在轻账里撤销。"))
+                return .result(dialog: IntentDialog(stringLiteral: outcome.message + "，5 秒内可在轻账里撤销。"))
             }
         }
 
         // 低置信 / 无法直接写入 → 存成待确认草稿，打开 App 后由确认卡处理
         CaptureDraftStore.save(draft)
-        return LedgerIntentResult(dialog: IntentDialog(stringLiteral: "已打开轻账，请确认后入账。"))
+        return .result(dialog: IntentDialog(stringLiteral: "已打开轻账，请确认后入账。"))
     }
 }
 
