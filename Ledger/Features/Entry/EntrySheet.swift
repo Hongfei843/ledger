@@ -654,7 +654,7 @@ struct EntrySheet: View {
                 }
             }
             .padding(.horizontal, 10)
-            .padding(.vertical, 6)
+            .frame(minHeight: 44)
             .background(selected ? Theme.accent.opacity(0.13) : Theme.subtleBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -675,8 +675,7 @@ struct EntrySheet: View {
             DatePicker("日期", selection: $occurredAt, displayedComponents: .date)
                 .labelsHidden()
                 .datePickerStyle(.compact)
-                .scaleEffect(0.92, anchor: .trailing)
-                .frame(maxHeight: 32)
+                .frame(minHeight: 44)
         }
         .padding(.horizontal, Theme.Spacing.l)
         .padding(.top, Theme.Spacing.xs)
@@ -706,7 +705,7 @@ struct EntrySheet: View {
                 TextField("商家 / 对方", text: $payee)
                     .font(.caption)
                     .padding(.horizontal, 10)
-                    .frame(height: 36)
+                    .frame(height: 44)
                     .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
                     .overlay {
                         RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous)
@@ -717,7 +716,7 @@ struct EntrySheet: View {
             TextField("备注", text: $note)
                 .font(.caption)
                 .padding(.horizontal, 10)
-                .frame(height: 36)
+                .frame(height: 44)
                 .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous)
@@ -732,7 +731,7 @@ struct EntrySheet: View {
                 } label: {
                     Image(systemName: "tag")
                         .font(.caption)
-                        .frame(width: 36, height: 36)
+                        .frame(width: 44, height: 44)
                         .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
                         .overlay {
                             RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous)
@@ -751,7 +750,7 @@ struct EntrySheet: View {
                     Text("报销")
                         .font(.caption.weight(.medium))
                         .padding(.horizontal, 9)
-                        .frame(height: 36)
+                        .frame(height: 44)
                         .background(
                             isReimbursable ? Theme.accent.opacity(0.14) : Theme.cardBackground,
                             in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous)
@@ -821,7 +820,7 @@ struct EntrySheet: View {
             Text(title)
                 .font(.caption2)
                 .padding(.horizontal, 10)
-                .padding(.vertical, 5)
+                .frame(minHeight: 44)
                 .background(selected ? Theme.accent.opacity(0.14) : Theme.cardBackground, in: Capsule())
                 .overlay {
                     Capsule().strokeBorder(selected ? Theme.accent.opacity(0.45) : Theme.divider, lineWidth: 0.5)
@@ -849,7 +848,7 @@ struct EntrySheet: View {
                 Text(canSave ? "保存 \(Money.format(effectiveAmountMinor))" : "输入金额后保存")
                     .font(.system(size: 17, weight: .semibold, design: .rounded))
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 11)
+                    .frame(minHeight: 50)
                     .background(canSave ? Theme.accentSolid : Theme.subtleBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
                     .foregroundStyle(canSave ? .white : .secondary)
             }
@@ -1289,7 +1288,7 @@ struct EntryKeypad: View {
                 .font(Theme.Fonts.keypad)
                 .foregroundStyle(tint ?? .primary)
                 .frame(maxWidth: .infinity)
-                .frame(height: 38)
+                .frame(height: 44)
                 .background(Theme.subtleBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
         }
         .buttonStyle(PressableStyle())

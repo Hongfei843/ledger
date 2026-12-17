@@ -1,0 +1,301 @@
+import Foundation
+import SwiftData
+
+// MARK: - 商家键归一
+
+enum MerchantRuleKey {
+    /// 商家名的归一化键：小写、去空格、去公司后缀。
+    static func normalize(_ raw: String) -> String {
+        var text = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        for suffix in ["有限责任公司", "股份有限公司", "有限公司", "分公司"] {
+            if text.hasSuffix(suffix) { text = String(text.dropLast(suffix.count)) }
+        }
+        return text.replacingOccurrences(of: " ", with: "")
+    }
+}
+
+// MARK: - 草稿写入（唯一入账口）
+
+enum CaptureWriter {
+    struct CommitOutcome: Equatable {
+        let txnId: UUID
+        let message: String
+    }
+
+    enum CommitError: LocalizedError {
+        case invalidAmount
+        case noAccount
+        case saveFailed(String)
+
+        var errorDescription: String? {
+            switch self {
+            case .invalidAmount: return "金额需要大于 0。"
+            case .noAccount: return "这个账本里还没有可用账户，先在「设置 → 账户」里加一个。"
+            case .saveFailed(let reason): return "保存失败：\(reason)"
+            }
+        }
+    }
+
+    /// 把 CaptureDraft 写成 Txn。
+    /// 四路输入（语音 / 截图 / 快捷指令 / 导入）最终都走这里，保证口径一致：
+    /// - 账户：草稿里选中的有效账户 → 传入的兜底账户 → 本账本第一个有效账户
+    /// - 分类：必须是同方向、同账本、未删除的分类，否则置空（未分类）
+    /// - 分类确认后写入 MerchantRule 学习表（只学支出）
+    /// - 写一条 CaptureRecord 供后续评估
+    @MainActor
+    static func commit(
+        _ draft: CaptureDraft,
+        context: ModelContext,
+        bookId: UUID,
+        accounts: [Account],
+        categories: [Category],
+        fallbackAccountId: UUID? = nil,
+        now: Date = Date()
+    ) throws -> CommitOutcome {
+        guard let amount = draft.amountMinor, amount > 0 else { throw CommitError.invalidAmount }
+
+        let activeAccounts = accounts.filter {
+            $0.deletedAt == nil && !$0.isArchived && !$0.isSystem && $0.bookId == bookId
+        }
+        let resolvedAccountId = draft.accountId.flatMap { id in activeAccounts.first { $0.id == id }?.id }
+            ?? fallbackAccountId.flatMap { id in activeAccounts.first { $0.id == id }?.id }
+            ?? activeAccounts.first?.id
+        guard let accountId = resolvedAccountId else { throw CommitError.noAccount }
+
+        let type: TxnType
+        switch draft.type {
+        case .income: type = .income
+        default: type = .expense
+        }
+        let kind: CategoryKind = type == .income ? .income : .expense
+        let validCategoryId = draft.categoryId.flatMap { id in
+            categories.first {
+                $0.id == id && $0.deletedAt == nil && !$0.isArchived
+                    && $0.kind == kind && $0.bookId == bookId
+            }?.id
+        }
+
+        let txn = Txn(
+            bookId: bookId,
+            type: type,
+            amountMinor: amount,
+            accountId: accountId,
+            occurredAt: draft.occurredAt ?? now,
+            categoryId: validCategoryId,
+            payee: cleaned(draft.payee),
+            note: cleaned(draft.note),
+            source: draft.source.txnSource
+        )
+        txn.captureId = draft.id
+        context.insert(txn)
+
+        learnMerchantRule(
+            context: context,
+            payee: draft.payee,
+            categoryId: validCategoryId,
+            kind: kind,
+            bookId: bookId
+        )
+        recordCapture(context: context, draft: draft)
+
+        guard PersistenceGuard.save(context, "保存记账改动") else {
+            context.delete(txn)
+            throw CommitError.saveFailed("写入数据库未成功")
+        }
+        refreshBalances(context: context, accounts: accounts)
+
+        let categoryName = categories.first { $0.id == validCategoryId }?.name ?? "未分类"
+        let verb = type == .income ? "已记收入" : "已记"
+        return CommitOutcome(txnId: txn.id, message: "\(verb)：\(categoryName) \(Money.format(amount))")
+    }
+
+    // MARK: - 撤销 / 恢复
+
+    /// 5 秒撤销：软删除刚写入的流水（进回收站，可在 30 天内恢复）。
+    @MainActor
+    @discardableResult
+    static func softDelete(txnId: UUID, context: ModelContext, accounts: [Account], now: Date = Date()) -> Bool {
+        guard let txn = fetchTxn(id: txnId, context: context) else { return false }
+        txn.deletedAt = now
+        txn.updatedAt = now
+        guard PersistenceGuard.save(context, "撤销刚记的一笔") else { return false }
+        refreshBalances(context: context, accounts: accounts)
+        return true
+    }
+
+    @MainActor
+    @discardableResult
+    static func restore(txnId: UUID, context: ModelContext, accounts: [Account], now: Date = Date()) -> Bool {
+        guard let txn = fetchTxn(id: txnId, context: context) else { return false }
+        txn.deletedAt = nil
+        txn.updatedAt = now
+        guard PersistenceGuard.save(context, "恢复回收站流水") else { return false }
+        refreshBalances(context: context, accounts: accounts)
+        return true
+    }
+
+    static func fetchTxn(id: UUID, context: ModelContext) -> Txn? {
+        let all = (try? context.fetch(FetchDescriptor<Txn>())) ?? []
+        return all.first { $0.id == id }
+    }
+
+    @MainActor
+    static func refreshBalances(context: ModelContext, accounts: [Account], now: Date = Date()) {
+        guard let all = BalanceService.fetchAllTransactions(context) else { return }
+        BalanceService.refreshAll(accounts: accounts, transactions: all)
+        _ = PersistenceGuard.save(context, "刷新账户余额")
+    }
+
+    // MARK: - 学习 / 记录
+
+    @MainActor
+    static func learnMerchantRule(
+        context: ModelContext,
+        payee: String?,
+        categoryId: UUID?,
+        kind: CategoryKind,
+        bookId: UUID
+    ) {
+        guard kind == .expense, let payee, let categoryId else { return }
+        let key = MerchantRuleKey.normalize(payee)
+        guard key.count >= 2 else { return }
+        let rules = (try? context.fetch(FetchDescriptor<MerchantRule>())) ?? []
+        if let existing = rules.first(where: { $0.deletedAt == nil && $0.payeeKey == key }) {
+            if existing.categoryId == categoryId {
+                existing.hitCount += 1
+            } else {
+                // 用户换过分类：以最新选择为准
+                existing.categoryId = categoryId
+                existing.hitCount = 1
+            }
+            existing.lastUsedAt = Date()
+            existing.updatedAt = Date()
+        } else {
+            let rule = MerchantRule(payeeKey: key, categoryId: categoryId)
+            context.insert(rule)
+        }
+    }
+
+    @MainActor
+    static func recordCapture(context: ModelContext, draft: CaptureDraft, accepted: Bool = true) {
+        let record = CaptureRecord(
+            ocrText: String((draft.rawText ?? "").prefix(600)),
+            sourceType: draft.source.rawValue
+        )
+        record.parsedAmountMinor = draft.amountMinor
+        record.parsedPayee = draft.payee
+        record.parsedAccountId = draft.accountId
+        record.parsedCategoryId = draft.categoryId
+        record.confidence = draft.confidence.amount
+        record.isAccepted = accepted
+        context.insert(record)
+    }
+
+    private static func cleaned(_ text: String?) -> String? {
+        guard let text else { return nil }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+}
+
+// MARK: - 回收站（30 天）
+
+enum TrashService {
+    static let retentionDays = 30
+
+    static func trashed(_ txns: [Txn]) -> [Txn] {
+        txns.filter { $0.deletedAt != nil }
+            .sorted { ($0.deletedAt ?? .distantPast) > ($1.deletedAt ?? .distantPast) }
+    }
+
+    /// 回收站剩余天数（1…30）
+    static func daysRemaining(deletedAt: Date, now: Date = Date(), calendar: Calendar = AppCalendar.gregorian) -> Int {
+        let expiry = calendar.date(byAdding: .day, value: retentionDays, to: deletedAt) ?? deletedAt
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: expiry)).day ?? 0
+        return max(0, days)
+    }
+
+    /// 清掉回收站里超过 30 天的流水（硬删除）。启动时调用。
+    @MainActor
+    @discardableResult
+    static func purgeExpired(context: ModelContext, now: Date = Date(), calendar: Calendar = AppCalendar.gregorian) -> Int {
+        let cutoff = calendar.date(byAdding: .day, value: -retentionDays, to: now) ?? now
+        let all = (try? context.fetch(FetchDescriptor<Txn>())) ?? []
+        let expired = all.filter { txn in
+            guard let deletedAt = txn.deletedAt else { return false }
+            return deletedAt < cutoff
+        }
+        guard !expired.isEmpty else { return 0 }
+        for txn in expired { context.delete(txn) }
+        _ = PersistenceGuard.save(context, "清理回收站")
+        return expired.count
+    }
+}
+
+// MARK: - 导入批次（30 天内可整批撤销）
+
+struct ImportBatch: Codable, Equatable, Identifiable {
+    var id: UUID = UUID()
+    var createdAt: Date = Date()
+    var sourceName: String
+    var txnIds: [UUID]
+    var count: Int { txnIds.count }
+}
+
+enum ImportBatchStore {
+    static let storageKey = "import.batches"
+    static let retentionDays = 30
+    static let maxBatches = 20
+
+    static func load(defaults: UserDefaults = .standard, now: Date = Date()) -> [ImportBatch] {
+        guard let data = defaults.data(forKey: storageKey),
+              let batches = try? JSONDecoder().decode([ImportBatch].self, from: data) else { return [] }
+        let cutoff = now.addingTimeInterval(-Double(retentionDays) * 86400)
+        return batches.filter { $0.createdAt >= cutoff }
+    }
+
+    static func latest(defaults: UserDefaults = .standard, now: Date = Date()) -> ImportBatch? {
+        load(defaults: defaults, now: now).first
+    }
+
+    static func save(_ batches: [ImportBatch], defaults: UserDefaults = .standard) {
+        guard let data = try? JSONEncoder().encode(Array(batches.prefix(maxBatches))) else { return }
+        defaults.set(data, forKey: storageKey)
+    }
+
+    static func record(_ batch: ImportBatch, defaults: UserDefaults = .standard) {
+        guard !batch.txnIds.isEmpty else { return }
+        var all = load(defaults: defaults)
+        all.insert(batch, at: 0)
+        save(all, defaults: defaults)
+    }
+
+    /// 整批撤销：软删除批次内仍然有效的流水（进回收站，30 天内还能恢复）。
+    @MainActor
+    @discardableResult
+    static func undo(
+        batchId: UUID,
+        context: ModelContext,
+        accounts: [Account],
+        defaults: UserDefaults = .standard,
+        now: Date = Date()
+    ) -> Int {
+        var batches = load(defaults: defaults, now: now)
+        guard let index = batches.firstIndex(where: { $0.id == batchId }) else { return 0 }
+        let ids = Set(batches[index].txnIds)
+        let all = (try? context.fetch(FetchDescriptor<Txn>())) ?? []
+        var count = 0
+        for txn in all where ids.contains(txn.id) && txn.deletedAt == nil {
+            txn.deletedAt = now
+            txn.updatedAt = now
+            count += 1
+        }
+        if count > 0 {
+            guard PersistenceGuard.save(context, "撤销本次导入") else { return 0 }
+            CaptureWriter.refreshBalances(context: context, accounts: accounts)
+        }
+        batches.remove(at: index)
+        save(batches, defaults: defaults)
+        return count
+    }
+}

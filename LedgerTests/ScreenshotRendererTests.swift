@@ -318,33 +318,55 @@ final class ScreenshotRendererTests: XCTestCase {
                 results.append((name, render(name, scheme: scheme, content: view)))
             }
 
+            let todayView = TodayHomeView(
+                onOpenSettings: {},
+                onVoice: {},
+                onText: {},
+                onScreenshot: {},
+                onImport: {},
+                onSwitchTab: { _ in }
+            )
+            let confirmDraft = CaptureDraft(
+                amountMinor: 3250,
+                type: .expense,
+                payee: "星巴克",
+                occurredAt: Date(),
+                categoryId: sampleCategory.id,
+                accountId: creditAccount.id,
+                note: "拿铁",
+                source: .screenshot,
+                confidence: FieldConfidences(amount: 0.95, payee: 0.9, date: 0.88, category: 0.86, account: 0.5),
+                rawText: "付款成功\n星巴克\n¥32.50",
+                warnings: ["截图识别结果请核对后入账。"]
+            )
             let pages: [(String, AnyView)] = [
-                ("01-transactions-\(suffix)", withContainer(tabPage(.transactions, AnyView(TransactionListView())))),
-                ("02-stats-\(suffix)", withContainer(tabPage(.stats, AnyView(StatsView())))),
+                ("01-today-\(suffix)", withContainer(tabPage(.today, AnyView(todayView)))),
+                ("02-insights-\(suffix)", withContainer(tabPage(.insights, AnyView(StatsView())))),
                 ("03-assets-\(suffix)", withContainer(tabPage(.assets, AnyView(AssetsHomeView())))),
-                ("04-claims-\(suffix)", withContainer(tabPage(.claims, AnyView(ClaimListView())))),
-                ("05-settings-\(suffix)", withContainer(tabPage(.settings, AnyView(SettingsView())))),
+                ("04-claims-\(suffix)", withContainer(tabPage(.today, AnyView(ClaimListView())))),
+                ("05-settings-\(suffix)", withContainer(tabPage(.today, AnyView(SettingsView())))),
                 ("06-entry-\(suffix)", withContainer(AnyView(EntrySheet()))),
                 ("07-account-\(suffix)", withContainer(AnyView(AccountDetailView(account: creditAccount)))),
                 ("08-txn-\(suffix)", withContainer(AnyView(TxnDetailView(txn: sampleTxn)))),
-                // 备份与恢复页没有自己的 Tab，却常被吐槽「字号大小不一、排版乱」，
-                // 放进截图管线才能每轮 CI 直接看，而不是等用户装完再发现。
                 ("09-backup-\(suffix)", withContainer(AnyView(BackupRestoreView()))),
                 ("11-budget-\(suffix)", withContainer(AnyView(BudgetView()))),
-            ("12-monthly-report-\(suffix)", withContainer(AnyView(MonthlyReportView(month: Date())))),
-            ("13-recurring-\(suffix)", withContainer(AnyView(RecurringListView()))),
-            ("14-accounts-\(suffix)", withContainer(AnyView(AccountsView()))),
-            ("15-reconciliation-\(suffix)", withContainer(AnyView(ReconciliationView()))),
-            ("16-bill-compare-\(suffix)", withContainer(AnyView(BillCompareView()))),
-            ("10-categories-\(suffix)", withContainer(AnyView(CategoryManageView()))),
-            ("17-search-\(suffix)", withContainer(AnyView(SearchView()))),
-            ("18-debts-\(suffix)", withContainer(AnyView(DebtListView()))),
-        ("19-year-\(suffix)", withContainer(AnyView(YearOverviewView(year: 2026)))),
-            ("20-category-\(suffix)", withContainer(AnyView(CategoryTxnListView(categoryId: sampleCategory.id, range: AppCalendar.monthInterval(containing: Date()), title: sampleCategory.name, caliber: .cashFlow)))),
+                ("12-monthly-report-\(suffix)", withContainer(AnyView(MonthlyReportView(month: Date())))),
+                ("13-recurring-\(suffix)", withContainer(AnyView(RecurringListView()))),
+                ("14-accounts-\(suffix)", withContainer(AnyView(AccountsView()))),
+                ("15-reconciliation-\(suffix)", withContainer(AnyView(ReconciliationView()))),
+                ("16-bill-compare-\(suffix)", withContainer(AnyView(BillCompareView()))),
+                ("10-categories-\(suffix)", withContainer(AnyView(CategoryManageView()))),
+                ("17-search-\(suffix)", withContainer(AnyView(SearchView()))),
+                ("18-debts-\(suffix)", withContainer(AnyView(DebtListView()))),
+                ("19-year-\(suffix)", withContainer(AnyView(YearOverviewView(year: 2026)))),
+                ("20-category-\(suffix)", withContainer(AnyView(CategoryTxnListView(categoryId: sampleCategory.id, range: AppCalendar.monthInterval(containing: Date()), title: sampleCategory.name, caliber: .cashFlow)))),
+                ("21-capture-confirm-\(suffix)", withContainer(AnyView(CaptureConfirmSheet(draft: confirmDraft, onCommitted: { _ in })))),
+                ("22-voice-capture-\(suffix)", withContainer(AnyView(VoiceCaptureSheet(catalog: CaptureCatalog.load(context: container.mainContext, bookId: nil), onDraft: { _ in })))),
+                ("23-trash-\(suffix)", withContainer(AnyView(TrashView()))),
+                ("24-text-capture-\(suffix)", withContainer(AnyView(TextCaptureSheet(catalog: CaptureCatalog(), onDraft: { _ in })))),
             ]
-            // 深色抽查 8 个页：主力五页 + 资产/报销/预算/月报，这几页都有深绿 hero，
-            // 深色模式下的描边与文字对比最容易出问题。
-            let darkSubset: Set<String> = ["01-transactions", "02-stats", "03-assets", "04-claims", "05-settings", "06-entry", "11-budget", "12-monthly-report"]
+            // 深色抽查：主力三页 + 设置 / 记账 / 预算 / 月报 / 确认卡 / 语音页
+            let darkSubset: Set<String> = ["01-today", "02-insights", "03-assets", "05-settings", "06-entry", "11-budget", "12-monthly-report", "21-capture-confirm", "22-voice-capture"]
             for (name, view) in pages {
                 if scheme == .dark {
                     let baseName = name.replacingOccurrences(of: "-dark", with: "")

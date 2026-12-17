@@ -1,85 +1,52 @@
 import SwiftUI
 import SwiftData
+import PhotosUI
 import Combine
 import UIKit
 
 enum LedgerTab: Int, Hashable {
-    case transactions, stats, claims, assets, settings
+    case today, insights, assets
 
     var title: String {
         switch self {
-        case .transactions: "明细"
-        case .stats: "统计"
-        case .claims: "报销"
+        case .today: "今天"
+        case .insights: "洞察"
         case .assets: "资产"
-        case .settings: "我的"
         }
     }
 
     var systemImage: String {
         switch self {
-        case .transactions: "list.bullet.rectangle"
-        case .stats: "chart.pie"
-        case .claims: "doc.text"
+        case .today: "sun.max"
+        case .insights: "chart.pie"
         case .assets: "building.columns"
-        case .settings: "person"
         }
     }
 }
 
+/// 悬浮导航栏：3 个 Tab（今天 / 洞察 / 资产）+ 中间「记一笔」中枢按钮。
+/// 设置不再占 Tab，改由首页右上角齿轮打开。
 struct LedgerFloatingTabBar: View {
     @Binding var selection: LedgerTab
-    /// 选中胶囊用同一份几何在五个位置之间滑动，而不是每个位置各画一个。
+    var onCapture: () -> Void = {}
+
+    /// 选中胶囊用同一份几何在 Tab 之间滑动。
     @Namespace private var pill
 
-    private let tabs: [LedgerTab] = [.transactions, .stats, .claims, .assets, .settings]
+    private let leftTabs: [LedgerTab] = [.today, .insights]
+    private let rightTabs: [LedgerTab] = [.assets]
 
     var body: some View {
         HStack(spacing: 2) {
-            ForEach(tabs, id: \.self) { tab in
-                Button {
-                    guard selection != tab else { return }
-                    Haptics.selection()
-                    // 只在赋值自身做计时；动画只交给下方胶囊，避免整棵树进入动画事务。
-                    // 标签带上目标页：设置页据此告诉用户「慢的是哪一页」，否则只知道一个总数没法定位。
-                    let started = CACurrentMediaTime()
-                    PerfMetrics.measureFrameCommit("tabSwitch:\(tab.title)") {
-                        selection = tab
-                    }
-                    // 同步构建耗时：不含胶囊动画，用来区分「真的卡」与「动画本来就这么长」。
-                    DispatchQueue.main.async {
-                        PerfMetrics.record("tabBuild:\(tab.title)", seconds: CACurrentMediaTime() - started)
-                    }
-                } label: {
-                    VStack(spacing: 4) {
-                        Image(systemName: tab.systemImage)
-                            .font(.system(size: 17, weight: selection == tab ? .semibold : .regular))
-                            .frame(height: 20)
-                        Text(tab.title)
-                            .font(.system(size: 11, weight: selection == tab ? .semibold : .medium, design: .rounded))
-                    }
-                    .foregroundStyle(selection == tab ? Theme.accent : Color.secondary)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: Theme.Layout.tabBarHeight - 16)
-                    .background {
-                        if selection == tab {
-                            RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
-                                .fill(Theme.accent.opacity(0.13))
-                                .matchedGeometryEffect(id: "tabPill", in: pill)
-                                // 动画只挂在胶囊几何上：页面切换本身不再有过渡，
-                                // 否则五页全屏内容都要进动画事务，切换就会「等一下才出来」。
-                                .animation(.spring(response: 0.22, dampingFraction: 0.9), value: selection)
-                        }
-                    }
-                    .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(tab.title)
-                .accessibilityAddTraits(selection == tab ? .isSelected : [])
+            ForEach(leftTabs, id: \.self) { tab in
+                tabButton(tab)
+            }
+            captureButton
+            ForEach(rightTabs, id: \.self) { tab in
+                tabButton(tab)
             }
         }
         .padding(6)
-        // 玻璃底：材质负责模糊；浅色叠更透的页面底色保留材质感，深色更实保证文字对比。
         .background {
             ZStack {
                 RoundedRectangle(cornerRadius: Theme.Radius.tabBar, style: .continuous)
@@ -92,7 +59,6 @@ struct LedgerFloatingTabBar: View {
             RoundedRectangle(cornerRadius: Theme.Radius.tabBar, style: .continuous)
                 .strokeBorder(Color.primary.opacity(0.055), lineWidth: 0.5)
         )
-        // 顶部一线高光，深色下能看出「一片玻璃」而不是一块灰矩形。
         .overlay(alignment: .top) {
             RoundedRectangle(cornerRadius: Theme.Radius.tabBar, style: .continuous)
                 .strokeBorder(
@@ -108,6 +74,63 @@ struct LedgerFloatingTabBar: View {
         .shadow(color: .black.opacity(0.05), radius: 16, x: 0, y: 6)
         .padding(.horizontal, Theme.Spacing.m)
         .padding(.bottom, 4)
+    }
+
+    private func tabButton(_ tab: LedgerTab) -> some View {
+        Button {
+            guard selection != tab else { return }
+            Haptics.selection()
+            let started = CACurrentMediaTime()
+            PerfMetrics.measureFrameCommit("tabSwitch:\(tab.title)") {
+                selection = tab
+            }
+            DispatchQueue.main.async {
+                PerfMetrics.record("tabBuild:\(tab.title)", seconds: CACurrentMediaTime() - started)
+            }
+        } label: {
+            VStack(spacing: 4) {
+                Image(systemName: tab.systemImage)
+                    .font(.system(size: 17, weight: selection == tab ? .semibold : .regular))
+                    .frame(height: 20)
+                Text(tab.title)
+                    .font(.system(size: 11, weight: selection == tab ? .semibold : .medium, design: .rounded))
+            }
+            .foregroundStyle(selection == tab ? Theme.accent : Color.secondary)
+            .frame(maxWidth: .infinity)
+            .frame(height: Theme.Layout.tabBarHeight - 16)
+            .background {
+                if selection == tab {
+                    RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                        .fill(Theme.accent.opacity(0.13))
+                        .matchedGeometryEffect(id: "tabPill", in: pill)
+                        .animation(.spring(response: 0.22, dampingFraction: 0.9), value: selection)
+                }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(tab.title)
+        .accessibilityAddTraits(selection == tab ? .isSelected : [])
+    }
+
+    /// 中枢按钮：短按打开键盘记账（EntrySheet），一次点击直达。
+    private var captureButton: some View {
+        Button {
+            Haptics.tap()
+            onCapture()
+        } label: {
+            Image(systemName: "plus")
+                .font(.system(size: 22, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 52, height: 52)
+                .background(Theme.heroGradient, in: Circle())
+                .overlay(Circle().strokeBorder(.white.opacity(0.16), lineWidth: 0.8))
+                .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
+        }
+        .buttonStyle(PressableStyle())
+        .frame(maxWidth: .infinity)
+        .accessibilityLabel("记一笔")
+        .accessibilityHint("打开记账面板；语音和截图可从首页快捷入口使用")
     }
 }
 
@@ -129,8 +152,8 @@ struct RootTabView: View {
     @State private var showQuickEntry = false
     /// 锁屏期间来自 Siri / 桌面快捷方式的动作，解锁后再执行，避免余额与表单暴露在锁屏之上。
     @State private var pendingQuickEntry = false
-    @State private var selectedTab: LedgerTab = .transactions
-    @State private var visitedTabs: Set<LedgerTab> = [.transactions]
+    @State private var selectedTab: LedgerTab = .today
+    @State private var visitedTabs: Set<LedgerTab> = [.today]
     /// 明细主卡点「净资产」要切到资产页，用这个信号源下发，避免再叠一层资产总览
     @StateObject private var tabRouter = TabRouter.shared
 
@@ -139,7 +162,6 @@ struct RootTabView: View {
     /// 分享进来的备份文件走恢复页，不再被当成 CSV 去解析
     @State private var sharedBackup: SharedFile?
     /// 收到的文件先挂成顶部提示条，用户点一下才开弹窗。
-    /// 直接自动弹 sheet 时，如果 App 正在被系统拉起，弹窗会被吞掉——现象就是「毫无反应」。
     @State private var incomingFile: IncomingFile?
     @State private var pendingIncomingFile: IncomingFile?
     @State private var didScanDeliveredFiles = false
@@ -148,18 +170,41 @@ struct RootTabView: View {
     /// 已经处理过的 Inbox 投递文件名，避免每次回前台都重复弹
     @State private var handledInboxFiles: Set<String> = []
 
-    /// 截图识别待确认的草稿（快捷指令 / 相册 / 文件导入）
-    @State private var importDraft: ScreenshotImportDraft?
+    // MARK: - 阶段 1：统一采集与入口
+
+    @State private var showSettings = false
+    @State private var showImport = false
+    @State private var showVoice = false
+    @State private var showTextCapture = false
+    @State private var showPhotoPicker = false
+    @State private var photoSelection: PhotosPickerItem?
+    /// 统一确认卡草稿（语音 / 文本 / 截图 / 快捷指令 / 链接）
+    @State private var confirmDraft: CaptureDraft?
+    /// 从语音 / 文本 sheet 里产出、等 sheet 收起后再呈现的草稿
+    @State private var pendingSheetDraft: CaptureDraft?
+    /// 入账后的 5 秒撤销条
+    @State private var undoReceipt: AutoCommitReceipt?
+    @State private var undoTimer: Task<Void, Never>?
+    @State private var toast: String?
+    @State private var toastTimer: Task<Void, Never>?
+
     @State private var importHint: String?
 
-    /// 五个常驻页面。拆出来是为了把单个表达式拆小，避免类型检查超时。
+    /// 三个常驻页面。
     private var tabsView: some View {
         ZStack {
-            tabLayer(.transactions) { TransactionListView() }
-            tabLayer(.stats) { StatsView() }
-            tabLayer(.claims) { ClaimListView() }
+            tabLayer(.today) {
+                TodayHomeView(
+                    onOpenSettings: { showSettings = true },
+                    onVoice: { showVoice = true },
+                    onText: { showTextCapture = true },
+                    onScreenshot: { showPhotoPicker = true },
+                    onImport: { showImport = true },
+                    onSwitchTab: { tab in selectedTab = tab }
+                )
+            }
+            tabLayer(.insights) { StatsView() }
             tabLayer(.assets) { AssetsHomeView() }
-            tabLayer(.settings) { SettingsView() }
         }
     }
 
@@ -167,14 +212,9 @@ struct RootTabView: View {
 
     /// 第一段：Tab 骨架与文件分享壳。
     private var bodyStage1: some View {
-        // 不再使用系统 TabView，避免 iOS 26 即使隐藏 tabItem 仍残留空白胶囊背景。
-        // 五页常驻可保留各自的导航与滚动状态，非当前页不接收触摸和辅助功能焦点。
-        // 五页单独拆成 tabsView：整串修饰符放在一个表达式里会让类型检查超时（CI 225 实测）。
         tabsView
             .tint(Theme.accent)
-            // 系统字号放到极大时会撑坏固定字号的卡片；夹到 accessibility2 为止，既尊重设置又不会散架。
             .dynamicTypeSize(.xSmall ... .accessibility2)
-            // 明细页主卡的「净资产」不再压一层资产总览，直接切到资产 Tab。
             .onChange(of: tabRouter.pending) { _, pending in
                 guard let pending else { return }
                 selectedTab = pending
@@ -182,9 +222,8 @@ struct RootTabView: View {
             }
         // 自定义 Tab 栏占据底部安全区；子页面悬浮按钮据此避让，不再依赖系统 TabView。
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            LedgerFloatingTabBar(selection: $selectedTab)
+            LedgerFloatingTabBar(selection: $selectedTab, onCapture: { presentEntry() })
         }
-        // 主题色变化只触发重绘，不重建根视图；否则导航栈、周期选择与滚动位置会全部复位。
         .onChange(of: accentHex) { _, _ in Haptics.selection() }
         .onOpenURL { url in
             handleIncomingURL(url)
@@ -209,8 +248,32 @@ struct RootTabView: View {
     /// 第二段：弹窗、锁屏、生命周期。拆两段避免单个表达式类型检查超时（CI 226 实测）。
     private var bodyStage2: some View {
         bodyStage1
-        .fullScreenCover(item: $importDraft) { draft in
-            EntrySheet(prefill: EntrySheetPrefill(draft: draft))
+        .sheet(isPresented: $showSettings) {
+            SettingsView(showsCloseButton: true)
+        }
+        .sheet(isPresented: $showImport) {
+            NavigationStack {
+                ImportView(showsCloseButton: true)
+            }
+        }
+        .sheet(isPresented: $showVoice, onDismiss: { deliverPendingSheetDraft() }) {
+            VoiceCaptureSheet(catalog: makeCatalog(), onDraft: { draft in
+                pendingSheetDraft = draft
+            })
+        }
+        .sheet(isPresented: $showTextCapture, onDismiss: { deliverPendingSheetDraft() }) {
+            TextCaptureSheet(catalog: makeCatalog(), onDraft: { draft in
+                pendingSheetDraft = draft
+            })
+        }
+        .sheet(item: $confirmDraft) { draft in
+            CaptureConfirmSheet(draft: draft, onCommitted: { outcome in
+                handleCommitted(AutoCommitReceipt(txnId: outcome.txnId, message: outcome.message, createdAt: Date()))
+            })
+        }
+        .photosPicker(isPresented: $showPhotoPicker, selection: $photoSelection, matching: .images)
+        .onChange(of: photoSelection) { _, item in
+            handlePhotoSelection(item)
         }
         .alert(
             "截图导入",
@@ -241,6 +304,9 @@ struct RootTabView: View {
                 PrivacyShieldView()
             }
         }
+        .overlay(alignment: .bottom) {
+            undoOverlay
+        }
         .persistenceFailureBanner()
         .onChange(of: selectedTab) { _, newTab in
             visitedTabs.insert(newTab)
@@ -249,11 +315,11 @@ struct RootTabView: View {
             handleScenePhase(phase)
         }
         .onChange(of: showOnboarding) { _, showing in
-            if !showing { takePendingScreenshotDraft() }
+            if !showing { takePendingCaptureDrafts() }
         }
         .onChange(of: unlocked) { _, didUnlock in
             guard didUnlock else { return }
-            takePendingScreenshotDraft()
+            takePendingCaptureDrafts()
             if pendingQuickEntry {
                 pendingQuickEntry = false
                 showQuickEntry = true
@@ -263,8 +329,8 @@ struct RootTabView: View {
                 incomingFile = file
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .screenshotImportReady)) { _ in
-            takePendingScreenshotDraft()
+        .onReceive(NotificationCenter.default.publisher(for: .captureDraftReady)) { _ in
+            takePendingCaptureDrafts()
         }
         // 系统在窗口真正显示之前就发这个通知：此刻撤掉遮罩，用户看不到「内容已隐藏」的那一帧；
         // 后台期间遮罩一直盖着，任务切换器的快照仍然受保护。
@@ -284,8 +350,6 @@ struct RootTabView: View {
             IntentBridge.clearPending()
             importScreenshotFromInbox()
         }
-        // 「文件」App 点文件 / 分享面板走的是 delegate 的 openURL，不一定触发 onOpenURL，
-        // 两条通道都收，接到再统一去重
         .onReceive(NotificationCenter.default.publisher(for: AppDelegate.openFileNotification)) { note in
             if let url = note.object as? URL {
                 handleIncomingFileURL(url)
@@ -305,7 +369,8 @@ struct RootTabView: View {
                 )
             }
             PersistenceGuard.save(context, "启动自检重建账单")
-            // 启动兜底：跨天后过期提醒滚动，以及历史上 CRUD 后未重排的提醒在这里统一重建。
+            // 回收站：超过 30 天的软删除流水在启动时清理
+            _ = TrashService.purgeExpired(context: context)
             let loans = (try? context.fetch(FetchDescriptor<Loan>())) ?? []
             let loanItems = (try? context.fetch(FetchDescriptor<LoanScheduleItem>())) ?? []
             NotificationService.reschedule(context: context)
@@ -338,7 +403,180 @@ struct RootTabView: View {
             }
             // 快捷指令拉起 App 时，识别结果可能比 UI 晚一点点
             try? await Task.sleep(nanoseconds: 600_000_000)
-            takePendingScreenshotDraft()
+            takePendingCaptureDrafts()
+        }
+    }
+
+    // MARK: - 撤销条 / 轻提示
+
+    @ViewBuilder
+    private var undoOverlay: some View {
+        VStack(spacing: 8) {
+            if let undoReceipt {
+                HStack(spacing: 10) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(Theme.income)
+                    Text(undoReceipt.message)
+                        .font(.subheadline.weight(.medium))
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    Button("撤销") {
+                        undoLastCommit()
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.warning)
+                    .padding(.horizontal, 10)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .padding(.leading, 16)
+                .padding(.trailing, 6)
+                .frame(minHeight: 52)
+                .background(.regularMaterial, in: Capsule())
+                .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
+                .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
+                .padding(.horizontal, Theme.Spacing.l)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .accessibilityElement(children: .combine)
+            }
+            if let toast {
+                Text(toast)
+                    .font(.footnote.weight(.medium))
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(.regularMaterial, in: Capsule())
+                    .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
+            }
+        }
+        .padding(.bottom, Theme.Layout.tabBarHeight + 14)
+        .animation(Theme.Motion.quick, value: undoReceipt)
+        .animation(Theme.Motion.quick, value: toast)
+    }
+
+    private func handleCommitted(_ receipt: AutoCommitReceipt) {
+        showUndo(receipt)
+    }
+
+    private func showUndo(_ receipt: AutoCommitReceipt) {
+        Haptics.success()
+        toast = nil
+        undoReceipt = receipt
+        undoTimer?.cancel()
+        undoTimer = Task {
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                if undoReceipt?.txnId == receipt.txnId { undoReceipt = nil }
+            }
+        }
+    }
+
+    private func undoLastCommit() {
+        guard let receipt = undoReceipt else { return }
+        undoTimer?.cancel()
+        let accounts = (try? context.fetch(FetchDescriptor<Account>())) ?? []
+        if CaptureWriter.softDelete(txnId: receipt.txnId, context: context, accounts: accounts) {
+            undoReceipt = nil
+            Haptics.tap()
+            showToast("已撤销，可在「回收站」30 天内恢复")
+        }
+    }
+
+    private func showToast(_ message: String) {
+        toast = message
+        toastTimer?.cancel()
+        toastTimer = Task {
+            try? await Task.sleep(nanoseconds: 2_600_000_000)
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                if toast == message { toast = nil }
+            }
+        }
+    }
+
+    // MARK: - 采集入口
+
+    private func makeCatalog() -> CaptureCatalog {
+        let books = (try? context.fetch(FetchDescriptor<Book>())) ?? []
+        let bookId = BookScope.currentId
+            ?? books.first(where: { $0.deletedAt == nil && $0.isDefault })?.id
+            ?? books.first(where: { $0.deletedAt == nil })?.id
+        return CaptureCatalog.load(
+            context: context,
+            bookId: bookId,
+            lastAccountId: CaptureDefaults.lastAccountId,
+            lastCategoryId: CaptureDefaults.lastCategoryId
+        )
+    }
+
+    private func commitDraft(_ draft: CaptureDraft) throws -> CaptureWriter.CommitOutcome {
+        let accounts = (try? context.fetch(FetchDescriptor<Account>())) ?? []
+        let categories = (try? context.fetch(FetchDescriptor<Category>())) ?? []
+        let books = (try? context.fetch(FetchDescriptor<Book>())) ?? []
+        let bookId = BookScope.currentId
+            ?? books.first(where: { $0.deletedAt == nil && $0.isDefault })?.id
+            ?? books.first(where: { $0.deletedAt == nil })?.id
+        guard let bookId else { throw CaptureWriter.CommitError.noAccount }
+        let outcome = try CaptureWriter.commit(
+            draft,
+            context: context,
+            bookId: bookId,
+            accounts: accounts,
+            categories: categories,
+            fallbackAccountId: CaptureDefaults.lastAccountId
+        )
+        CaptureDefaults.lastAccountId = draft.accountId
+        if let categoryId = draft.categoryId, draft.type != .income {
+            CaptureDefaults.lastCategoryId = categoryId
+        }
+        return outcome
+    }
+
+    /// 统一呈现草稿：能免确认且来自可信来源时直接入账并弹 5 秒撤销条；否则弹确认卡；锁定/引导中先存队列。
+    private func presentDraft(_ draft: CaptureDraft, autoCommitIfPossible: Bool) {
+        if showOnboarding || (lockEnabled && !unlocked) {
+            CaptureDraftStore.save(draft)
+            return
+        }
+        if autoCommitIfPossible && draft.canAutoCommit, let outcome = try? commitDraft(draft) {
+            showUndo(AutoCommitReceipt(txnId: outcome.txnId, message: outcome.message, createdAt: Date()))
+            return
+        }
+        confirmDraft = draft
+    }
+
+    /// 语音 / 文本 sheet 收起后，把待处理的草稿交出去（避免 sheet 叠 sheet 被吞）。
+    private func deliverPendingSheetDraft() {
+        guard let draft = pendingSheetDraft else { return }
+        pendingSheetDraft = nil
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+            presentDraft(draft, autoCommitIfPossible: true)
+        }
+    }
+
+    private func handlePhotoSelection(_ item: PhotosPickerItem?) {
+        guard let item else { return }
+        Task {
+            defer { photoSelection = nil }
+            guard let data = try? await item.loadTransferable(type: Data.self) else {
+                importHint = "这张照片读不出来，换一张试试。"
+                return
+            }
+            guard let draft = await ScreenshotImportService.makeCaptureDraft(fromImageData: data, catalog: makeCatalog()) else {
+                importHint = "这张照片识别不了，换一张支付截图试试。"
+                return
+            }
+            presentDraft(draft, autoCommitIfPossible: false)
+        }
+    }
+
+    private func takePendingCaptureDrafts() {
+        guard !showOnboarding, !(lockEnabled && !unlocked) else { return }
+        if let receipt = CaptureDraftStore.takeAutoCommit() {
+            showUndo(receipt)
+        }
+        if confirmDraft == nil, !showVoice, !showTextCapture, let draft = CaptureDraftStore.take() {
+            presentDraft(draft, autoCommitIfPossible: true)
         }
     }
 
@@ -352,7 +590,7 @@ struct RootTabView: View {
         case .active:
             hasActivatedOnce = true
             showPrivacyShield = false
-            takePendingScreenshotDraft()
+            takePendingCaptureDrafts()
             // 从「文件」App 直接点开文件时，App 往往是被拉到前台而不是新启动，
             // 这时 onOpenURL 与 delegate 都可能漏，回前台补一次
             processDeliveredFiles()
@@ -385,10 +623,6 @@ struct RootTabView: View {
     }
 
     /// 分享进来的文件同样受应用锁保护。
-    ///
-    /// 不再直接弹 sheet：把文件挂成顶部提示条，用户点一下才开弹窗。
-    /// 系统拉起 App 时自动弹的模态经常被吞掉，表现就是「分享过去一点反应也没有」；
-    /// 提示条是普通视图，只要 App 起来了就一定会出现。
     private func queueIncoming(_ file: IncomingFile) {
         if lockEnabled && !unlocked {
             pendingIncomingFile = file
@@ -424,7 +658,7 @@ struct RootTabView: View {
 
     // MARK: - 截图 / 文件入口
 
-    /// 只有进过的页才真正建视图树：首次启动不再一次性渲染五个 Tab 的全部 List。
+    /// 只有进过的页才真正建视图树：首次启动不再一次性渲染全部 Tab 的 List。
     /// 未进过的页先占一个等大的透明层，打开时再补上。
     private func tabLayer<Content: View>(_ tab: LedgerTab, @ViewBuilder content: () -> Content) -> some View {
         ZStack {
@@ -435,11 +669,6 @@ struct RootTabView: View {
             }
         }
             .opacity(selectedTab == tab ? 1 : 0)
-            // 页面瞬时切换：不再改动 zIndex（改层级会让五页都重建图层），
-            // 非当前页透明且不接收触摸，叠放顺序固定即可。
-            // 0.12s 交叉淡入：之前改成 nil，切页是硬切，看起来像「没动画还卡」。
-            // 只给「正在显示的页」挂动画：离开的那页直接消失，
-            // 否则每次切页都要给五个图层各算一次透明度动画，真机上就是那 200ms 的浪费。
             .animation(selectedTab == tab ? .easeInOut(duration: 0.12) : nil, value: selectedTab)
             .allowsHitTesting(selectedTab == tab)
             .accessibilityHidden(selectedTab != tab)
@@ -449,6 +678,10 @@ struct RootTabView: View {
         if url.scheme == "ledger" {
             if url.host == "import-screenshot" {
                 importScreenshotFromInbox()
+            } else if url.host == "add" || url.path.lowercased().hasPrefix("/add") {
+                if let draft = CaptureURLParser.handle(url, catalog: makeCatalog()) {
+                    presentDraft(draft, autoCommitIfPossible: true)
+                }
             }
             return
         }
@@ -491,16 +724,10 @@ struct RootTabView: View {
     }
 
     /// 分享 / 「用其他应用打开」的统一下游。
-    ///
-    /// 两个关键点：
-    /// 1) 先复制进自己的容器——外部 URL 的安全作用域只在这个回调里有效，
-    ///    直接拿去读，遇到 iCloud 未下载或别的 App 容器就会静默失败（「点了没反应」）；
-    /// 2) 按扩展名分流——备份文件以前被塞给 CSV 解析器，必然报错，看起来也像「没反应」。
     private func handleIncomingFileURL(_ url: URL) {
         guard !isDuplicateDelivery(url) else { return }
         let kind = FileInbox.kind(of: url)
 
-        // 先落进自己的容器：文件系统复制优先，失败再退回「读出字节另写一份」
         let resolved = (try? FileInbox.importableCopy(of: url))
             ?? (try? FileInbox.importableDataCopy(of: url))
         guard let copy = resolved else {
@@ -525,36 +752,19 @@ struct RootTabView: View {
                 importHint = "没找到刚保存的截图。\n在快捷指令里把截图「存储文件」到「我的 iPhone → 轻账」，再打开本应用。"
                 return
             }
-            let draft = await ScreenshotImportService.makeDraft(from: found.image)
+            let draft = await ScreenshotImportService.makeCaptureDraft(from: found.image, catalog: makeCatalog())
             ScreenshotInbox.consume(found.url)
-            present(draft)
+            presentDraft(draft, autoCommitIfPossible: false)
         }
     }
 
     private func importScreenshot(fromFileURL url: URL) {
         Task {
-            guard let draft = await ScreenshotImportService.makeDraft(fromFileURL: url) else {
+            guard let draft = await ScreenshotImportService.makeCaptureDraft(fromFileURL: url, catalog: makeCatalog()) else {
                 importHint = "这张文件读不出来，换一张图片试试。"
                 return
             }
-            present(draft)
-        }
-    }
-
-    private func present(_ draft: ScreenshotImportDraft) {
-        // 应用锁未解锁时不弹表单，先存起来，解锁后再弹，避免金额露在锁屏上
-        if lockEnabled && !unlocked {
-            ScreenshotImportStore.save(draft)
-            return
-        }
-        ScreenshotImportStore.clear()
-        importDraft = draft
-    }
-
-    private func takePendingScreenshotDraft() {
-        guard importDraft == nil, !showOnboarding, !(lockEnabled && !unlocked) else { return }
-        if let draft = ScreenshotImportStore.take() {
-            importDraft = draft
+            presentDraft(draft, autoCommitIfPossible: false)
         }
     }
 }
@@ -628,11 +838,6 @@ struct LockScreenView: View {
 }
 
 /// 常驻页面在父视图重建时跳过 body 重算。
-///
-/// 五个 Tab 都常驻（保留各自滚动位置与导航栈），切页只改 opacity；只要选中态一变，
-/// 父视图重建会让五棵视图树一起 diff，真机上曾测到每页 ~120ms 的切换耗时。
-/// 这里用「相等即复用」把子树从父级重算里摘出去：页面内部的 @State / @Query 变化照常刷新，
-/// 只是不再被别的 Tab 的切换带着重算。
 private struct TabContentHost<Content: View>: View, Equatable {
     let content: Content
 

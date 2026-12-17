@@ -4,10 +4,15 @@ import UniformTypeIdentifiers
 import UIKit
 
 struct ImportView: View {
+    /// 从首页快捷入口以 sheet 打开时显示「关闭」
+    var showsCloseButton: Bool = false
+
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @Query private var accounts: [Account]
     @Query private var books: [Book]
+    @State private var latestBatch: ImportBatch? = ImportBatchStore.latest()
+    @State private var batchMessage: String?
 
     @State private var showPicker = false
     @State private var records: [CookieRecord] = []
@@ -76,7 +81,41 @@ struct ImportView: View {
 
     var body: some View {
         content
-            .task { lastReceipt = ImportReceipt.load() }
+            .task {
+                lastReceipt = ImportReceipt.load()
+                latestBatch = ImportBatchStore.latest()
+            }
+    }
+
+    /// 最近一次导入的回执 + 整批撤销（30 天内可在回收站找回）
+    @ViewBuilder
+    private var batchSection: some View {
+        if let batch = latestBatch {
+            Section {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("\(batch.sourceName) · \(BrainCardEngine.dayText(batch.createdAt)) · \(batch.count) 条")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    Button(role: .destructive) {
+                        undoLatestBatch()
+                    } label: {
+                        Text("撤销这次导入（\(batch.count) 条）")
+                            .frame(maxWidth: .infinity)
+                            .frame(minHeight: 44)
+                    }
+                    if let batchMessage {
+                        Text(batchMessage)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.vertical, 2)
+            } header: {
+                Text("最近一次导入")
+            } footer: {
+                Text("撤销会把这一批流水移进回收站，30 天内还能恢复。")
+            }
+        }
     }
 
     /// 上次导入的回执条：放进第一屏，方便和银行/支付宝合计对一眼。
@@ -100,6 +139,7 @@ struct ImportView: View {
     private var content: some View {
         Form {
             receiptSection
+            batchSection
 
             Section {
                 Button {
@@ -318,7 +358,7 @@ struct ImportView: View {
         .navigationBarTitleDisplayMode(.inline)
         .contentMargins(.bottom, Theme.Layout.tabBarHeight + 12, for: .scrollContent)
         .toolbar {
-            if initialFileURL != nil {
+            if initialFileURL != nil || showsCloseButton {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("关闭") { dismiss() }
                 }
@@ -363,6 +403,29 @@ struct ImportView: View {
     private func dateText(_ date: Date?) -> String {
         guard let date else { return "—" }
         return DateFormatter.ledgerShort.string(from: date)
+    }
+
+    /// 记录这一批新写入的流水 id，供「撤销这次导入」整批软删除。
+    private func recordBatch(sourceName: String, before: Set<UUID>) {
+        let after = (try? context.fetch(FetchDescriptor<Txn>())) ?? []
+        let newIds = after.filter { !before.contains($0.id) && $0.deletedAt == nil }.map(\.id)
+        guard !newIds.isEmpty else { return }
+        ImportBatchStore.record(ImportBatch(sourceName: sourceName, txnIds: newIds))
+        latestBatch = ImportBatchStore.latest()
+        batchMessage = nil
+    }
+
+    private func undoLatestBatch() {
+        guard let batch = latestBatch else { return }
+        let allAccounts = (try? context.fetch(FetchDescriptor<Account>())) ?? []
+        let count = ImportBatchStore.undo(batchId: batch.id, context: context, accounts: allAccounts)
+        latestBatch = ImportBatchStore.latest()
+        if count > 0 {
+            batchMessage = "已撤销 \(count) 条，流水已移入回收站，30 天内可恢复。"
+            Haptics.success()
+        } else {
+            batchMessage = "这批流水已经不在或已撤销。"
+        }
     }
 
     private func handlePick(_ result: Result<[URL], Error>) {
@@ -491,6 +554,7 @@ struct ImportView: View {
         isWorking = true
         defer { isWorking = false }
         do {
+            let beforeIds = Set(((try? context.fetch(FetchDescriptor<Txn>())) ?? []).map(\.id))
             let result = try ImportService.importExternalRows(
                 externalRows,
                 skippedNeutral: externalNeutral,
@@ -500,6 +564,7 @@ struct ImportView: View {
             )
             summary = result
             errorMessage = nil
+            recordBatch(sourceName: externalSourceName.isEmpty ? "账单导入" : externalSourceName, before: beforeIds)
             saveReceipt(from: externalRows, skippedNeutral: externalNeutral, summary: result)
             if let pendingInboxFile {
                 FileInbox.consume(pendingInboxFile)
@@ -557,6 +622,7 @@ struct ImportView: View {
         isWorking = true
         defer { isWorking = false }
         do {
+            let beforeIds = Set(((try? context.fetch(FetchDescriptor<Txn>())) ?? []).map(\.id))
             let result = try ImportService.importCookie(
                 records: records,
                 defaultAccountId: accountId,
@@ -565,6 +631,7 @@ struct ImportView: View {
             )
             summary = result
             errorMessage = nil
+            recordBatch(sourceName: "Cookie 记账", before: beforeIds)
             // 容器内的副本已经用过了，删掉，免得下次又出现在列表里
             if let pendingInboxFile {
                 FileInbox.consume(pendingInboxFile)

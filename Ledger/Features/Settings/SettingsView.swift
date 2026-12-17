@@ -3,6 +3,10 @@ import SwiftData
 import UIKit
 
 struct SettingsView: View {
+    /// 从「今天」右上角齿轮以 sheet 打开时显示「关闭」；作为常驻页面时为 false。
+    var showsCloseButton: Bool = false
+
+    @Environment(\.dismiss) private var dismiss
     @Query private var txns: [Txn]
     @Query private var accounts: [Account]
     @Query private var loans: [Loan]
@@ -82,10 +86,11 @@ struct SettingsView: View {
                     // 「上一行下边距 + 下一行上边距」，看起来像断层，图标也会比上面两组偏左。
                     VStack(spacing: Theme.Spacing.s) {
                         metricsRow
-                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Theme.Spacing.xs), count: 3), spacing: Theme.Spacing.xs) {
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Theme.Spacing.xs), count: 4), spacing: Theme.Spacing.xs) {
                             tile("数据健康", systemImage: "heart.text.square", route: .dataHealth)
                             tile("导出分析包", systemImage: "square.and.arrow.up", route: .export)
                             tile("备份与恢复", systemImage: "externaldrive", route: .backup)
+                            tile("回收站", systemImage: "trash", route: .trash)
                         }
                     }
                     .listRowSeparator(.hidden)
@@ -171,8 +176,15 @@ struct SettingsView: View {
             .listSectionSpacing(Theme.Layout.sectionSpacing)
             .ledgerTabBarClearance()
             .navigationDestination(item: $route) { destinationView(for: $0) }
-            .navigationTitle("我的")
+            .navigationTitle("设置")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if showsCloseButton {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("关闭") { dismiss() }
+                    }
+                }
+            }
         }
     }
 
@@ -212,7 +224,7 @@ struct SettingsView: View {
     private enum SettingsRoute: String, Hashable, Identifiable {
         case books, categories, templates, recurring, screenshotGuide, importBills, billCompare, budget
         case accounts, assetOverview, cashPlan, reconciliation, debts
-        case dataHealth, export, backup
+        case dataHealth, export, backup, trash
         var id: String { rawValue }
     }
 
@@ -269,6 +281,7 @@ struct SettingsView: View {
         case .dataHealth: DataHealthView()
         case .export: ExportView()
         case .backup: BackupRestoreView()
+        case .trash: TrashView()
         }
     }
 

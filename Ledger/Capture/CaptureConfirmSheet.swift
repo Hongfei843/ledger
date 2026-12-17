@@ -1,0 +1,426 @@
+import SwiftUI
+import SwiftData
+
+/// 统一确认卡：四路输入（语音 / 截图 / 快捷指令 / 链接）产出的 CaptureDraft 都在这里核对后入账。
+/// 置信度低的字段自动高亮并默认聚焦，用户改过的字段立即变绿；入账后由上层给 5 秒撤销条。
+struct CaptureConfirmSheet: View {
+    let draft: CaptureDraft
+    var onCommitted: (CaptureWriter.CommitOutcome) -> Void
+
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    @Query private var accounts: [Account]
+    @Query private var categories: [Category]
+    @Query private var books: [Book]
+    @AppStorage(BookScope.key) private var currentBookRaw = ""
+
+    @State private var amountText: String
+    @State private var type: TxnType
+    @State private var payee: String
+    @State private var occurredAt: Date
+    @State private var categoryId: UUID?
+    @State private var accountId: UUID?
+    @State private var note: String
+    @State private var confidence: FieldConfidences
+    @State private var errorMessage: String?
+    @State private var showRawText = false
+    @FocusState private var focused: CaptureField?
+
+    init(draft: CaptureDraft, onCommitted: @escaping (CaptureWriter.CommitOutcome) -> Void) {
+        self.draft = draft
+        self.onCommitted = onCommitted
+        _amountText = State(initialValue: Self.editableAmount(draft.amountMinor))
+        _type = State(initialValue: draft.type == .income ? .income : .expense)
+        _payee = State(initialValue: draft.payee ?? "")
+        _occurredAt = State(initialValue: draft.occurredAt ?? draft.createdAt)
+        _categoryId = State(initialValue: draft.categoryId)
+        _accountId = State(initialValue: draft.accountId)
+        _note = State(initialValue: draft.note ?? "")
+        _confidence = State(initialValue: draft.confidence)
+    }
+
+    private var targetBookId: UUID? {
+        BookScope.currentId
+            ?? books.first(where: { $0.deletedAt == nil && $0.isDefault })?.id
+            ?? books.first(where: { $0.deletedAt == nil })?.id
+    }
+
+    private var kind: CategoryKind { type == .income ? .income : .expense }
+
+    private var kindCategories: [Category] {
+        categories
+            .filter {
+                $0.deletedAt == nil && !$0.isArchived && $0.kind == kind
+                    && (targetBookId == nil || $0.bookId == targetBookId)
+            }
+            .sorted { $0.sortOrder < $1.sortOrder }
+    }
+
+    private var activeAccounts: [Account] {
+        accounts
+            .filter {
+                $0.deletedAt == nil && !$0.isArchived && !$0.isSystem
+                    && (targetBookId == nil || $0.bookId == targetBookId)
+            }
+            .sorted { $0.sortOrder < $1.sortOrder }
+    }
+
+    private var selectedCategoryName: String? {
+        categoryId.flatMap { id in kindCategories.first(where: { $0.id == id })?.name }
+    }
+
+    private var selectedAccountName: String? {
+        accountId.flatMap { id in activeAccounts.first(where: { $0.id == id })?.name }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+                header
+
+                fieldBox(.amount, label: "金额") {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text("¥")
+                            .font(Theme.Fonts.amountL)
+                            .foregroundStyle(.secondary)
+                        TextField("0.00", text: $amountText)
+                            .keyboardType(.decimalPad)
+                            .font(Theme.Fonts.amountL)
+                            .monospacedDigit()
+                            .focused($focused, equals: .amount)
+                            .onChange(of: amountText) { _, _ in
+                                confidence.set(.amount, 1.0)
+                                errorMessage = nil
+                            }
+                            .accessibilityLabel("金额")
+                        Picker("类型", selection: $type) {
+                            Text("支出").tag(TxnType.expense)
+                            Text("收入").tag(TxnType.income)
+                        }
+                        .pickerStyle(.segmented)
+                        .frame(width: 128)
+                        .onChange(of: type) { _, _ in
+                            if let id = categoryId, !kindCategories.contains(where: { $0.id == id }) {
+                                categoryId = nil
+                                confidence.set(.category, 0)
+                            }
+                            confidence.set(.amount, 1.0)
+                        }
+                    }
+                    .frame(minHeight: 44)
+                }
+
+                fieldBox(.payee, label: "商家 / 对方") {
+                    TextField("选填，例如 星巴克", text: $payee)
+                        .font(.system(size: 16))
+                        .frame(minHeight: 44)
+                        .focused($focused, equals: .payee)
+                        .onChange(of: payee) { _, _ in confidence.set(.payee, 1.0) }
+                        .accessibilityLabel("商家")
+                }
+
+                fieldBox(.category, label: "分类") {
+                    Menu {
+                        ForEach(kindCategories, id: \.id) { category in
+                            Button(category.name) {
+                                categoryId = category.id
+                                confidence.set(.category, 1.0)
+                                Haptics.selection()
+                            }
+                        }
+                    } label: {
+                        HStack {
+                            Text(selectedCategoryName ?? "选择分类")
+                                .font(.system(size: 16))
+                                .foregroundStyle(selectedCategoryName == nil ? Color.secondary : Color.primary)
+                            Spacer()
+                            Image(systemName: "chevron.up.chevron.down")
+                                .font(.caption)
+                                .foregroundStyle(.tertiary)
+                        }
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel(selectedCategoryName.map { "分类 \($0)" } ?? "选择分类")
+                }
+
+                fieldBox(.account, label: "账户") {
+                    Menu {
+                        ForEach(activeAccounts, id: \.id) { account in
+                            Button(account.name) {
+                                accountId = account.id
+                                confidence.set(.account, 1.0)
+                                Haptics.selection()
+                            }
+                        }
+                    } label: {
+                        HStack {
+                            Text(selectedAccountName ?? "选择账户")
+                                .font(.system(size: 16))
+                                .foregroundStyle(selectedAccountName == nil ? Color.secondary : Color.primary)
+                            Spacer()
+                            Image(systemName: "chevron.up.chevron.down")
+                                .font(.caption)
+                                .foregroundStyle(.tertiary)
+                        }
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel(selectedAccountName.map { "账户 \($0)" } ?? "选择账户")
+                }
+
+                fieldBox(.date, label: "日期") {
+                    HStack(spacing: Theme.Spacing.s) {
+                        ForEach(quickDays, id: \.offset) { item in
+                            let selected = Calendar.current.isDate(occurredAt, inSameDayAs: item.date)
+                            Button {
+                                occurredAt = item.date
+                                confidence.set(.date, 1.0)
+                                Haptics.selection()
+                            } label: {
+                                Text(item.title)
+                                    .font(.system(size: 13, weight: selected ? .semibold : .regular))
+                                    .foregroundStyle(selected ? Color.white : Color.primary)
+                                    .padding(.horizontal, 12)
+                                    .frame(minHeight: 44)
+                                    .background(
+                                        selected ? AnyShapeStyle(Theme.accentSolid) : AnyShapeStyle(Theme.cardBackground),
+                                        in: Capsule()
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        Spacer(minLength: 0)
+                        DatePicker("日期", selection: $occurredAt, displayedComponents: .date)
+                            .labelsHidden()
+                            .environment(\.locale, Locale(identifier: "zh_CN"))
+                            .onChange(of: occurredAt) { _, _ in confidence.set(.date, 1.0) }
+                    }
+                }
+
+                fieldBox(nil, label: "备注（选填）") {
+                    TextField("比如：和同事午饭", text: $note)
+                        .font(.system(size: 15))
+                        .frame(minHeight: 44)
+                        .accessibilityLabel("备注")
+                }
+
+                if !draft.warnings.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(draft.warnings, id: \.self) { warning in
+                            HStack(alignment: .top, spacing: 6) {
+                                Image(systemName: "info.circle")
+                                    .font(.caption)
+                                    .foregroundStyle(Theme.warning)
+                                Text(warning)
+                                    .font(Theme.Fonts.small)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 4)
+                }
+
+                if let rawText = draft.rawText, !rawText.isEmpty {
+                    DisclosureGroup(isExpanded: $showRawText) {
+                        Text(rawText)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.top, 4)
+                    } label: {
+                        Text("查看原文")
+                            .font(Theme.Fonts.small)
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 4)
+                    .tint(.secondary)
+                }
+
+                if let errorMessage {
+                    Text(errorMessage)
+                        .font(.footnote)
+                        .foregroundStyle(Theme.danger)
+                        .padding(.horizontal, 4)
+                }
+            }
+            .padding(.horizontal, Theme.Spacing.l)
+            .padding(.top, Theme.Spacing.m)
+            .padding(.bottom, Theme.Spacing.xl)
+        }
+        .background(Theme.pageBackground)
+        .safeAreaInset(edge: .bottom) {
+            Button(action: save) {
+                Text("确认入账")
+                    .font(.system(size: 17, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 52)
+                    .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+            }
+            .buttonStyle(PressableStyle())
+            .padding(.horizontal, Theme.Spacing.l)
+            .padding(.vertical, Theme.Spacing.s)
+            .background(Theme.pageBackground.opacity(0.96))
+        }
+        .onAppear {
+            if accountId == nil {
+                accountId = activeAccounts.first?.id
+                if accountId != nil { confidence.set(.account, 0.5) }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                switch draft.focusField {
+                case .amount where !draft.hasValidAmount: focused = .amount
+                case .payee where confidence.score(.payee) < 0.6: focused = .payee
+                default: break
+                }
+            }
+        }
+    }
+
+    // MARK: - 组件
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .center) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("确认入账")
+                        .font(.system(size: 24, weight: .bold, design: .rounded))
+                    HStack(spacing: 6) {
+                        LedgerBadge(text: draft.source.displayName, tint: Theme.accent)
+                        Text(draft.source.privacyNote)
+                            .font(Theme.Fonts.micro)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer()
+                Button {
+                    Haptics.tap()
+                    dismiss()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 44, height: 44)
+                        .background(Theme.cardBackground, in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("关闭")
+            }
+        }
+        .padding(.bottom, 2)
+    }
+
+    private func fieldBox<Content: View>(_ field: CaptureField?, label: String, @ViewBuilder content: () -> Content) -> some View {
+        let level: FieldConfidenceLevel = field.map { FieldConfidence.level(for: confidence.score($0)) } ?? .high
+        let showsConfidence = field != nil
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                if showsConfidence {
+                    Circle()
+                        .fill(tint(for: level))
+                        .frame(width: 6, height: 6)
+                }
+                Text(label)
+                    .font(Theme.Fonts.small)
+                    .foregroundStyle(.secondary)
+                if showsConfidence && level == .medium {
+                    Text("请核对")
+                        .font(Theme.Fonts.micro)
+                        .foregroundStyle(Theme.warning)
+                } else if showsConfidence && level == .low && field != .account {
+                    Text("没认出")
+                        .font(Theme.Fonts.micro)
+                        .foregroundStyle(Theme.danger)
+                }
+                Spacer()
+            }
+            content()
+        }
+        .padding(.horizontal, Theme.Spacing.m)
+        .padding(.vertical, Theme.Spacing.s)
+        .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                .strokeBorder(!showsConfidence || level == .high ? Color.clear : tint(for: level).opacity(0.5), lineWidth: 1)
+        )
+    }
+
+    private func tint(for level: FieldConfidenceLevel) -> Color {
+        switch level {
+        case .high: return Theme.income
+        case .medium: return Theme.warning
+        case .low: return Theme.danger
+        }
+    }
+
+    private var quickDays: [(title: String, offset: Int, date: Date)] {
+        let calendar = AppCalendar.gregorian
+        let today = calendar.startOfDay(for: Date())
+        return [
+            ("今天", 0, today),
+            ("昨天", -1, calendar.date(byAdding: .day, value: -1, to: today) ?? today),
+            ("前天", -2, calendar.date(byAdding: .day, value: -2, to: today) ?? today)
+        ]
+    }
+
+    // MARK: - 写入
+
+    private func save() {
+        guard let minor = Money.parse(amountText), minor > 0 else {
+            errorMessage = "请填写大于 0 的金额。"
+            Haptics.warning()
+            return
+        }
+        guard let bookId = targetBookId else {
+            errorMessage = "没有可用的账本。"
+            Haptics.warning()
+            return
+        }
+        guard let accountId = accountId ?? activeAccounts.first?.id else {
+            errorMessage = "还没有可用账户，请先在「设置 → 账户」里添加。"
+            Haptics.warning()
+            return
+        }
+
+        var final = draft
+        final.amountMinor = minor
+        final.type = type == .income ? .income : .expense
+        let trimmedPayee = payee.trimmingCharacters(in: .whitespacesAndNewlines)
+        final.payee = trimmedPayee.isEmpty ? nil : trimmedPayee
+        final.occurredAt = occurredAt
+        final.categoryId = categoryId
+        final.accountId = accountId
+        let trimmedNote = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        final.note = trimmedNote.isEmpty ? nil : trimmedNote
+        final.confidence = confidence
+        final.confidence.set(.amount, 1.0)
+
+        do {
+            let outcome = try CaptureWriter.commit(
+                final,
+                context: context,
+                bookId: bookId,
+                accounts: accounts,
+                categories: categories,
+                fallbackAccountId: CaptureDefaults.lastAccountId
+            )
+            CaptureDefaults.lastAccountId = accountId
+            if let categoryId = final.categoryId, final.type != .income {
+                CaptureDefaults.lastCategoryId = categoryId
+            }
+            onCommitted(outcome)
+            dismiss()
+        } catch {
+            errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            Haptics.warning()
+        }
+    }
+
+    private static func editableAmount(_ minor: Int64?) -> String {
+        guard let minor else { return "" }
+        if minor % 100 == 0 { return String(minor / 100) }
+        return String(format: "%.2f", Double(minor) / 100.0)
+    }
+}

@@ -1,0 +1,460 @@
+import SwiftUI
+
+// MARK: - 语音记账（端侧识别 + 键盘听写兜底）
+
+struct VoiceCaptureSheet: View {
+    let catalog: CaptureCatalog
+    var onDraft: (CaptureDraft) -> Void
+
+    @StateObject private var voice = VoiceCaptureController()
+    @Environment(\.dismiss) private var dismiss
+    @FocusState private var fallbackFocused: Bool
+
+    private var previewDraft: CaptureDraft {
+        voice.makeDraft(catalog: catalog)
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Theme.Spacing.l) {
+                if voice.showsConsent {
+                    consentView
+                } else if voice.needsFallback {
+                    fallbackView
+                } else if voice.isRecording {
+                    listeningView
+                } else {
+                    reviewView
+                }
+            }
+            .padding(Theme.Spacing.xl)
+            .padding(.top, Theme.Spacing.m)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .background(Theme.pageBackground)
+        .overlay(alignment: .topTrailing) {
+            Button {
+                voice.finish()
+                dismiss()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 44, height: 44)
+                    .background(Theme.cardBackground, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .padding(Theme.Spacing.m)
+            .accessibilityLabel("关闭")
+        }
+        .onDisappear {
+            voice.finish()
+        }
+    }
+
+    // MARK: 说明页
+
+    private var consentView: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.l) {
+            ZStack {
+                Circle()
+                    .fill(Theme.accent.opacity(0.12))
+                    .frame(width: 72, height: 72)
+                Image(systemName: "waveform")
+                    .font(.system(size: 28, weight: .semibold))
+                    .foregroundStyle(Theme.accent)
+            }
+            .padding(.top, Theme.Spacing.l)
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("说一句，就记好了")
+                    .font(.system(size: 24, weight: .bold, design: .rounded))
+                Text("比如「午饭 32 块」「昨天打车 26 用招行」「工资到账 15000」。说完停一秒自动结束。")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineSpacing(3)
+            }
+
+            VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+                exampleRow("午饭 32 块")
+                exampleRow("上周三 打车 26 用招行")
+                exampleRow("昨天超市 128 块 5 毛")
+            }
+
+            HStack(spacing: 8) {
+                Image(systemName: "lock.shield")
+                    .foregroundStyle(Theme.accent)
+                Text("只用设备端语音识别，录音不保存、不上传、不联网。")
+                    .font(Theme.Fonts.small)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(Theme.Spacing.m)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+
+            Button {
+                Haptics.tap()
+                voice.requestAndStart()
+            } label: {
+                Label("开始说话", systemImage: "mic.fill")
+                    .font(.system(size: 17, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 52)
+                    .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+            }
+            .buttonStyle(PressableStyle())
+
+            Button {
+                voice.showsConsent = false
+                voice.needsFallback = true
+                fallbackFocused = true
+            } label: {
+                Text("改用键盘输入（支持键盘听写）")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(Theme.accent)
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: 44)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func exampleRow(_ text: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "mic")
+                .font(.caption)
+                .foregroundStyle(Theme.accent)
+            Text("“\(text)”")
+                .font(.subheadline)
+                .foregroundStyle(.primary)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, Theme.Spacing.m)
+        .frame(minHeight: 44)
+        .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+    }
+
+    // MARK: 录音中
+
+    private var listeningView: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.l) {
+            HStack(spacing: 10) {
+                ZStack {
+                    Circle()
+                        .fill(Theme.accent.opacity(0.14))
+                        .frame(width: 56, height: 56)
+                    Image(systemName: "waveform")
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(Theme.accent)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("在听…")
+                        .font(.system(size: 20, weight: .bold, design: .rounded))
+                    Text("说完停 1 秒会自动结束")
+                        .font(Theme.Fonts.small)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(.top, Theme.Spacing.l)
+
+            Text(voice.transcript.isEmpty ? "试试说「午饭 32 块」" : voice.transcript)
+                .font(.system(size: 22, weight: .medium, design: .rounded))
+                .foregroundStyle(voice.transcript.isEmpty ? Color.secondary : Color.primary)
+                .frame(maxWidth: .infinity, minHeight: 120, alignment: .topLeading)
+                .padding(Theme.Spacing.l)
+                .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+
+            if let status = voice.statusMessage {
+                Text(status)
+                    .font(.footnote)
+                    .foregroundStyle(Theme.warning)
+            }
+
+            Button {
+                Haptics.tap()
+                voice.finish()
+            } label: {
+                Text("说完了")
+                    .font(.system(size: 17, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 52)
+                    .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+            }
+            .buttonStyle(PressableStyle())
+        }
+    }
+
+    // MARK: 键盘 / 听写兜底
+
+    private var fallbackView: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.l) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("用文字说也一样")
+                    .font(.system(size: 24, weight: .bold, design: .rounded))
+                    .padding(.top, Theme.Spacing.l)
+                if let status = voice.statusMessage {
+                    Text(status)
+                        .font(Theme.Fonts.small)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("在输入框里打字，或点键盘右下角的麦克风直接听写。")
+                        .font(Theme.Fonts.small)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            TextField("例如：昨天午饭 32 块用招行", text: $voice.transcript, axis: .vertical)
+                .lineLimit(3...5)
+                .font(.system(size: 18))
+                .focused($fallbackFocused)
+                .padding(Theme.Spacing.m)
+                .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+
+            Button {
+                submitTranscript()
+            } label: {
+                Text("识别并核对")
+                    .font(.system(size: 17, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 52)
+                    .background(
+                        voice.transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                            ? AnyShapeStyle(Color.secondary.opacity(0.4))
+                            : AnyShapeStyle(Theme.heroGradient),
+                        in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                    )
+            }
+            .buttonStyle(PressableStyle())
+            .disabled(voice.transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
+        .onAppear { fallbackFocused = true }
+    }
+
+    // MARK: 识别结果复核
+
+    private var reviewView: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.l) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("听到了这些")
+                    .font(.system(size: 22, weight: .bold, design: .rounded))
+                    .padding(.top, Theme.Spacing.l)
+                Text("不对可以直接改，改完点「确认并记账」。")
+                    .font(Theme.Fonts.small)
+                    .foregroundStyle(.secondary)
+            }
+
+            TextField("再说一次", text: $voice.transcript, axis: .vertical)
+                .lineLimit(2...4)
+                .font(.system(size: 18, weight: .medium, design: .rounded))
+                .padding(Theme.Spacing.m)
+                .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+
+            VStack(spacing: 0) {
+                previewRow("金额", Money.format(previewDraft.amountMinor ?? 0), filled: previewDraft.hasValidAmount)
+                Divider()
+                previewRow("分类", categoryName, filled: previewDraft.categoryId != nil)
+                Divider()
+                previewRow("商家", previewDraft.payee ?? "—", filled: previewDraft.payee != nil)
+                Divider()
+                previewRow("账户", accountName, filled: previewDraft.accountId != nil)
+                Divider()
+                previewRow("日期", BrainCardEngine.dayText(previewDraft.occurredAt ?? Date()), filled: previewDraft.occurredAt != nil)
+            }
+            .padding(.horizontal, Theme.Spacing.m)
+            .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+
+            if !previewDraft.warnings.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(previewDraft.warnings, id: \.self) { warning in
+                        HStack(alignment: .top, spacing: 6) {
+                            Image(systemName: "info.circle")
+                                .font(.caption)
+                                .foregroundStyle(Theme.warning)
+                            Text(warning)
+                                .font(Theme.Fonts.small)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+
+            Button {
+                submitTranscript()
+            } label: {
+                Text("确认并记账")
+                    .font(.system(size: 17, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 52)
+                    .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+            }
+            .buttonStyle(PressableStyle())
+            .disabled(voice.transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+            Button {
+                voice.reset()
+                voice.showsConsent = true
+            } label: {
+                Text("重说一次")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(Theme.accent)
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: 44)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private var categoryName: String {
+        guard let id = previewDraft.categoryId, let ref = catalog.category(id: id) else { return "未分类" }
+        return ref.name
+    }
+
+    private var accountName: String {
+        guard let id = previewDraft.accountId, let ref = catalog.account(id: id) else { return "默认账户" }
+        return ref.displayName
+    }
+
+    private func previewRow(_ label: String, _ value: String, filled: Bool) -> some View {
+        HStack {
+            Text(label)
+                .font(Theme.Fonts.small)
+                .foregroundStyle(.secondary)
+            Spacer()
+            Text(value)
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(filled ? Color.primary : Color.secondary)
+        }
+        .frame(minHeight: 44)
+    }
+
+    private func submitTranscript() {
+        let trimmed = voice.transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let draft = voice.makeDraft(catalog: catalog)
+        Haptics.tap()
+        onDraft(draft)
+        dismiss()
+    }
+}
+
+// MARK: - 一句话文字输入
+
+struct TextCaptureSheet: View {
+    let catalog: CaptureCatalog
+    var onDraft: (CaptureDraft) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+    @FocusState private var focused: Bool
+
+    private let examples = ["午饭 32 块", "昨天打车 26 用招行", "上周三 超市 128 块 5 毛", "工资到账 15000", "房租 2800 昨天 招行"]
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Theme.Spacing.l) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("一句话记账")
+                        .font(.system(size: 24, weight: .bold, design: .rounded))
+                        .padding(.top, Theme.Spacing.l)
+                    Text("花了多少、做什么、哪天、用哪张卡，像发消息一样写下来。")
+                        .font(Theme.Fonts.small)
+                        .foregroundStyle(.secondary)
+                }
+
+                TextField("例如：昨天午饭 32 块用招行", text: $text, axis: .vertical)
+                    .lineLimit(2...5)
+                    .font(.system(size: 18))
+                    .focused($focused)
+                    .padding(Theme.Spacing.l)
+                    .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+                            .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
+                    )
+                    .onSubmit { submit() }
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: Theme.Spacing.s) {
+                        ForEach(examples, id: \.self) { example in
+                            Button {
+                                text = example
+                                Haptics.selection()
+                            } label: {
+                                Text(example)
+                                    .font(Theme.Fonts.small)
+                                    .foregroundStyle(.primary)
+                                    .padding(.horizontal, 12)
+                                    .frame(minHeight: 44)
+                                    .background(Theme.cardBackground, in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+
+                Button(action: submit) {
+                    Text("识别并核对")
+                        .font(.system(size: 17, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 52)
+                        .background(
+                            text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                ? AnyShapeStyle(Color.secondary.opacity(0.4))
+                                : AnyShapeStyle(Theme.heroGradient),
+                            in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                        )
+                }
+                .buttonStyle(PressableStyle())
+                .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("也可以不对着键盘说", systemImage: "mic.badge.plus")
+                        .font(Theme.Fonts.small)
+                        .foregroundStyle(.primary)
+                    Text("对 Siri 说「用轻账记一笔 午饭 32」，或在「快捷指令」App 里添加「一句话记一笔」。高置信的支出会直接入账，回到轻账 5 秒内可撤销。")
+                        .font(Theme.Fonts.small)
+                        .foregroundStyle(.secondary)
+                        .lineSpacing(2)
+                }
+                .padding(Theme.Spacing.m)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+            }
+            .padding(.horizontal, Theme.Spacing.l)
+            .padding(.bottom, Theme.Spacing.xl)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .background(Theme.pageBackground)
+        .overlay(alignment: .topTrailing) {
+            Button {
+                dismiss()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 44, height: 44)
+                    .background(Theme.cardBackground, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .padding(Theme.Spacing.m)
+            .accessibilityLabel("关闭")
+        }
+        .onAppear {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { focused = true }
+        }
+    }
+
+    private func submit() {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let draft = TextDraftParser(catalog: catalog, source: .text).parse(trimmed)
+        Haptics.tap()
+        onDraft(draft)
+        dismiss()
+    }
+}

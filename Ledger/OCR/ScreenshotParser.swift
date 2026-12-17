@@ -7,9 +7,14 @@ struct ParsedReceipt {
     var payment: DetectedPaymentMethod?
     var confidence: Double
     var rawText: String
+    /// 6 字段扩展：交易时间 / 字段级置信度（确认卡按字段高亮）
+    var date: Date?
+    var amountConfidence: Double = 0
+    var payeeConfidence: Double = 0
+    var dateConfidence: Double = 0
 }
 
-/// 从截图 OCR 文本里解析金额与商户。
+/// 从截图 OCR 文本里解析金额 / 商户 / 时间 / 付款方式。
 /// 只做规则，不联网；识别不到就返回 nil，交给用户手填。
 enum ScreenshotParser {
     /// 出现这些词的行，金额不可信（余额、优惠、额度等）
@@ -22,28 +27,45 @@ enum ScreenshotParser {
 
     private static let successKeywords = ["付款成功", "支付成功", "转账成功", "交易成功", "已支付"]
 
-    static func parse(lines: [OCRLine]) -> ParsedReceipt {
+    static func parse(lines: [OCRLine], now: Date = Date(), calendar: Calendar = AppCalendar.gregorian) -> ParsedReceipt {
         let texts = lines.map { $0.text }
         let rawText = texts.joined(separator: "\n")
 
         let amount = extractAmount(lines: lines)
         let payee = extractPayee(texts: texts)
         let payment = PaymentMethodDetector.detect(texts: texts)
+        let success = texts.contains(where: { line in successKeywords.contains(where: { line.contains($0) }) })
+        let date = extractDate(texts: texts, now: now, calendar: calendar)
 
         var confidence = 0.0
         if amount != nil { confidence += 0.55 }
         if payee != nil { confidence += 0.2 }
         if payment != nil { confidence += 0.1 }
-        if texts.contains(where: { line in successKeywords.contains(where: { line.contains($0) }) }) {
-            confidence += 0.2
+        if success { confidence += 0.2 }
+
+        // 字段级置信度：截图一律要用户确认，但这几个分决定确认卡把焦点放哪儿。
+        let amountConfidence: Double
+        if amount == nil {
+            amountConfidence = 0
+        } else if success && payee != nil {
+            amountConfidence = 0.95
+        } else if success || payee != nil {
+            amountConfidence = 0.88
+        } else {
+            amountConfidence = 0.72
         }
+        let payeeConfidence: Double = payee == nil ? 0 : 0.9
 
         return ParsedReceipt(
             amountMinor: amount,
             payee: payee,
             payment: payment,
             confidence: min(1.0, confidence),
-            rawText: rawText
+            rawText: rawText,
+            date: date.date,
+            amountConfidence: amountConfidence,
+            payeeConfidence: payeeConfidence,
+            dateConfidence: date.confidence
         )
     }
 
@@ -118,5 +140,74 @@ enum ScreenshotParser {
             text = text.replacingOccurrences(of: suffix, with: "")
         }
         return text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    // MARK: - 时间
+
+    /// 从截图行里抽交易时间：支持 2026-12-17 14:32、2026年12月17日、12月17日、今天 / 昨天。
+    static func extractDate(
+        texts: [String],
+        now: Date = Date(),
+        calendar: Calendar = AppCalendar.gregorian
+    ) -> (date: Date?, confidence: Double) {
+        let joined = texts.joined(separator: "\n")
+
+        func makeDate(year: Int, month: Int, day: Int, hour: Int?, minute: Int?) -> Date? {
+            var comps = DateComponents()
+            comps.year = year
+            comps.month = month
+            comps.day = day
+            comps.hour = hour ?? 12
+            comps.minute = minute ?? 0
+            guard let date = calendar.date(from: comps) else { return nil }
+            let back = calendar.dateComponents([.year, .month, .day], from: date)
+            guard back.year == year, back.month == month, back.day == day else { return nil }
+            return date
+        }
+
+        if let regex = try? NSRegularExpression(pattern: #"(\d{4})\s*[-/年]\s*(\d{1,2})\s*[-/月]\s*(\d{1,2})\s*[日号]?(?:\s+(\d{1,2}):(\d{2}))?"#) {
+            let full = NSRange(joined.startIndex..<joined.endIndex, in: joined)
+            if let m = regex.firstMatch(in: joined, range: full),
+               let y = intGroup(m, 1, in: joined),
+               let mo = intGroup(m, 2, in: joined),
+               let d = intGroup(m, 3, in: joined) {
+                let hour = intGroup(m, 4, in: joined)
+                let minute = intGroup(m, 5, in: joined)
+                if let date = makeDate(year: y, month: mo, day: d, hour: hour, minute: minute) {
+                    return (date, 0.93)
+                }
+            }
+        }
+
+        if let regex = try? NSRegularExpression(pattern: #"(?<!\d)(\d{1,2})\s*月\s*(\d{1,2})\s*[日号]?(?:\s+(\d{1,2}):(\d{2}))?"#) {
+            let full = NSRange(joined.startIndex..<joined.endIndex, in: joined)
+            if let m = regex.firstMatch(in: joined, range: full),
+               let mo = intGroup(m, 1, in: joined),
+               let d = intGroup(m, 2, in: joined) {
+                let currentYear = calendar.component(.year, from: now)
+                var year = currentYear
+                if let candidate = makeDate(year: year, month: mo, day: d, hour: intGroup(m, 3, in: joined), minute: intGroup(m, 4, in: joined)),
+                   candidate > now.addingTimeInterval(86400) {
+                    year -= 1
+                }
+                if let date = makeDate(year: year, month: mo, day: d, hour: intGroup(m, 3, in: joined), minute: intGroup(m, 4, in: joined)) {
+                    return (date, 0.88)
+                }
+            }
+        }
+
+        for (word, offset) in [("昨天", -1), ("昨日", -1), ("今天", 0), ("今日", 0)] where joined.contains(word) {
+            if let base = calendar.date(byAdding: .day, value: offset, to: now) {
+                return (base, 0.9)
+            }
+        }
+        return (nil, 0)
+    }
+
+    private static func intGroup(_ match: NSTextCheckingResult, _ index: Int, in text: String) -> Int? {
+        guard index < match.numberOfRanges else { return nil }
+        let nsRange = match.range(at: index)
+        guard nsRange.location != NSNotFound, let range = Range(nsRange, in: text) else { return nil }
+        return Int(text[range])
     }
 }
