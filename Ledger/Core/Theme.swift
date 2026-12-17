@@ -151,6 +151,11 @@ enum Theme {
         static let reveal = Animation.spring(response: 0.42, dampingFraction: 0.86)
         /// 选中态药丸滑动
         static let selection = Animation.spring(response: 0.32, dampingFraction: 0.82)
+
+        /// 人因 #10：系统开启「减弱动态效果」时不播放位移 / 缩放 / 回弹，直接返回 nil。
+        static func resolved(_ animation: Animation?, reduceMotion: Bool) -> Animation? {
+            reduceMotion ? nil : animation
+        }
     }
 
     // 预设主题（只换强调色）
@@ -360,6 +365,9 @@ struct PremiumEmptyState: View {
     let systemImage: String
     let title: String
     let message: String
+    /// 规范：空态 = 图标 + 一句话 + 一个按钮（下一步动作），不只是「暂无数据」
+    var actionTitle: String? = nil
+    var action: (() -> Void)? = nil
 
     var body: some View {
         VStack(spacing: Theme.Spacing.l) {
@@ -374,9 +382,22 @@ struct PremiumEmptyState: View {
                     .lineSpacing(4)
                     .multilineTextAlignment(.center)
             }
+            if let actionTitle, let action {
+                Button(action: action) {
+                    Text(actionTitle)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(Theme.accent)
+                        .padding(.horizontal, 18)
+                        .frame(minHeight: 44)
+                        .background(Theme.accent.opacity(0.12), in: Capsule())
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("下一步操作")
+            }
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, Theme.Spacing.xxl + Theme.Spacing.m)
+        .padding(.vertical, Theme.Spacing.xl)
         .padding(.horizontal, Theme.Spacing.xl)
     }
 }

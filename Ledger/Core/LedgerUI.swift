@@ -64,10 +64,21 @@ struct PressableStyle: ButtonStyle {
     var pressedOpacity: CGFloat = 0.88
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? scale : 1)
-            .opacity(configuration.isPressed ? pressedOpacity : 1)
-            .animation(.spring(response: 0.24, dampingFraction: 0.78), value: configuration.isPressed)
+        PressableBody(configuration: configuration, scale: scale, pressedOpacity: pressedOpacity)
+    }
+
+    private struct PressableBody: View {
+        let configuration: PressableStyle.Configuration
+        let scale: CGFloat
+        let pressedOpacity: CGFloat
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        var body: some View {
+            configuration.label
+                .scaleEffect(reduceMotion ? 1 : (configuration.isPressed ? scale : 1))
+                .opacity(configuration.isPressed ? pressedOpacity : 1)
+                .animation(Theme.Motion.resolved(.spring(response: 0.24, dampingFraction: 0.78), reduceMotion: reduceMotion), value: configuration.isPressed)
+        }
     }
 }
 

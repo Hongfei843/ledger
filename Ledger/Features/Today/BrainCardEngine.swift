@@ -23,7 +23,7 @@ struct BrainCard: Identifiable, Equatable {
     let title: String
     let detail: String
     let symbol: String
-    /// "danger" | "warning" | "accent"
+    /// "danger" | "warning" | "accent" | "neutral"
     let tintKey: String
     let action: BrainCardAction
     /// 越小越靠前
@@ -253,7 +253,7 @@ enum BrainCardEngine {
                 title: "待报销 \(openClaims.count) 单 · \(Money.format(pendingClaimMinor))",
                 detail: "已提交或待提交的报销还没到账，点开跟进进度。",
                 symbol: "doc.text.fill",
-                tintKey: "accent",
+                tintKey: "neutral",
                 action: .openClaims,
                 priority: 20
             ))
@@ -269,7 +269,7 @@ enum BrainCardEngine {
                 title: "\(uncategorized.count) 笔还没选分类",
                 detail: "补上分类，统计、预算和洞察才准。",
                 symbol: "tag.fill",
-                tintKey: "accent",
+                tintKey: "neutral",
                 action: .openTransactions,
                 priority: 21
             ))

@@ -29,6 +29,7 @@ enum LedgerTab: Int, Hashable {
 struct LedgerFloatingTabBar: View {
     @Binding var selection: LedgerTab
     var onCapture: () -> Void = {}
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// 选中胶囊用同一份几何在 Tab 之间滑动。
     @Namespace private var pill
@@ -103,7 +104,7 @@ struct LedgerFloatingTabBar: View {
                     RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
                         .fill(Theme.accent.opacity(0.13))
                         .matchedGeometryEffect(id: "tabPill", in: pill)
-                        .animation(.spring(response: 0.22, dampingFraction: 0.9), value: selection)
+                        .animation(Theme.Motion.resolved(.spring(response: 0.22, dampingFraction: 0.9), reduceMotion: reduceMotion), value: selection)
                 }
             }
             .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
@@ -136,6 +137,7 @@ struct LedgerFloatingTabBar: View {
 
 struct RootTabView: View {
     @Environment(\.modelContext) private var context
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(Theme.accentHexKey) private var accentHex: String = Theme.defaultAccentHex
     @AppStorage("onboarding.completed") private var onboardingCompleted = false
     @AppStorage("security.lockEnabled") private var lockEnabled = false
@@ -466,8 +468,8 @@ struct RootTabView: View {
             }
         }
         .padding(.bottom, Theme.Layout.tabBarHeight + 14)
-        .animation(Theme.Motion.quick, value: undoReceipt)
-        .animation(Theme.Motion.quick, value: toast)
+        .animation(Theme.Motion.resolved(Theme.Motion.quick, reduceMotion: reduceMotion), value: undoReceipt)
+        .animation(Theme.Motion.resolved(Theme.Motion.quick, reduceMotion: reduceMotion), value: toast)
     }
 
     private func handleCommitted(_ receipt: AutoCommitReceipt) {
@@ -686,7 +688,7 @@ struct RootTabView: View {
             }
         }
             .opacity(selectedTab == tab ? 1 : 0)
-            .animation(selectedTab == tab ? .easeInOut(duration: 0.12) : nil, value: selectedTab)
+            .animation(Theme.Motion.resolved(selectedTab == tab ? .easeInOut(duration: 0.12) : nil, reduceMotion: reduceMotion), value: selectedTab)
             .allowsHitTesting(selectedTab == tab)
             .accessibilityHidden(selectedTab != tab)
     }

@@ -294,6 +294,14 @@ final class ScreenshotRendererTests: XCTestCase {
         let (container, sampleTxn, creditAccount, sampleCategory) = makeSeededContainer()
         var results: [(String, Bool)] = []
 
+        // 页面样本日期（与 makeSeededContainer 里的 day(_:hour:) 同口径）
+        let sampleCalendar = AppCalendar.gregorian
+        let sampleNow = Date()
+        func day(_ offset: Int, hour: Int = 12) -> Date {
+            let base = sampleCalendar.date(byAdding: .day, value: offset, to: sampleNow) ?? sampleNow
+            return sampleCalendar.date(bySettingHour: hour, minute: 30, second: 0, of: base) ?? base
+        }
+
         func tabPage(_ tab: LedgerTab, _ content: AnyView) -> AnyView {
             AnyView(
                 VStack(spacing: 0) {
@@ -392,8 +400,8 @@ final class ScreenshotRendererTests: XCTestCase {
                     fileName: "示例微信账单.xlsx"
                 ))))),
             ]
-            // 深色抽查：主力三页 + 设置 / 记账 / 预算 / 月报 / 确认卡 / 语音页
-            let darkSubset: Set<String> = ["01-today", "02-insights", "03-assets", "05-settings", "06-entry", "11-budget", "12-monthly-report", "21-capture-confirm", "22-voice-capture"]
+            // 深色抽查：主力三页 + 设置 / 记账 / 预算 / 月报 / 确认卡 / 语音页 / 回收站 / 文字记账 / 导入预览
+            let darkSubset: Set<String> = ["01-today", "02-insights", "03-assets", "05-settings", "06-entry", "11-budget", "12-monthly-report", "21-capture-confirm", "22-voice-capture", "23-trash", "24-text-capture", "25-import-preview"]
             for (name, view) in pages {
                 if scheme == .dark {
                     let baseName = name.replacingOccurrences(of: "-dark", with: "")

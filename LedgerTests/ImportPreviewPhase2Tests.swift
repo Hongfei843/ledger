@@ -235,3 +235,40 @@ final class ImportPreviewIntegrationTests: XCTestCase {
         XCTAssertEqual(trashed.count, 2)
     }
 }
+
+final class HumanFactorsPhase2Tests: XCTestCase {
+
+    func testMotionResolvedHonorsReduceMotion() {
+        XCTAssertNil(Theme.Motion.resolved(Theme.Motion.quick, reduceMotion: true), "减弱动态效果时不返回动画")
+        XCTAssertNotNil(Theme.Motion.resolved(Theme.Motion.quick, reduceMotion: false))
+        XCTAssertNil(Theme.Motion.resolved(nil, reduceMotion: false))
+    }
+
+    func testPendingBrainCardsUseNeutralTint() {
+        let bookId = UUID()
+        let account = Account(bookId: bookId, name: "现金", type: .cash, openingBalanceMinor: 0)
+        let claim = Claim(bookId: bookId, title: "报销", periodMonth: AppCalendar.monthKey(Date()))
+        let txn = Txn(
+            bookId: bookId,
+            type: .expense,
+            amountMinor: 1000,
+            accountId: account.id,
+            occurredAt: Date(),
+            categoryId: nil
+        )
+        txn.claimId = claim.id
+        let cards = BrainCardEngine.make(
+            txns: [txn],
+            accounts: [account],
+            categories: [],
+            claims: [claim],
+            bookId: bookId,
+            now: Date(),
+            limit: 5
+        )
+        let claimCard = cards.first { $0.id.hasPrefix("pending.claims") }
+        XCTAssertEqual(claimCard?.tintKey, "neutral", "待核（待报销）走灰档")
+        let uncategorized = cards.first { $0.id.hasPrefix("pending.uncategorized") }
+        XCTAssertEqual(uncategorized?.tintKey, "neutral", "待核（未分类）走灰档")
+    }
+}

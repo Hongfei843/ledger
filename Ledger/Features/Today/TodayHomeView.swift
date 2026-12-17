@@ -301,7 +301,7 @@ struct TodayHomeView: View {
     }
 
     private func brainCardRow(_ card: BrainCard) -> some View {
-        HStack(alignment: .top, spacing: Theme.Spacing.m) {
+        HStack(alignment: .top, spacing: Theme.Spacing.s) {
             Button {
                 Haptics.selection()
                 handle(card.action)
@@ -311,7 +311,7 @@ struct TodayHomeView: View {
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(tint(for: card.tintKey))
                         .frame(width: 34, height: 34)
-                        .background(tint(for: card.tintKey).opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .background(Color.secondary.opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     VStack(alignment: .leading, spacing: 3) {
                         Text(card.title)
                             .font(.system(size: 14, weight: .semibold))
@@ -326,6 +326,7 @@ struct TodayHomeView: View {
                     }
                     Spacer(minLength: 0)
                 }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -344,8 +345,16 @@ struct TodayHomeView: View {
             .accessibilityLabel("忽略这条提醒")
         }
         .padding(.leading, Theme.Spacing.m)
-        .padding(.vertical, 2)
+        .padding(.trailing, 2)
+        .padding(.vertical, 4)
         .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+        .overlay(alignment: .leading) {
+            // 规范：左侧 3pt 语义竖条（到期橙 / 异常红 / 建议品牌色 / 待核灰）
+            RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                .fill(tint(for: card.tintKey))
+                .frame(width: 3)
+                .padding(.vertical, 10)
+        }
         .overlay(
             RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
                 .strokeBorder(Theme.divider, lineWidth: 0.5)
@@ -356,6 +365,7 @@ struct TodayHomeView: View {
         switch key {
         case "danger": return Theme.danger
         case "warning": return Theme.warning
+        case "neutral": return .secondary
         default: return Theme.accent
         }
     }
@@ -388,7 +398,7 @@ struct TodayHomeView: View {
             .padding(.top, Theme.Spacing.xs)
 
             if todayTxns.isEmpty {
-                HStack(spacing: Theme.Spacing.m) {
+                HStack(alignment: .top, spacing: Theme.Spacing.m) {
                     LedgerIconBadge(systemImage: "sun.max", tint: Theme.accent, size: 40)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("今天还没有记账")
@@ -397,6 +407,19 @@ struct TodayHomeView: View {
                             .font(Theme.Fonts.small)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
+                        Button {
+                            Haptics.tap()
+                            onText()
+                        } label: {
+                            Text("说一句记一笔")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(Theme.accent)
+                                .padding(.horizontal, 12)
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("打开一句话记账面板")
                     }
                     Spacer(minLength: 0)
                 }

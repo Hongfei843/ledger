@@ -4,6 +4,7 @@ import SwiftData
 /// 回收站：删除的流水保留 30 天，可逐笔恢复；超期在启动时自动清理。
 struct TrashView: View {
     @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
     @Query(sort: \Txn.occurredAt, order: .reverse) private var allTxns: [Txn]
     @Query private var accounts: [Account]
     @Query private var categories: [Category]
@@ -38,7 +39,9 @@ struct TrashView: View {
                     PremiumEmptyState(
                         systemImage: "trash",
                         title: "回收站是空的",
-                        message: "误删的流水会先来到这里，30 天内都能一键恢复。"
+                        message: "误删的流水会先来到这里，30 天内都能一键恢复。",
+                        actionTitle: "返回上一页",
+                        action: { dismiss() }
                     )
                 } else {
                     VStack(spacing: 0) {
