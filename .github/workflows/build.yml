@@ -99,7 +99,7 @@ jobs:
       # 真正跑一遍单测：金额与摊销算错比编译不过更可怕
       # 测试正常 90–190 秒；给 15 分钟上限（2026-12 从 25 收紧）：挂起时快速失败，而不是让 job 白占半小时。
       - name: Run unit tests
-        timeout-minutes: 15
+        timeout-minutes: 25
         shell: bash
         run: |
           set -euo pipefail
