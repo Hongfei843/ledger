@@ -126,10 +126,32 @@ enum CaptureWriter {
     @MainActor
     @discardableResult
     static func restore(txnId: UUID, context: ModelContext, accounts: [Account], now: Date = Date()) -> Bool {
-        guard let txn = fetchTxn(id: txnId, context: context) else { return false }
+        let all = (try? context.fetch(FetchDescriptor<Txn>())) ?? []
+        guard let txn = all.first(where: { $0.id == txnId }) else { return false }
+        var restoredCount = 0
         txn.deletedAt = nil
         txn.updatedAt = now
+        restoredCount += 1
+        // 与旧列表路径对齐：恢复支出时，连带恢复曾被一起软删的退款流水。
+        if txn.type == .expense {
+            for refund in all where refund.refundOfTxnId == txn.id && refund.id != txn.id && refund.deletedAt != nil {
+                refund.deletedAt = nil
+                refund.updatedAt = now
+                restoredCount += 1
+            }
+        }
+        _ = restoredCount
         guard PersistenceGuard.save(context, "恢复回收站流水") else { return false }
+        // 转账流水恢复后重建信用卡账单结算，避免结算与账单脱节。
+        if txn.type == .transfer, let creditAccountId = txn.counterAccountId {
+            let statements = (try? context.fetch(FetchDescriptor<Statement>())) ?? []
+            StatementSettlementService.rebuild(
+                accountId: creditAccountId,
+                transactions: all,
+                statements: statements
+            )
+            _ = PersistenceGuard.save(context, "重建账单结算")
+        }
         refreshBalances(context: context, accounts: accounts)
         return true
     }
@@ -239,7 +261,10 @@ struct ImportBatch: Codable, Equatable, Identifiable {
     var createdAt: Date = Date()
     var sourceName: String
     var txnIds: [UUID]
+    /// 整批撤销后保留批次记录（30 天内仍可查看），不再显示撤销按钮。
+    var revokedAt: Date? = nil
     var count: Int { txnIds.count }
+    var isRevoked: Bool { revokedAt != nil }
 }
 
 enum ImportBatchStore {
@@ -282,10 +307,14 @@ enum ImportBatchStore {
     ) -> Int {
         var batches = load(defaults: defaults, now: now)
         guard let index = batches.firstIndex(where: { $0.id == batchId }) else { return 0 }
-        let ids = Set(batches[index].txnIds)
+        let batch = batches[index]
+        guard batch.revokedAt == nil else { return 0 }
+        let ids = Set(batch.txnIds)
         let all = (try? context.fetch(FetchDescriptor<Txn>())) ?? []
+        // 只撤销导入后没有被手工编辑过的流水（编辑会把 updatedAt 推后），避免误删用户后续修改。
+        let editCutoff = batch.createdAt.addingTimeInterval(2)
         var count = 0
-        for txn in all where ids.contains(txn.id) && txn.deletedAt == nil {
+        for txn in all where ids.contains(txn.id) && txn.deletedAt == nil && txn.updatedAt <= editCutoff {
             txn.deletedAt = now
             txn.updatedAt = now
             count += 1
@@ -294,7 +323,8 @@ enum ImportBatchStore {
             guard PersistenceGuard.save(context, "撤销本次导入") else { return 0 }
             CaptureWriter.refreshBalances(context: context, accounts: accounts)
         }
-        batches.remove(at: index)
+        // 保留批次历史并标记已撤销，便于核对；随 30 天窗口自然过期。
+        batches[index].revokedAt = now
         save(batches, defaults: defaults)
         return count
     }

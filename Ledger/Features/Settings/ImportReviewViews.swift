@@ -103,22 +103,30 @@ struct ImportBatchHistoryRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(batch.sourceName)
                         .font(.subheadline.weight(.medium))
-                    Text("\(BrainCardEngine.dayText(batch.createdAt)) · \(batch.count) 条")
+                    Text("\(BrainCardEngine.dayText(batch.createdAt)) · \(batch.count) 条\(batch.isRevoked ? " · 已撤销" : "")")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
-                Button(role: .destructive) {
-                    onUndo()
-                } label: {
-                    Text("撤销")
-                        .font(.footnote.weight(.semibold))
-                        .frame(minWidth: 56, minHeight: 44)
-                        .contentShape(Rectangle())
+                if batch.isRevoked {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 16))
+                        .foregroundStyle(.secondary)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .accessibilityLabel("这批已撤销")
+                } else {
+                    Button(role: .destructive) {
+                        onUndo()
+                    } label: {
+                        Text("撤销")
+                            .font(.footnote.weight(.semibold))
+                            .frame(minWidth: 56, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.borderless)
+                    .disabled(isWorking)
+                    .accessibilityLabel("撤销 \(batch.sourceName) 这批 \(batch.count) 条导入")
                 }
-                .buttonStyle(.borderless)
-                .disabled(isWorking)
-                .accessibilityLabel("撤销 \(batch.sourceName) 这批 \(batch.count) 条导入")
             }
             if let message {
                 Text(message)

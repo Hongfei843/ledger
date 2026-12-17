@@ -230,9 +230,78 @@ final class ImportPreviewIntegrationTests: XCTestCase {
         let live = try context.fetch(FetchDescriptor<Txn>()).filter { $0.deletedAt == nil }
         XCTAssertEqual(Set(live.map(\.id)), [t3.id], "只撤销旧批次，新批次不动")
         let remaining = ImportBatchStore.load(defaults: defaults)
-        XCTAssertEqual(remaining.map(\.id), [newer.id])
+        XCTAssertEqual(remaining.map(\.id), [newer.id, older.id], "已撤销批次保留在历史中，不销毁记录")
+        XCTAssertNotNil(remaining.first { $0.id == older.id }?.revokedAt, "旧批次标记为已撤销")
+        XCTAssertNil(remaining.first { $0.id == newer.id }?.revokedAt)
+        let again = ImportBatchStore.undo(batchId: older.id, context: context, accounts: accounts, defaults: defaults)
+        XCTAssertEqual(again, 0, "已撤销批次不能重复撤销")
         let trashed = try context.fetch(FetchDescriptor<Txn>()).filter { $0.deletedAt != nil }
         XCTAssertEqual(trashed.count, 2)
+    }
+
+    func testBatchUndoSkipsTxnsEditedAfterImport() throws {
+        let context = makeContext()
+        let seed = makeSeed(context)
+        let suite = "import.batch.edit.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        let importedAt = date(2026, 12, 10, 9)
+        let t1 = Txn(
+            bookId: bookId, type: .expense, amountMinor: 1200, accountId: seed.cash.id,
+            occurredAt: importedAt, categoryId: seed.food.id, payee: "店A", note: nil
+        )
+        t1.createdAt = importedAt
+        t1.updatedAt = importedAt
+        let t2 = Txn(
+            bookId: bookId, type: .expense, amountMinor: 1800, accountId: seed.cash.id,
+            occurredAt: importedAt, categoryId: seed.food.id, payee: "店B", note: nil
+        )
+        t2.createdAt = importedAt
+        t2.updatedAt = importedAt
+        context.insert(t1)
+        context.insert(t2)
+        _ = PersistenceGuard.save(context, "测试流水")
+        // 模拟导入后用户手工改过 t2 的金额
+        t2.amountMinor = 2500
+        t2.updatedAt = importedAt.addingTimeInterval(3600)
+        _ = PersistenceGuard.save(context, "编辑流水")
+
+        let batch = ImportBatch(
+            createdAt: importedAt.addingTimeInterval(1),
+            sourceName: "微信支付 XLSX",
+            txnIds: [t1.id, t2.id]
+        )
+        ImportBatchStore.record(batch, defaults: defaults)
+        let accounts = try context.fetch(FetchDescriptor<Account>())
+        let count = ImportBatchStore.undo(batchId: batch.id, context: context, accounts: accounts, defaults: defaults)
+        XCTAssertEqual(count, 1, "只撤销未被手工编辑的那条")
+        XCTAssertNotNil(t1.deletedAt)
+        XCTAssertNil(t2.deletedAt, "导入后被手工改过的流水不能被整批撤销误删")
+    }
+
+    func testTrashRestoreCascadesLinkedRefund() throws {
+        let context = makeContext()
+        let seed = makeSeed(context)
+        let expense = Txn(
+            bookId: bookId, type: .expense, amountMinor: 3200, accountId: seed.cash.id,
+            occurredAt: date(2026, 12, 10, 12), categoryId: seed.food.id, payee: "咖啡店", note: nil
+        )
+        let refund = Txn(
+            bookId: bookId, type: .income, amountMinor: 3200, accountId: seed.cash.id,
+            occurredAt: date(2026, 12, 10, 13), categoryId: seed.food.id, payee: "咖啡店", note: "退款"
+        )
+        refund.refundOfTxnId = expense.id
+        context.insert(expense)
+        context.insert(refund)
+        _ = PersistenceGuard.save(context, "测试流水")
+        let accounts = try context.fetch(FetchDescriptor<Account>())
+        let t0 = date(2026, 12, 11, 9)
+        expense.deletedAt = t0
+        refund.deletedAt = t0
+        _ = PersistenceGuard.save(context, "删除支出")
+        let ok = CaptureWriter.restore(txnId: expense.id, context: context, accounts: accounts)
+        XCTAssertTrue(ok)
+        XCTAssertNil(expense.deletedAt)
+        XCTAssertNil(refund.deletedAt, "恢复支出时连带恢复退款流水")
     }
 }
 
