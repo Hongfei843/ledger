@@ -182,6 +182,8 @@ struct RootTabView: View {
     @State private var photoSelection: PhotosPickerItem?
     /// 统一确认卡草稿（语音 / 文本 / 截图 / 快捷指令 / 链接）
     @State private var confirmDraft: CaptureDraft?
+    /// 上次在确认卡点「保存，再记一笔」（确认卡收起后再打开空白记账面板）
+    @State private var pendingContinueEntry = false
     /// 从语音 / 文本 sheet 里产出、等 sheet 收起后再呈现的草稿
     @State private var pendingSheetDraft: CaptureDraft?
     /// 入账后的 5 秒撤销条
@@ -329,7 +331,10 @@ struct RootTabView: View {
             .fullScreenCover(isPresented: $showOnboarding) {
                 OnboardingView()
             }
-            .fullScreenCover(isPresented: $showQuickEntry) {
+            .fullScreenCover(isPresented: $showQuickEntry, onDismiss: {
+                extendUndoWindow()
+                takePendingCaptureDrafts()
+            }) {
                 EntrySheet()
             }
     }
@@ -355,14 +360,29 @@ struct RootTabView: View {
                 })
             }
             .sheet(item: $confirmDraft, onDismiss: {
-                // 队列里还有下一条草稿（连续快捷指令 / URL）时，等当前确认卡收起后再弹下一张。
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                    takePendingCaptureDrafts()
+                if pendingContinueEntry {
+                    pendingContinueEntry = false
+                    // 等确认卡完全收起后再打开记账面板，避免 sheet 与 fullScreenCover 同一帧切换被吞。
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                        showQuickEntry = true
+                    }
+                } else {
+                    // 队列里还有下一条草稿（连续快捷指令 / URL）时，等当前确认卡收起后再弹下一张。
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                        takePendingCaptureDrafts()
+                    }
                 }
             }) { draft in
-                CaptureConfirmSheet(draft: draft, onCommitted: { outcome in
-                    handleCommitted(AutoCommitReceipt(txnId: outcome.txnId, message: outcome.message, createdAt: Date()))
-                })
+                CaptureConfirmSheet(
+                    draft: draft,
+                    onCommitted: { outcome in
+                        handleCommitted(AutoCommitReceipt(txnId: outcome.txnId, message: outcome.message, createdAt: Date()))
+                    },
+                    onCommittedAndContinue: { outcome in
+                        pendingContinueEntry = true
+                        handleCommitted(AutoCommitReceipt(txnId: outcome.txnId, message: outcome.message, createdAt: Date()))
+                    }
+                )
             }
             .photosPicker(isPresented: $showPhotoPicker, selection: $photoSelection, matching: .images)
             .onChange(of: photoSelection) { _, item in
@@ -485,6 +505,19 @@ struct RootTabView: View {
         Haptics.success()
         toast = nil
         undoReceipt = receipt
+        undoTimer?.cancel()
+        undoTimer = Task {
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                if undoReceipt?.txnId == receipt.txnId { undoReceipt = nil }
+            }
+        }
+    }
+
+    /// 打开空白记账面板期间撤销条被盖住；面板收起后重新给满 5 秒，避免连续记账时错过撤销。
+    private func extendUndoWindow() {
+        guard let receipt = undoReceipt else { return }
         undoTimer?.cancel()
         undoTimer = Task {
             try? await Task.sleep(nanoseconds: 5_000_000_000)

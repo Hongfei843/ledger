@@ -18,6 +18,8 @@ struct ScreenshotImportDraft: Codable, Equatable, Identifiable {
     var bankName: String?
     var paymentAccountTypeRaw: String?
     var cardTail: String?
+    /// 识别到的备注 / 商品说明（选填）
+    var note: String? = nil
 
     var hasAmount: Bool { (amountMinor ?? 0) > 0 }
 
@@ -31,7 +33,8 @@ struct ScreenshotImportDraft: Codable, Equatable, Identifiable {
         bankId: String? = nil,
         bankName: String? = nil,
         paymentAccountTypeRaw: String? = nil,
-        cardTail: String? = nil
+        cardTail: String? = nil,
+        note: String? = nil
     ) {
         self.id = id
         self.amountMinor = amountMinor
@@ -44,6 +47,7 @@ struct ScreenshotImportDraft: Codable, Equatable, Identifiable {
         self.bankName = bankName
         self.paymentAccountTypeRaw = paymentAccountTypeRaw
         self.cardTail = cardTail
+        self.note = note
     }
 }
 

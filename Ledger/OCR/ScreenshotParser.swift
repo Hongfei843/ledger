@@ -12,6 +12,8 @@ struct ParsedReceipt {
     var amountConfidence: Double = 0
     var payeeConfidence: Double = 0
     var dateConfidence: Double = 0
+    /// 截图里能认出的备注 / 商品说明（选填，确认卡可改）
+    var note: String? = nil
 }
 
 /// 从截图 OCR 文本里解析金额 / 商户 / 时间 / 付款方式。
@@ -25,6 +27,8 @@ enum ScreenshotParser {
 
     private static let payeeKeywords = ["收款方", "商户全称", "商户名称", "付款给", "转账给", "收款人", "商家"]
 
+    private static let noteKeywords = ["备注", "商品说明", "交易说明", "转账备注", "付款备注", "摘要"]
+
     private static let successKeywords = ["付款成功", "支付成功", "转账成功", "交易成功", "已支付"]
 
     static func parse(lines: [OCRLine], now: Date = Date(), calendar: Calendar = AppCalendar.gregorian) -> ParsedReceipt {
@@ -36,6 +40,7 @@ enum ScreenshotParser {
         let payment = PaymentMethodDetector.detect(texts: texts)
         let success = texts.contains(where: { line in successKeywords.contains(where: { line.contains($0) }) })
         let date = extractDate(texts: texts, now: now, calendar: calendar)
+        let note = extractNote(texts: texts, excludingPayee: payee)
 
         var confidence = 0.0
         if amount != nil { confidence += 0.55 }
@@ -65,7 +70,8 @@ enum ScreenshotParser {
             date: date.date,
             amountConfidence: amountConfidence,
             payeeConfidence: payeeConfidence,
-            dateConfidence: date.confidence
+            dateConfidence: date.confidence,
+            note: note
         )
     }
 
@@ -143,6 +149,43 @@ enum ScreenshotParser {
             text = text.replacingOccurrences(of: suffix, with: "")
         }
         return text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    // MARK: - 备注
+
+    /// 从截图里抽备注 / 商品说明：支持「备注：和同事午饭」与关键词单独一行、下一行是内容。
+    static func extractNote(texts: [String], excludingPayee payee: String? = nil) -> String? {
+        func cleanedNote(_ raw: String) -> String? {
+            var value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            value = value.trimmingCharacters(in: CharacterSet(charactersIn: "：:，,。.、-—_ "))
+            guard !value.isEmpty, value.count >= 1 else { return nil }
+            // 纯金额（例如「¥38.00」「38 元」）不能当备注；带文字的数值备注（「2人午餐」）保留。
+            let amountChars = CharacterSet(charactersIn: "¥￥元, .，。")
+            let stripped = value.unicodeScalars.filter { !amountChars.contains($0) }
+            if !stripped.isEmpty, stripped.allSatisfy({ CharacterSet.decimalDigits.contains($0) }) { return nil }
+            if successKeywords.contains(where: { value.contains($0) }) { return nil }
+            if payeeKeywords.contains(where: { value.contains($0) }) { return nil }
+            if let payee, !payee.isEmpty, value == payee || value.contains(payee) { return nil }
+            return String(value.prefix(60))
+        }
+
+        for (index, text) in texts.enumerated() {
+            for keyword in noteKeywords where text.contains(keyword) {
+                if let separatorIndex = text.firstIndex(where: { $0 == ":" || $0 == "：" }) {
+                    let value = String(text[text.index(after: separatorIndex)...])
+                    if let note = cleanedNote(value) { return note }
+                }
+                if let keywordRange = text.range(of: keyword) {
+                    let afterKeyword = String(text[keywordRange.upperBound...])
+                    if let note = cleanedNote(afterKeyword) { return note }
+                }
+                if index + 1 < texts.count {
+                    let next = texts[index + 1]
+                    if let note = cleanedNote(next) { return note }
+                }
+            }
+        }
+        return nil
     }
 
     // MARK: - 时间

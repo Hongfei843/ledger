@@ -14,7 +14,8 @@ enum ScreenshotImportService {
             bankId: parsed.payment?.bankId,
             bankName: parsed.payment?.bankName,
             paymentAccountTypeRaw: parsed.payment?.accountType.rawValue,
-            cardTail: parsed.payment?.cardTail
+            cardTail: parsed.payment?.cardTail,
+            note: parsed.note
         )
     }
 
@@ -64,7 +65,7 @@ enum ScreenshotImportService {
             occurredAt: parsed.date,
             categoryId: nil,
             accountId: nil,
-            note: nil,
+            note: parsed.note,
             source: source,
             confidence: FieldConfidences(),
             rawText: parsed.rawText,

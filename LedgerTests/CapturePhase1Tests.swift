@@ -568,6 +568,21 @@ final class CaptureScreenshotAndIntakeTests: XCTestCase {
         XCTAssertFalse(draft.canAutoCommit, "截图即使字段齐全也必须先确认")
     }
 
+    func testScreenshotCaptureDraftCarriesParsedNote() {
+        let bookId = UUID()
+        let food = Ledger.Category(bookId: bookId, name: "餐饮", kind: .expense)
+        let catalog = CaptureCatalog.make(categories: [food], accounts: [], rules: [], bookId: bookId)
+        let lines = [
+            line("付款成功", height: 0.03),
+            line("¥32.50", height: 0.08),
+            line("收款方：星巴克", height: 0.025),
+            line("交易说明：和同事午饭", height: 0.02),
+            line("2026-12-17 14:32", height: 0.02)
+        ]
+        let draft = ScreenshotImportService.makeCaptureDraft(from: lines, catalog: catalog)
+        XCTAssertEqual(draft.note, "和同事午饭")
+    }
+
     func testURLAddProducesDraftAndIsIdempotent() {
         let bookId = UUID()
         let food = Ledger.Category(bookId: bookId, name: "餐饮", kind: .expense)

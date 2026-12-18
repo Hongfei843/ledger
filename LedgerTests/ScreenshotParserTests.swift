@@ -44,6 +44,45 @@ final class ScreenshotParserTests: XCTestCase {
         XCTAssertNil(ScreenshotParser.firstAmount(in: "99999999999999999999.99"), "超大数字不应溢出崩溃")
     }
 
+    func testNoteInlineAndNextLine() {
+        let inline = [
+            line("付款成功", 0.03),
+            line("¥32.50", 0.06),
+            line("备注：和同事午饭")
+        ]
+        XCTAssertEqual(ScreenshotParser.parse(lines: inline).note, "和同事午饭")
+
+        let nextLine = [
+            line("¥18.00", 0.06),
+            line("商品说明"),
+            line("生椰拿铁")
+        ]
+        XCTAssertEqual(ScreenshotParser.parse(lines: nextLine).note, "生椰拿铁")
+
+        let numericNote = [line("备注：2人午餐"), line("¥60.00", 0.06)]
+        XCTAssertEqual(ScreenshotParser.parse(lines: numericNote).note, "2人午餐", "带文字的数字备注应保留")
+
+        let amountOnly = [line("备注：¥38.00"), line("¥38.00", 0.06)]
+        XCTAssertNil(ScreenshotParser.parse(lines: amountOnly).note, "纯金额不能当备注")
+    }
+
+    func testNoteSkipsPayeeAndSuccessText() {
+        let samePayee = [
+            line("收款方：星巴克"),
+            line("备注：星巴克"),
+            line("¥25.00", 0.06)
+        ]
+        XCTAssertNil(ScreenshotParser.parse(lines: samePayee).note)
+
+        let success = [
+            line("付款成功", 0.03),
+            line("备注"),
+            line("交易成功"),
+            line("¥25.00", 0.06)
+        ]
+        XCTAssertNil(ScreenshotParser.parse(lines: success).note)
+    }
+
     func testConfidenceHigherWithPayeeAndSuccess() {
         let rich = [
             line("付款成功", 0.03),

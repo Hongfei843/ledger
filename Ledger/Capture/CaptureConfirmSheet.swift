@@ -7,6 +7,8 @@ import UIKit
 struct CaptureConfirmSheet: View {
     let draft: CaptureDraft
     var onCommitted: (CaptureWriter.CommitOutcome) -> Void
+    /// 点「保存，再记一笔」时：入账成功后打开空白记账面板继续记，不打断连续录入。
+    var onCommittedAndContinue: ((CaptureWriter.CommitOutcome) -> Void)? = nil
 
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
@@ -30,9 +32,14 @@ struct CaptureConfirmSheet: View {
     @State private var highlightedField: CaptureField?
     @FocusState private var focused: CaptureField?
 
-    init(draft: CaptureDraft, onCommitted: @escaping (CaptureWriter.CommitOutcome) -> Void) {
+    init(
+        draft: CaptureDraft,
+        onCommitted: @escaping (CaptureWriter.CommitOutcome) -> Void,
+        onCommittedAndContinue: ((CaptureWriter.CommitOutcome) -> Void)? = nil
+    ) {
         self.draft = draft
         self.onCommitted = onCommitted
+        self.onCommittedAndContinue = onCommittedAndContinue
         _amountText = State(initialValue: Self.editableAmount(draft.amountMinor))
         _type = State(initialValue: draft.type == .income ? .income : .expense)
         _payee = State(initialValue: draft.payee ?? "")
@@ -276,18 +283,41 @@ struct CaptureConfirmSheet: View {
         }
         .background(Theme.pageBackground)
         .safeAreaInset(edge: .bottom) {
-            Button(action: save) {
-                Text("确认入账")
-                    .font(.system(size: 17, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 52)
-                    .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+            VStack(spacing: 2) {
+                Button { save(continueAfter: false) } label: {
+                    Text("确认入账")
+                        .font(.system(size: 17, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 52)
+                        .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+                }
+                .buttonStyle(PressableStyle())
+                .disabled(isSaving)
+                .accessibilityLabel("确认入账")
+                .accessibilityHint("保存这笔并关闭确认卡")
+
+                if let onCommittedAndContinue {
+                    Button {
+                        Haptics.tap()
+                        save(continueAfter: true)
+                    } label: {
+                        Text("保存，再记一笔")
+                            .font(.system(size: 15, weight: .medium, design: .rounded))
+                            .foregroundStyle(Theme.accent)
+                            .frame(maxWidth: .infinity)
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isSaving)
+                    .accessibilityLabel("保存，再记一笔")
+                    .accessibilityHint("保存这笔后打开空白记账面板继续记")
+                }
             }
-            .buttonStyle(PressableStyle())
-            .disabled(isSaving)
             .padding(.horizontal, Theme.Spacing.l)
-            .padding(.vertical, Theme.Spacing.s)
+            .padding(.top, Theme.Spacing.s)
+            .padding(.bottom, 2)
             .background(Theme.pageBackground.opacity(0.96))
         }
         .onAppear {
@@ -407,7 +437,7 @@ struct CaptureConfirmSheet: View {
 
     // MARK: - 写入
 
-    private func save() {
+    private func save(continueAfter: Bool = false) {
         guard !isSaving else { return }
         isSaving = true
         guard let minor = Money.parse(amountText), minor > 0 else {
@@ -455,7 +485,11 @@ struct CaptureConfirmSheet: View {
             if let categoryId = final.categoryId, final.type != .income {
                 CaptureDefaults.lastCategoryId = categoryId
             }
-            onCommitted(outcome)
+            if continueAfter, let onCommittedAndContinue {
+                onCommittedAndContinue(outcome)
+            } else {
+                onCommitted(outcome)
+            }
             dismiss()
         } catch {
             isSaving = false
