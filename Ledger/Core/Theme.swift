@@ -84,8 +84,8 @@ enum Theme {
     enum Layout {
         /// 52pt 按钮 + 上下 6pt 内边距 + 底部 4pt 留白。
         static let tabBarHeight: CGFloat = 68
-        /// 顶部工具栏胶囊高度，左侧周期控件与右侧操作组保持一致。
-        static let toolbarControlHeight: CGFloat = 36
+        /// 顶部工具栏胶囊高度，左侧周期控件与右侧操作组保持一致（44pt 满足最小点击热区）。
+        static let toolbarControlHeight: CGFloat = 44
         /// 悬浮按钮底边到屏幕底部的距离。
         /// `safeAreaInset` 只压缩滚动内容的安全区，页面本身仍铺到屏幕底部，所以这里必须显式叠加 Tab 栏高度。
         static let fabBottomOffset: CGFloat = tabBarHeight + Theme.Spacing.l
@@ -100,8 +100,8 @@ enum Theme {
         static let topBarHeight: CGFloat = 56
         /// 分组间距（List sectionSpacing 统一值）
         static let sectionSpacing: CGFloat = 14
-        /// 周期切换左右箭头按钮
-        static let chevronButtonSize: CGFloat = 36
+        /// 周期切换左右箭头按钮（44pt 最小热区）
+        static let chevronButtonSize: CGFloat = 44
     }
 
     /// 字号规范：金额三档（26 / 17 / 13），统一圆体；等宽数字在调用处加 .monospacedDigit()

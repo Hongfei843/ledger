@@ -544,7 +544,7 @@ struct TransactionListView: View {
                         .font(.system(size: 15, weight: .semibold))
                 }
             }
-            .frame(width: 40, height: Theme.Layout.toolbarControlHeight)
+            .frame(width: 44, height: Theme.Layout.toolbarControlHeight)
             .contentShape(Rectangle())
             .disabled(isScreenshotBusy)
             .accessibilityLabel("截图识别记账")
@@ -554,7 +554,7 @@ struct TransactionListView: View {
             } label: {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 15, weight: .semibold))
-                    .frame(width: 40, height: Theme.Layout.toolbarControlHeight)
+                    .frame(width: 44, height: Theme.Layout.toolbarControlHeight)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -586,7 +586,7 @@ struct TransactionListView: View {
         } label: {
             Image(systemName: filterAccount == nil ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
                 .font(.system(size: 15, weight: .semibold))
-                .frame(width: 36, height: Theme.Layout.toolbarControlHeight)
+                .frame(width: 44, height: Theme.Layout.toolbarControlHeight)
                 .contentShape(Rectangle())
         }
         .accessibilityLabel(filterAccount.map { "只看" + $0.displayName } ?? "筛选账户")

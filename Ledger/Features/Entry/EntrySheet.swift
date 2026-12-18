@@ -464,6 +464,8 @@ struct EntrySheet: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
             .background(Theme.accent.opacity(0.11), in: Capsule())
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
             .buttonStyle(.plain)
         }
         .padding(.horizontal, Theme.Spacing.l)
@@ -894,6 +896,8 @@ struct EntrySheet: View {
                         .padding(.vertical, 6)
                         .background(Theme.accent.opacity(0.10), in: Capsule())
                         .foregroundStyle(Theme.accent)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
