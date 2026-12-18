@@ -84,6 +84,16 @@ enum ImportDuplicateDetector {
                     continue
                 }
                 knownIds.insert(externalId)
+                // 同一批次里后续没有订单号的行，仍要用这条已带订单号的行做指纹兜底。
+                if let fp = fingerprint(
+                    occurredAt: row.occurredAt,
+                    amountMinor: row.amountMinor,
+                    payee: row.payee,
+                    isIncome: kind == .income,
+                    calendar: calendar
+                ) {
+                    knownFingerprints.insert(fp)
+                }
                 marks.append(RowMark(index: index, reason: nil))
                 continue
             }

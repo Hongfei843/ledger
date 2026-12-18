@@ -94,6 +94,17 @@ final class ImportDuplicateDetectorTests: XCTestCase {
         XCTAssertFalse(marks[4].isDuplicate, "没有商户名不做指纹兜底")
     }
 
+    func testExternalIdRowStillBlocksFingerprintDuplicateLaterInBatch() {
+        let day = date(2026, 12, 10)
+        let rows = [
+            row(externalId: "WX-001", amount: 1890, payee: "瑞幸咖啡", at: day),
+            row(externalId: nil, amount: 1890, payee: "瑞幸咖啡", at: day)
+        ]
+        let marks = ImportDuplicateDetector.analyze(rows: rows, existingTxns: [])
+        XCTAssertNil(marks[0].reason)
+        XCTAssertEqual(marks[1].reason, "同日同额同商户", "带订单号的行也要进入批次内指纹兜底")
+    }
+
     func testNeutralRowsIgnored() {
         let day = date(2026, 12, 10)
         let rows = [
