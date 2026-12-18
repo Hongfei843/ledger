@@ -92,6 +92,21 @@ final class CaptureDraftContractTests: XCTestCase {
         )
     }
 
+    func testDraftStoreQueuesDraftsWithoutOverwrite() {
+        let (defaults, suite) = isolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let now = Date(timeIntervalSince1970: 1_800_000_100)
+        let first = CaptureDraft(amountMinor: 3200, source: .intent, rawText: "午饭 32", createdAt: now)
+        let second = CaptureDraft(amountMinor: 4500, source: .clipboard, rawText: "晚饭 45", createdAt: now.addingTimeInterval(2))
+        CaptureDraftStore.save(first, defaults: defaults)
+        CaptureDraftStore.save(second, defaults: defaults)
+
+        XCTAssertEqual(CaptureDraftStore.pending(defaults: defaults, now: now.addingTimeInterval(5))?.id, first.id, "先产出的草稿先确认")
+        XCTAssertEqual(CaptureDraftStore.take(defaults: defaults, now: now.addingTimeInterval(5))?.id, first.id)
+        XCTAssertEqual(CaptureDraftStore.take(defaults: defaults, now: now.addingTimeInterval(5))?.id, second.id, "第二条草稿不被覆盖")
+        XCTAssertNil(CaptureDraftStore.take(defaults: defaults, now: now.addingTimeInterval(5)))
+    }
+
     func testAutoCommitReceiptWindowAndConsumeOnce() {
         let (defaults, suite) = isolatedDefaults()
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -115,6 +130,19 @@ final class CaptureDraftContractTests: XCTestCase {
 
         let other = CaptureIdempotency.token(source: .intent, text: "晚饭 45", now: now)
         XCTAssertTrue(CaptureIdempotency.shouldAccept(other, defaults: defaults, now: now))
+    }
+
+    func testIdempotencySlidesAcrossMinuteBoundary() {
+        let (defaults, suite) = isolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        // 距整分钟还差 1 秒触发一次，2 秒后跨过分钟边界再来一次，仍应判重。
+        let first = Date(timeIntervalSince1970: 1_800_000_059)
+        let acrossBoundary = first.addingTimeInterval(2)
+        let token = CaptureIdempotency.token(source: .intent, text: "咖啡 18", now: first)
+        XCTAssertEqual(token, CaptureIdempotency.token(source: .intent, text: "咖啡 18", now: acrossBoundary))
+        XCTAssertTrue(CaptureIdempotency.shouldAccept(token, defaults: defaults, now: first))
+        XCTAssertFalse(CaptureIdempotency.shouldAccept(token, defaults: defaults, now: acrossBoundary), "跨分钟边界仍落在 60 秒滑动窗口内")
+        XCTAssertTrue(CaptureIdempotency.shouldAccept(token, defaults: defaults, now: first.addingTimeInterval(61)), "窗口过后允许重新记")
     }
 }
 

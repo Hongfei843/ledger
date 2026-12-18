@@ -81,6 +81,9 @@ def main() -> int:
     if dup_groups:
         print(f"结论：发现 {len(dup_groups)} 组重复截图，疑似陈旧帧。")
         return 1
+    if args.expect and len(pngs) != args.expect:
+        print(f"结论：PNG 数量异常（{len(pngs)}/{args.expect}），不满足截图验收。")
+        return 2
     print("结论：没有重复截图。")
     return 0
 

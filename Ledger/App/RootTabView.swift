@@ -354,7 +354,12 @@ struct RootTabView: View {
                     pendingSheetDraft = draft
                 })
             }
-            .sheet(item: $confirmDraft) { draft in
+            .sheet(item: $confirmDraft, onDismiss: {
+                // 队列里还有下一条草稿（连续快捷指令 / URL）时，等当前确认卡收起后再弹下一张。
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    takePendingCaptureDrafts()
+                }
+            }) { draft in
                 CaptureConfirmSheet(draft: draft, onCommitted: { outcome in
                     handleCommitted(AutoCommitReceipt(txnId: outcome.txnId, message: outcome.message, createdAt: Date()))
                 })

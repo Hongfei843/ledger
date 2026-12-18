@@ -191,52 +191,85 @@ extension Notification.Name {
 }
 
 enum CaptureDraftStore {
-    static let storageKey = "capture.pendingDraft"
+    static let storageKey = "capture.pendingDrafts"
     static let maxAge: TimeInterval = 10 * 60
 
+    /// 草稿队列：多个入口连续产出草稿时不互相覆盖，按产出时间先进先出。
     static func save(_ draft: CaptureDraft, defaults: UserDefaults = .standard) {
-        guard let data = try? JSONEncoder().encode(draft) else { return }
+        var queue = loadQueue(defaults: defaults)
+        queue.append(draft)
+        // 只保留相对最新草稿 10 分钟内的条目，避免队列无限增长。
+        let newest = queue.map(\.createdAt).max() ?? draft.createdAt
+        queue = queue.filter { newest.timeIntervalSince($0.createdAt) <= maxAge }
+        guard let data = try? JSONEncoder().encode(queue) else { return }
         defaults.set(data, forKey: storageKey)
         NotificationCenter.default.post(name: .captureDraftReady, object: nil)
     }
 
     static func pending(defaults: UserDefaults = .standard, now: Date = Date()) -> CaptureDraft? {
-        guard let data = defaults.data(forKey: storageKey),
-              let draft = try? JSONDecoder().decode(CaptureDraft.self, from: data) else { return nil }
-        guard now.timeIntervalSince(draft.createdAt) <= maxAge else {
+        var queue = loadQueue(defaults: defaults)
+        let valid = queue.filter { now.timeIntervalSince($0.createdAt) <= maxAge }
+        if valid.count != queue.count {
+            if let data = try? JSONEncoder().encode(valid) {
+                defaults.set(data, forKey: storageKey)
+            } else {
+                defaults.removeObject(forKey: storageKey)
+            }
+        }
+        return valid.min { $0.createdAt < $1.createdAt }
+    }
+
+    /// 取一次就清掉，避免重复弹确认卡；队列里还有下一条时保留给下一次消费。
+    @discardableResult
+    static func take(defaults: UserDefaults = .standard, now: Date = Date()) -> CaptureDraft? {
+        var queue = loadQueue(defaults: defaults)
+        queue = queue.filter { now.timeIntervalSince($0.createdAt) <= maxAge }
+        guard let index = queue.enumerated().min(by: { $0.element.createdAt < $1.element.createdAt })?.offset else {
             defaults.removeObject(forKey: storageKey)
             return nil
         }
-        return draft
-    }
-
-    /// 取一次就清掉，避免重复弹确认卡。
-    @discardableResult
-    static func take(defaults: UserDefaults = .standard, now: Date = Date()) -> CaptureDraft? {
-        guard let draft = pending(defaults: defaults, now: now) else { return nil }
-        defaults.removeObject(forKey: storageKey)
+        let draft = queue.remove(at: index)
+        if queue.isEmpty {
+            defaults.removeObject(forKey: storageKey)
+        } else if let data = try? JSONEncoder().encode(queue) {
+            defaults.set(data, forKey: storageKey)
+        }
         return draft
     }
 
     static func clear(defaults: UserDefaults = .standard) {
         defaults.removeObject(forKey: storageKey)
     }
+
+    private static func loadQueue(defaults: UserDefaults) -> [CaptureDraft] {
+        guard let data = defaults.data(forKey: storageKey) else { return [] }
+        if let queue = try? JSONDecoder().decode([CaptureDraft].self, from: data) {
+            return queue
+        }
+        // 兼容旧版单槽位格式：顺势迁移成单元素队列。
+        if let single = try? JSONDecoder().decode(CaptureDraft.self, from: data) {
+            return [single]
+        }
+        return []
+    }
 }
 
-/// 意图幂等：同一句话在同一分钟内重复触发（Siri 重试 / 快捷指令连点）只记一笔。
+/// 意图幂等：同一句话在 60 秒滑动窗口内重复触发（Siri 重试 / 快捷指令连点）只记一笔。
 enum CaptureIdempotency {
     static let storageKey = "capture.recentKeys"
     static let window: TimeInterval = 60
 
     static func token(source: CaptureSource, text: String, now: Date = Date()) -> String {
-        let bucket = Int(now.timeIntervalSince1970 / window)
-        return "\(source.rawValue)|\(text)|\(bucket)"
+        _ = now
+        return "\(source.rawValue)|\(text)"
     }
 
-    /// 第一次出现返回 true；窗口内重复返回 false。
+    /// 第一次出现返回 true；窗口内重复返回 false（按上次时间戳滑动判断，不受分钟边界影响）。
     static func shouldAccept(_ token: String, defaults: UserDefaults = .standard, now: Date = Date()) -> Bool {
         var recent = recentMap(defaults: defaults, now: now)
-        if recent[token] != nil { return false }
+        if let stamp = recent[token], now.timeIntervalSince1970 - stamp < window {
+            return false
+        }
         recent[token] = now.timeIntervalSince1970
         defaults.set(recent, forKey: storageKey)
         return true
@@ -245,7 +278,7 @@ enum CaptureIdempotency {
     private static func recentMap(defaults: UserDefaults, now: Date) -> [String: Double] {
         let raw = defaults.dictionary(forKey: storageKey) as? [String: Double] ?? [:]
         var result: [String: Double] = [:]
-        for (key, stamp) in raw where now.timeIntervalSince1970 - stamp < window * 4 {
+        for (key, stamp) in raw where now.timeIntervalSince1970 - stamp < window {
             result[key] = stamp
         }
         return result
