@@ -107,6 +107,17 @@ final class CaptureDraftContractTests: XCTestCase {
         XCTAssertNil(CaptureDraftStore.take(defaults: defaults, now: now.addingTimeInterval(5)))
     }
 
+    func testDraftStoreMigratesLegacySingleDraft() {
+        let (defaults, suite) = isolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let now = Date(timeIntervalSince1970: 1_800_000_100)
+        let legacy = CaptureDraft(amountMinor: 1200, source: .url, rawText: "legacy", createdAt: now)
+        // 旧版单槽位直接存单个 CaptureDraft 对象，升级后应能顺势读出并消费。
+        defaults.set(try? JSONEncoder().encode(legacy), forKey: CaptureDraftStore.storageKey)
+        XCTAssertEqual(CaptureDraftStore.pending(defaults: defaults, now: now.addingTimeInterval(5))?.id, legacy.id)
+        XCTAssertEqual(CaptureDraftStore.take(defaults: defaults, now: now.addingTimeInterval(5))?.id, legacy.id)
+    }
+
     func testAutoCommitReceiptWindowAndConsumeOnce() {
         let (defaults, suite) = isolatedDefaults()
         defer { defaults.removePersistentDomain(forName: suite) }
