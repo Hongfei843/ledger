@@ -41,6 +41,7 @@ final class ScreenshotParserTests: XCTestCase {
         XCTAssertEqual(ScreenshotParser.firstAmount(in: "¥1,234.5"), 123450)
         XCTAssertEqual(ScreenshotParser.firstAmount(in: "合计 38 元"), 3800)
         XCTAssertNil(ScreenshotParser.firstAmount(in: "没有数字"))
+        XCTAssertNil(ScreenshotParser.firstAmount(in: "99999999999999999999.99"), "超大数字不应溢出崩溃")
     }
 
     func testConfidenceHigherWithPayeeAndSuccess() {

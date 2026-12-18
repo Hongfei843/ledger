@@ -108,7 +108,10 @@ enum ScreenshotParser {
         }
 
         guard let yuan = Int64(whole), let cents = Int64(fraction) else { return nil }
-        return yuan * 100 + cents
+        let (scaled, overflowA) = yuan.multipliedReportingOverflow(by: 100)
+        let (total, overflowB) = scaled.addingReportingOverflow(cents)
+        guard !overflowA, !overflowB else { return nil }
+        return total
     }
 
     // MARK: - 商户
