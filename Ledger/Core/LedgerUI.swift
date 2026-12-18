@@ -106,11 +106,7 @@ struct LedgerMonthSwitcher: View {
     var onNext: (() -> Void)? = nil
 
     private var title: String {
-        let formatter = DateFormatter()
-        formatter.calendar = AppCalendar.gregorian
-        formatter.locale = Locale(identifier: "zh_CN")
-        formatter.dateFormat = showsYear ? "yyyy年M月" : "M月"
-        return formatter.string(from: monthAnchor)
+        (showsYear ? DateFormatter.ledgerMonthYear : DateFormatter.ledgerMonthOnly).string(from: monthAnchor)
     }
 
     private var months: [Date] {
@@ -159,11 +155,7 @@ struct LedgerMonthSwitcher: View {
     }
 
     private func monthLabel(_ date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.calendar = AppCalendar.gregorian
-        formatter.locale = Locale(identifier: "zh_CN")
-        formatter.dateFormat = "yyyy年M月"
-        return formatter.string(from: date)
+        DateFormatter.ledgerMonthYear.string(from: date)
     }
 
     private func arrow(_ symbol: String, disabled: Bool, action: @escaping () -> Void) -> some View {
@@ -192,4 +184,23 @@ extension Account {
     var typeSubtitle: String? {
         type.displayName == displayName ? nil : type.displayName
     }
+}
+
+extension DateFormatter {
+    /// 月份切换条每帧刷新时复用，避免在 body 求值里反复创建 DateFormatter。
+    static let ledgerMonthYear: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.calendar = AppCalendar.gregorian
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.dateFormat = "yyyy年M月"
+        return formatter
+    }()
+
+    static let ledgerMonthOnly: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.calendar = AppCalendar.gregorian
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.dateFormat = "M月"
+        return formatter
+    }()
 }

@@ -100,16 +100,20 @@ struct TodayHomeView: View {
     }
 
     var body: some View {
-        NavigationStack(path: $path) {
+        // 每次刷新只算一遍：大脑卡与今日流水在子视图里会被多处引用，
+        // 若直接读计算属性会在同一次 body 求值里重复扫描全量流水。
+        let cards = brainCards
+        let todayList = todayTxns
+        return NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-                    topBar
+                    topBar(greeting: greetingSubtitle(todayCount: todayList.count))
                     heroCard
                     quickGrid
-                    if !brainCards.isEmpty {
-                        pendingSection
+                    if !cards.isEmpty {
+                        pendingSection(cards)
                     }
-                    todaySection
+                    todaySection(todayList)
                     trashLink
                 }
                 .padding(.horizontal, Theme.Spacing.l)
@@ -127,12 +131,12 @@ struct TodayHomeView: View {
 
     // MARK: - 顶部栏
 
-    private var topBar: some View {
+    private func topBar(greeting: String) -> some View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(DateFormatter.ledgerTodayHeading.string(from: Date()))
                     .font(.system(size: 22, weight: .bold, design: .rounded))
-                Text(greetingSubtitle)
+                Text(greeting)
                     .font(Theme.Fonts.small)
                     .foregroundStyle(.secondary)
             }
@@ -153,19 +157,22 @@ struct TodayHomeView: View {
         }
     }
 
-    private var greetingSubtitle: String {
+    private func greetingSubtitle(todayCount: Int) -> String {
         let hour = AppCalendar.gregorian.component(.hour, from: Date())
         let prefix = hour < 6 ? "夜深了" : (hour < 11 ? "早上好" : (hour < 14 ? "中午好" : (hour < 18 ? "下午好" : "晚上好")))
-        if todayTxns.isEmpty {
+        if todayCount == 0 {
             return "\(prefix) · 今天记一笔，大脑就更懂你"
         }
-        return "\(prefix) · 今天已记 \(todayTxns.count) 笔"
+        return "\(prefix) · 今天已记 \(todayCount) 笔"
     }
 
     // MARK: - 财务大脑卡
 
     private var heroCard: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+        // 一次求值内复用，避免余额 / 收入 / 支出 / 洞察各重算一遍全量统计。
+        let summary = monthSummary
+        let insight = topInsight
+        return VStack(alignment: .leading, spacing: Theme.Spacing.m) {
             HStack {
                 Text(monthTitle)
                     .font(.system(size: 13, weight: .medium))
@@ -175,7 +182,7 @@ struct TodayHomeView: View {
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(.white.opacity(0.78))
             }
-            Text(Money.format(monthSummary.balanceMinor))
+            Text(Money.format(summary.balanceMinor))
                 .font(.system(size: 36, weight: .semibold, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(.white)
@@ -183,8 +190,8 @@ struct TodayHomeView: View {
                 .minimumScaleFactor(0.55)
 
             HStack(spacing: Theme.Spacing.xl) {
-                heroMetric("收入", monthSummary.incomeMinor)
-                heroMetric("支出", monthSummary.expenseMinor)
+                heroMetric("收入", summary.incomeMinor)
+                heroMetric("支出", summary.expenseMinor)
                 Spacer(minLength: 0)
             }
 
@@ -193,11 +200,11 @@ struct TodayHomeView: View {
                 .frame(height: 1)
 
             HStack(alignment: .top, spacing: 8) {
-                Image(systemName: topInsight?.symbol ?? "sparkles")
+                Image(systemName: insight?.symbol ?? "sparkles")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.92))
                     .frame(width: 18)
-                Text(insightLine)
+                Text(insightLine(insight))
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(.white.opacity(0.94))
                     .lineLimit(2)
@@ -217,8 +224,8 @@ struct TodayHomeView: View {
         return "\(comps.year ?? 0) 年 \(comps.month ?? 0) 月"
     }
 
-    private var insightLine: String {
-        if let insight = topInsight {
+    private func insightLine(_ insight: Insight?) -> String {
+        if let insight {
             return "\(insight.title)。\(insight.detail)"
         }
         if liveTxns.isEmpty {
@@ -283,12 +290,12 @@ struct TodayHomeView: View {
 
     // MARK: - 待处理（≤3 卡）
 
-    private var pendingSection: some View {
+    private func pendingSection(_ cards: [BrainCard]) -> some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s) {
             HStack(alignment: .firstTextBaseline) {
                 Text("待处理")
                     .font(.system(size: 17, weight: .semibold, design: .rounded))
-                Text("\(brainCards.count)")
+                Text("\(cards.count)")
                     .font(Theme.Fonts.small)
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -296,7 +303,7 @@ struct TodayHomeView: View {
             .padding(.top, Theme.Spacing.xs)
 
             VStack(spacing: Theme.Spacing.s) {
-                ForEach(brainCards) { card in
+                ForEach(cards) { card in
                     brainCardRow(card)
                 }
             }
@@ -386,21 +393,21 @@ struct TodayHomeView: View {
 
     // MARK: - 今日流水
 
-    private var todaySection: some View {
+    private func todaySection(_ txns: [Txn]) -> some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s) {
             HStack(alignment: .firstTextBaseline) {
                 Text("今天")
                     .font(.system(size: 17, weight: .semibold, design: .rounded))
                 Spacer()
-                if !todayTxns.isEmpty {
-                    Text(todaySummaryText)
+                if !txns.isEmpty {
+                    Text(todaySummaryText(txns))
                         .font(Theme.Fonts.small)
                         .foregroundStyle(.secondary)
                 }
             }
             .padding(.top, Theme.Spacing.xs)
 
-            if todayTxns.isEmpty {
+            if txns.isEmpty {
                 HStack(alignment: .top, spacing: Theme.Spacing.m) {
                     LedgerIconBadge(systemImage: "sun.max", tint: Theme.accent, size: 40)
                     VStack(alignment: .leading, spacing: 2) {
@@ -434,9 +441,9 @@ struct TodayHomeView: View {
                 )
             } else {
                 VStack(spacing: 0) {
-                    ForEach(Array(todayTxns.prefix(4).enumerated()), id: \.element.id) { index, txn in
+                    ForEach(Array(txns.prefix(4).enumerated()), id: \.element.id) { index, txn in
                         txnRow(txn)
-                        if index < min(todayTxns.count, 4) - 1 {
+                        if index < min(txns.count, 4) - 1 {
                             Divider()
                                 .padding(.leading, 48)
                         }
@@ -473,17 +480,17 @@ struct TodayHomeView: View {
         }
     }
 
-    private var todaySummaryText: String {
+    private func todaySummaryText(_ txns: [Txn]) -> String {
         var expense: Int64 = 0
         var income: Int64 = 0
-        for txn in todayTxns {
+        for txn in txns {
             if txn.type == .expense && txn.source != .reimbursement { expense += txn.amountMinor }
             if txn.type == .income && !txn.isRefund { income += txn.amountMinor }
         }
         if income > 0 {
             return "支出 \(Money.format(expense)) · 收入 \(Money.format(income))"
         }
-        return "共 \(todayTxns.count) 笔 · 支出 \(Money.format(expense))"
+        return "共 \(txns.count) 笔 · 支出 \(Money.format(expense))"
     }
 
     private func txnRow(_ txn: Txn) -> some View {
