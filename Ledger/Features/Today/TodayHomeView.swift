@@ -115,6 +115,7 @@ struct TodayHomeView: View {
                     }
                     todaySection(todayList)
                     trashLink
+                    Color.clear.frame(height: Theme.Layout.tabBarHeight + 20)
                 }
                 .padding(.horizontal, Theme.Spacing.l)
                 .padding(.top, Theme.Spacing.s)
@@ -175,12 +176,12 @@ struct TodayHomeView: View {
         return VStack(alignment: .leading, spacing: Theme.Spacing.m) {
             HStack {
                 Text(monthTitle)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.78))
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.86))
                 Spacer()
                 Text("本月结余")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.78))
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.86))
             }
             Text(Money.format(summary.balanceMinor))
                 .font(.system(size: 36, weight: .semibold, design: .rounded))
@@ -201,13 +202,14 @@ struct TodayHomeView: View {
 
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: insight?.symbol ?? "sparkles")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.92))
-                    .frame(width: 18)
-                Text(insightLine(insight))
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.94))
-                    .lineLimit(2)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.95))
+                    .frame(width: 20)
+                Text(insightLine(insight, summary: summary))
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.96))
+                    .lineLimit(3)
+                    .lineSpacing(2)
                     .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
             }
@@ -224,14 +226,19 @@ struct TodayHomeView: View {
         return "\(comps.year ?? 0) 年 \(comps.month ?? 0) 月"
     }
 
-    private func insightLine(_ insight: Insight?) -> String {
+    private func insightLine(_ insight: Insight?, summary: StatsSummary) -> String {
         if let insight {
             return "\(insight.title)。\(insight.detail)"
         }
         if liveTxns.isEmpty {
             return "还没有流水。点上面的快捷入口，说一句或截个图，3 秒记完第一笔。"
         }
-        return "本月已记 \(monthTxnCount) 笔，继续保持。"
+        let count = monthTxnCount
+        if summary.incomeMinor > 0 {
+            let rate = Int((Double(summary.balanceMinor) / Double(summary.incomeMinor) * 100).rounded())
+            return "本月已记 \(count) 笔，支出 \(Money.format(summary.expenseMinor))，结余率 \(rate)%。"
+        }
+        return "本月已记 \(count) 笔，支出 \(Money.format(summary.expenseMinor))，已全部纳入大脑统计。"
     }
 
     private var monthTxnCount: Int {
@@ -242,10 +249,10 @@ struct TodayHomeView: View {
     private func heroMetric(_ title: String, _ minor: Int64) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title)
-                .font(Theme.Fonts.micro)
-                .foregroundStyle(.white.opacity(0.68))
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.white.opacity(0.82))
             Text(Money.format(minor))
-                .font(.system(size: 15, weight: .semibold, design: .rounded))
+                .font(.system(size: 16, weight: .semibold, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(.white.opacity(0.96))
         }
@@ -267,17 +274,19 @@ struct TodayHomeView: View {
             Haptics.tap()
             action()
         } label: {
-            VStack(spacing: 6) {
+            VStack(spacing: 7) {
                 Image(systemName: symbol)
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(Theme.accent)
+                    .frame(width: 34, height: 34)
+                    .background(Theme.accent.opacity(0.10), in: Circle())
                 Text(title)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity)
-            .frame(minHeight: 64)
+            .frame(minHeight: 76)
             .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
@@ -318,20 +327,21 @@ struct TodayHomeView: View {
             } label: {
                 HStack(alignment: .top, spacing: Theme.Spacing.m) {
                     Image(systemName: card.symbol)
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(tint(for: card.tintKey))
-                        .frame(width: 34, height: 34)
-                        .background(Color.secondary.opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    VStack(alignment: .leading, spacing: 3) {
+                        .frame(width: 38, height: 38)
+                        .background(tint(for: card.tintKey).opacity(0.13), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    VStack(alignment: .leading, spacing: 4) {
                         Text(card.title)
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(.primary)
                             .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
                         Text(card.detail)
-                            .font(Theme.Fonts.small)
+                            .font(.system(size: 13, weight: .regular))
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.leading)
+                            .lineSpacing(1.5)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 0)
@@ -347,8 +357,8 @@ struct TodayHomeView: View {
                 Haptics.tap()
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.tertiary)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Color.primary.opacity(0.42))
                     .frame(width: 44, height: 44)
             }
             .buttonStyle(.plain)
@@ -375,7 +385,7 @@ struct TodayHomeView: View {
         switch key {
         case "danger": return Theme.danger
         case "warning": return Theme.warning
-        case "neutral": return .secondary
+        case "neutral": return Color.primary.opacity(0.62)
         default: return Theme.accent
         }
     }
@@ -408,32 +418,32 @@ struct TodayHomeView: View {
             .padding(.top, Theme.Spacing.xs)
 
             if txns.isEmpty {
-                HStack(alignment: .top, spacing: Theme.Spacing.m) {
-                    LedgerIconBadge(systemImage: "sun.max", tint: Theme.accent, size: 40)
-                    VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .center, spacing: Theme.Spacing.m) {
+                    LedgerIconBadge(systemImage: "sun.max", tint: Theme.accent, size: 44)
+                    VStack(alignment: .leading, spacing: 4) {
                         Text("今天还没有记账")
-                            .font(.system(size: 14, weight: .semibold))
-                        Text("点底部中间的 + 记一笔，或试试上面的「说一句」「截图」。")
-                            .font(Theme.Fonts.small)
+                            .font(.system(size: 15, weight: .semibold))
+                        Text("点底部 + 记一笔，或说一句、截个图，几秒就完成。")
+                            .font(.system(size: 13))
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
-                        Button {
-                            Haptics.tap()
-                            onText()
-                        } label: {
-                            Text("说一句记一笔")
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(Theme.accent)
-                                .padding(.horizontal, 12)
-                                .frame(minHeight: 44)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityHint("打开一句话记账面板")
                     }
                     Spacer(minLength: 0)
+                    Button {
+                        Haptics.tap()
+                        onText()
+                    } label: {
+                        Image(systemName: "plus")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 44, height: 44)
+                            .background(Theme.accentSolid, in: Circle())
+                    }
+                    .buttonStyle(PressableStyle())
+                    .accessibilityLabel("记一笔")
+                    .accessibilityHint("打开一句话记账面板")
                 }
-                .padding(Theme.Spacing.m)
+                .padding(Theme.Spacing.l)
                 .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
@@ -530,15 +540,15 @@ struct TodayHomeView: View {
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: "trash")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 13))
+                    .foregroundStyle(Color.primary.opacity(0.50))
                 Text(trashedCount > 0 ? "回收站 · \(trashedCount) 笔待清理" : "回收站")
-                    .font(Theme.Fonts.small)
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(Color.primary.opacity(0.62))
                 Spacer()
                 Image(systemName: "chevron.right")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(Color.primary.opacity(0.38))
             }
             .padding(.horizontal, Theme.Spacing.s)
             .frame(minHeight: 44)

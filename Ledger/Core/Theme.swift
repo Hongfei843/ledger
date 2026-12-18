@@ -52,8 +52,8 @@ enum Theme {
     /// 悬浮 Tab 栏的玻璃底色：浅色更透（保留材质感），深色更实（保证文字对比）
     static var tabBarFill: Color {
         Color(uiColor: UIColor { traits in
-            let hex: UInt32 = traits.userInterfaceStyle == .dark ? 0x101312 : 0xF4F5F2
-            let alpha: CGFloat = traits.userInterfaceStyle == .dark ? 0.62 : 0.34
+            let hex: UInt32 = traits.userInterfaceStyle == .dark ? 0x101312 : 0xF7F8F5
+            let alpha: CGFloat = traits.userInterfaceStyle == .dark ? 0.88 : 0.90
             return UIColor(hex: hex).withAlphaComponent(alpha)
         })
     }
@@ -286,7 +286,7 @@ extension View {
     ///
     /// 只对滚动内容生效；页面顶部的固定按钮不用它，改用 `.safeAreaPadding(.bottom, ...)`。
     func ledgerTabBarClearance() -> some View {
-        contentMargins(.bottom, Theme.Layout.tabBarClearance, for: .scrollContent)
+        safeAreaPadding(.bottom, Theme.Layout.tabBarClearance)
     }
 }
 

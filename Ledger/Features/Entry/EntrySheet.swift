@@ -397,10 +397,10 @@ struct EntrySheet: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(selectedType == .transfer ? "转账" : (selectedCategory?.name ?? "选择分类"))
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .font(.system(size: 16, weight: .semibold, design: .rounded))
                     .lineLimit(1)
                 Text(amountCardSubtitle)
-                    .font(.caption2)
+                    .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
@@ -546,9 +546,9 @@ struct EntrySheet: View {
 
     private func sectionTitle(_ text: String) -> some View {
         Text(text)
-            .font(Theme.Fonts.sectionLabel)
+            .font(.system(size: 13, weight: .semibold))
             .foregroundStyle(.secondary)
-            .padding(.top, 2)
+            .padding(.top, 4)
     }
 
     private func categoryGridContent(_ items: [Category]) -> some View {
@@ -580,20 +580,20 @@ struct EntrySheet: View {
             selectedCategoryId = category.id
             Haptics.selection()
         } label: {
-            VStack(spacing: 3) {
-                CategoryIconView(category: category, size: 40)
+            VStack(spacing: 4) {
+                CategoryIconView(category: category, size: 42)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 40 * 0.32, style: .continuous)
+                        RoundedRectangle(cornerRadius: 42 * 0.32, style: .continuous)
                             .strokeBorder(selected ? Theme.accent : Color.clear, lineWidth: 2)
                     )
                 Text(category.name)
-                    .font(.system(size: 11, weight: selected ? .semibold : .regular))
+                    .font(.system(size: 12, weight: selected ? .semibold : .regular))
                     .foregroundStyle(selected ? Theme.accent : .secondary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 1)
+            .padding(.vertical, 3)
             .background(selected ? Theme.accent.opacity(0.07) : Color.clear, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
         }
         .buttonStyle(PressableStyle())
@@ -621,16 +621,18 @@ struct EntrySheet: View {
         }
     }
 
-    /// 账户条：自适应换行（账户多时自动排成两行），按记账笔数排序在 baseAccounts 里已完成。
+    /// 账户条：单行横向滑动，把纵向空间留给分类与键盘；按记账笔数排序在 baseAccounts 里已完成。
     private var accountStrip: some View {
-        ChipFlowLayout(spacing: Theme.Spacing.s, lineSpacing: Theme.Spacing.xs) {
-            ForEach(filteredAccounts, id: \.id) { account in
-                accountChip(account, selection: $selectedAccountId)
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: Theme.Spacing.s) {
+                ForEach(filteredAccounts, id: \.id) { account in
+                    accountChip(account, selection: $selectedAccountId)
+                }
             }
+            .padding(.horizontal, Theme.Spacing.l)
+            .padding(.vertical, 2)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, Theme.Spacing.l)
-        .padding(.top, Theme.Spacing.s)
+        .padding(.top, Theme.Spacing.xs)
     }
 
     /// 账户 chip：只显示账户名（余额在资产页看，这里多一行会把一行挤成两个）。
@@ -640,31 +642,33 @@ struct EntrySheet: View {
             selection.wrappedValue = account.id
             Haptics.selection()
         } label: {
-            HStack(spacing: 5) {
+            HStack(spacing: 6) {
                 BankMarkView(
                     bankId: account.bankId,
                     fallbackEmoji: account.iconEmoji,
                     fallbackColorHex: account.colorHex,
                     accountType: account.type,
-                    size: 16
+                    size: 18
                 )
                 Text(account.displayName)
-                    .font(.system(size: 12, weight: selected ? .semibold : .regular))
+                    .font(.system(size: 13, weight: selected ? .semibold : .regular))
                     .lineLimit(1)
                 if account.type.isLiability {
-                    Text("负债").font(.system(size: 10)).foregroundStyle(.secondary)
+                    Text("负债")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(selected ? .white.opacity(0.78) : .secondary)
                 }
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 12)
             .frame(minHeight: 44)
-            .background(selected ? Theme.accent.opacity(0.13) : Theme.subtleBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
+            .background(selected ? Theme.accentSolid : Theme.cardBackground, in: Capsule())
             .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(selected ? Theme.accent.opacity(0.34) : Color.clear, lineWidth: 1)
+                Capsule()
+                    .strokeBorder(selected ? Color.clear : Theme.divider, lineWidth: 0.6)
             )
-            .foregroundStyle(selected ? Theme.accent : .primary)
+            .foregroundStyle(selected ? .white : .primary)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableStyle())
     }
 
     /// 快捷日期独占一行；日期选择器留在右侧，随时可改具体某天。
@@ -705,7 +709,7 @@ struct EntrySheet: View {
         HStack(spacing: 8) {
             if selectedType != .transfer {
                 TextField("商家 / 对方", text: $payee)
-                    .font(.caption)
+                    .font(.system(size: 14))
                     .padding(.horizontal, 10)
                     .frame(height: 44)
                     .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
@@ -716,7 +720,7 @@ struct EntrySheet: View {
             }
 
             TextField("备注", text: $note)
-                .font(.caption)
+                .font(.system(size: 14))
                 .padding(.horizontal, 10)
                 .frame(height: 44)
                 .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
@@ -820,14 +824,14 @@ struct EntrySheet: View {
             Haptics.selection()
         } label: {
             Text(title)
-                .font(.caption2)
-                .padding(.horizontal, 10)
+                .font(.system(size: 13, weight: selected ? .semibold : .medium))
+                .padding(.horizontal, 12)
                 .frame(minHeight: 44)
-                .background(selected ? Theme.accent.opacity(0.14) : Theme.cardBackground, in: Capsule())
+                .background(selected ? Theme.accentSolid : Theme.cardBackground, in: Capsule())
                 .overlay {
-                    Capsule().strokeBorder(selected ? Theme.accent.opacity(0.45) : Theme.divider, lineWidth: 0.5)
+                    Capsule().strokeBorder(selected ? Color.clear : Theme.divider, lineWidth: 0.6)
                 }
-                .foregroundStyle(selected ? Theme.accent : .secondary)
+                .foregroundStyle(selected ? .white : Color.primary.opacity(0.72))
         }
         .buttonStyle(.plain)
     }

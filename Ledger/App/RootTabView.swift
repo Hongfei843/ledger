@@ -89,14 +89,14 @@ struct LedgerFloatingTabBar: View {
                 PerfMetrics.record("tabBuild:\(tab.title)", seconds: CACurrentMediaTime() - started)
             }
         } label: {
-            VStack(spacing: 4) {
+            VStack(spacing: 3) {
                 Image(systemName: tab.systemImage)
-                    .font(.system(size: 17, weight: selection == tab ? .semibold : .regular))
-                    .frame(height: 20)
+                    .font(.system(size: 18, weight: selection == tab ? .semibold : .regular))
+                    .frame(height: 21)
                 Text(tab.title)
-                    .font(.system(size: 11, weight: selection == tab ? .semibold : .medium, design: .rounded))
+                    .font(.system(size: 12, weight: selection == tab ? .semibold : .medium, design: .rounded))
             }
-            .foregroundStyle(selection == tab ? Theme.accent : Color.secondary)
+            .foregroundStyle(selection == tab ? Theme.accent : Color.primary.opacity(0.58))
             .frame(maxWidth: .infinity)
             .frame(height: Theme.Layout.tabBarHeight - 16)
             .background {

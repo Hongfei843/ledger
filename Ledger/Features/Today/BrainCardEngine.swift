@@ -228,8 +228,8 @@ enum BrainCardEngine {
             cards.append(BrainCard(
                 id: "anomaly.price.\(MerchantRuleKey.normalize(jump.payee))",
                 kind: .anomaly,
-                title: "「\(jump.payee)」这次比之前贵 \(Money.format(jump.delta))",
-                detail: "最近一笔 \(Money.format(jump.latest.amountMinor))，之前均价 \(Money.format(jump.previousAvg))。",
+                title: "一笔消费比平时高",
+                detail: "「\(jump.payee)」本次 \(Money.format(jump.latest.amountMinor))，近 60 天均价 \(Money.format(jump.previousAvg))，高出 \(Money.format(jump.delta))。",
                 symbol: "arrow.up.right.circle.fill",
                 tintKey: "warning",
                 action: .openTransactions,

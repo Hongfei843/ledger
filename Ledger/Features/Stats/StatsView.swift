@@ -164,6 +164,7 @@ struct StatsView: View {
                         rankSection(snap)
                         trendSection(snap)
                         yearComparisonCard(snap)
+                        Color.clear.frame(height: Theme.Layout.tabBarHeight + 20)
                     }
                     .padding(.horizontal, Theme.Spacing.l)
                     .padding(.top, Theme.Spacing.s)
@@ -326,8 +327,8 @@ struct StatsView: View {
         VStack(alignment: .leading, spacing: Theme.Spacing.l) {
             HStack {
                 Text(snap.caliber == .advance ? "本期垫付" : "本期支出")
-                    .font(.caption.weight(.semibold))
-                    .tracking(1.2)
+                    .font(.system(size: 13, weight: .semibold))
+                    .tracking(1.0)
                 Spacer()
                 LedgerBadge(text: snap.caliber.displayName, tint: .white)
             }
@@ -369,19 +370,19 @@ struct StatsView: View {
         if year == thisYear {
             // 年份走 String(year)：Text 里直接插值 Int 会按数字格式化成「2,026」。
                             Text("\(String(year)) 年累计 \(Money.format(snap.yearSummary.expenseMinor))")
-                .font(.caption2)
+                .font(.system(size: 12, weight: .medium))
                 .monospacedDigit()
-                .foregroundStyle(.white.opacity(0.62))
+                .foregroundStyle(.white.opacity(0.78))
         }
     }
 
     private func heroStat(title: String, value: Int64) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
-                .font(.caption2)
-                .foregroundStyle(.white.opacity(0.68))
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.white.opacity(0.80))
             Text(Money.format(value))
-                .font(Theme.Fonts.amountS)
+                .font(.system(size: 15, weight: .semibold, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(.white)
                 .lineLimit(1)
@@ -410,21 +411,22 @@ struct StatsView: View {
                     LedgerSectionHeader(title: "现金流洞察", detail: "固定按现金流口径")
 
                     ForEach(snap.insights) { insight in
-                        HStack(alignment: .top, spacing: Theme.Spacing.s) {
+                        HStack(alignment: .top, spacing: Theme.Spacing.m) {
                             Image(systemName: insight.symbol)
-                                .font(.system(size: 14))
+                                .font(.system(size: 15, weight: .medium))
                                 .foregroundStyle(insightColor(insight.level))
-                                .frame(width: 20)
-                            VStack(alignment: .leading, spacing: 2) {
+                                .frame(width: 22)
+                            VStack(alignment: .leading, spacing: 3) {
                                 Text(insight.title)
-                                    .font(.subheadline)
+                                    .font(.system(size: 15, weight: .medium))
                                 Text(insight.detail)
-                                    .font(.caption2)
+                                    .font(.system(size: 13))
                                     .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                             Spacer(minLength: 0)
                         }
-                        .padding(.vertical, 3)
+                        .padding(.vertical, 5)
                     }
                 }
                 .cardStyle(padding: Theme.Spacing.l)
@@ -551,18 +553,18 @@ struct StatsView: View {
 
     /// 环形图图例：颜色 + 分类名 + 占比
     private func legendGrid(_ snap: Snapshot) -> some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 6) {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 10) {
             ForEach(Array(snap.chartSlices.enumerated()), id: \.element.id) { _, slice in
-                HStack(spacing: 5) {
+                HStack(spacing: 6) {
                     Circle()
                         .fill(categoryColor(for: slice, in: snap))
-                        .frame(width: 8, height: 8)
+                        .frame(width: 9, height: 9)
                     Text(slice.name)
-                        .font(.caption2)
+                        .font(.system(size: 13))
                         .lineLimit(1)
                     Spacer(minLength: 2)
                     Text(String(format: "%.0f%%", percent(of: slice, in: snap)))
-                        .font(.caption2)
+                        .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
                 }
@@ -656,25 +658,25 @@ struct StatsView: View {
 
     private func rankRow(_ slice: CategorySlice, rank: Int, color: Color, percentBase: Int64) -> some View {
         let ratio = percentBase > 0 ? Double(slice.amountMinor) / Double(percentBase) : 0
-        return HStack(spacing: Theme.Spacing.s) {
+        return HStack(spacing: Theme.Spacing.m) {
             // 序号是给色觉障碍用户的第二条线索：不靠颜色也能读出排名。
             Text("\(rank)")
-                .font(.system(size: 12, weight: .semibold))
+                .font(.system(size: 13, weight: .semibold))
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
-                .frame(width: 16, alignment: .trailing)
+                .frame(width: 18, alignment: .trailing)
 
-            CategoryIconView(emoji: slice.emoji, name: slice.name, colorHex: slice.colorHex, size: 28)
+            CategoryIconView(emoji: slice.emoji, name: slice.name, colorHex: slice.colorHex, size: 32)
                 .overlay(alignment: .bottomTrailing) {
                     Circle()
                         .fill(color)
-                        .frame(width: 7, height: 7)
+                        .frame(width: 8, height: 8)
                         .offset(x: 1, y: 1)
                 }
 
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 5) {
                 HStack {
-                    Text(slice.name).font(.subheadline)
+                    Text(slice.name).font(.system(size: 15, weight: .medium))
                     Spacer()
                     Text(Money.format(slice.amountMinor)).font(Theme.Fonts.amountM).monospacedDigit()
                 }
@@ -683,20 +685,20 @@ struct StatsView: View {
                         Capsule().fill(Theme.subtleBackground)
                         Capsule()
                             .fill(color)
-                            .frame(width: max(2, geo.size.width * ratio))
+                            .frame(width: max(4, geo.size.width * ratio))
                     }
                 }
-                .frame(height: 4)
+                .frame(height: 6)
                 HStack {
                     Text("\(slice.count) 笔")
                     Spacer()
                     Text(String(format: "%.0f%%", ratio * 100))
                 }
-                .font(.caption2)
+                .font(.system(size: 12, weight: .regular))
                 .foregroundStyle(.secondary)
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 7)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(slice.name)
         .accessibilityValue(
@@ -750,6 +752,22 @@ struct StatsView: View {
                 }
             }
             .frame(height: 160)
+            .chartXAxis {
+                AxisMarks(values: .automatic) { _ in
+                    AxisValueLabel()
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .chartYAxis {
+                AxisMarks(position: .trailing, values: .automatic(desiredCount: 4)) { _ in
+                    AxisGridLine()
+                        .foregroundStyle(Theme.divider.opacity(0.85))
+                    AxisValueLabel()
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+            }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(snap.caliber == .advance ? "近 \(trendMonths) 个月垫付趋势" : "近 \(trendMonths) 个月支出趋势")
             .accessibilityValue(
@@ -801,7 +819,7 @@ struct StatsView: View {
                 Spacer()
                 if !hasBase {
                     Text("去年没有记录")
-                        .font(.footnote)
+                        .font(.system(size: 13))
                         .foregroundStyle(.secondary)
                 }
             }

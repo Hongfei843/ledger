@@ -112,6 +112,7 @@ struct AssetsHomeView: View {
                     accountsCard
                     liabilitiesCard
                     quickLinks
+                    Color.clear.frame(height: Theme.Layout.tabBarHeight + 20)
                 }
                 .padding(.horizontal, Theme.Spacing.l)
                 .padding(.vertical, Theme.Spacing.m)
@@ -131,7 +132,9 @@ struct AssetsHomeView: View {
                     NavigationLink {
                         AccountsView()
                     } label: {
-                        Image(systemName: "slider.horizontal.3").toolbarCapsuleLabel()
+                        Text("管理")
+                            .font(.system(size: 14, weight: .semibold))
+                            .toolbarCapsuleLabel()
                     }
                     .accessibilityLabel("管理账户")
                 }
@@ -145,12 +148,12 @@ struct AssetsHomeView: View {
         VStack(alignment: .leading, spacing: Theme.Spacing.l) {
             HStack {
                 Label("净资产", systemImage: "sparkles")
-                    .font(.subheadline.weight(.medium))
+                    .font(.system(size: 15, weight: .medium))
                 Spacer()
                 Text("资产 − 负债")
-                    .font(.caption2)
+                    .font(.system(size: 12, weight: .medium))
             }
-            .foregroundStyle(.white.opacity(0.76))
+            .foregroundStyle(.white.opacity(0.86))
 
             Text(Money.format(netWorthMinor))
                 .font(Theme.Fonts.amountXL)
@@ -162,7 +165,9 @@ struct AssetsHomeView: View {
             HStack(spacing: Theme.Spacing.xl) {
                 heroStat(title: "总资产", value: Money.format(assetTotalMinor))
                 heroStat(title: "总负债", value: Money.format(liabilityTotalMinor))
-                heroStat(title: "投资市值", value: Money.format(portfolio.valueMinor))
+                if portfolio.valueMinor > 0 {
+                    heroStat(title: "投资市值", value: Money.format(portfolio.valueMinor))
+                }
             }
 
             // 资产/负债占比条：一眼看出杠杆高低，比再摆两个数字直观
@@ -214,10 +219,10 @@ struct AssetsHomeView: View {
     private func heroStat(title: String, value: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
-                .font(.caption2)
-                .foregroundStyle(.white.opacity(0.68))
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.white.opacity(0.80))
             Text(value)
-                .font(Theme.Fonts.amountS)
+                .font(.system(size: 15, weight: .semibold, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(.white)
                 .lineLimit(1)
@@ -274,52 +279,61 @@ struct AssetsHomeView: View {
     // MARK: - 账户
 
     private var accountsCard: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+        VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
             HStack {
                 Text("账户").font(.system(size: 17, weight: .semibold, design: .rounded))
                 Spacer()
-                NavigationLink("管理") { AccountsView() }
-                    .font(.caption)
+                Text("共 \(displayAccounts.count) 个")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.secondary)
             }
             if displayAccounts.isEmpty {
                 Text("还没有账户")
-                    .font(.caption)
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
-            ForEach(displayAccounts, id: \.id) { account in
+            ForEach(Array(displayAccounts.enumerated()), id: \.element.id) { index, account in
                 NavigationLink {
                     AccountDetailView(account: account)
                 } label: {
                     accountRow(account)
                 }
                 .buttonStyle(.plain)
+                if index < displayAccounts.count - 1 {
+                    Divider()
+                        .padding(.leading, 54)
+                }
             }
         }
         .cardStyle(padding: Theme.Spacing.l)
     }
 
     private func accountRow(_ account: Account) -> some View {
-        HStack(spacing: Theme.Spacing.m) {
-            AccountMarkView(account: account, size: 42)
-            VStack(alignment: .leading, spacing: 2) {
+        let balance = balances[account.id] ?? 0
+        return HStack(spacing: Theme.Spacing.m) {
+            AccountMarkView(account: account, size: 44)
+            VStack(alignment: .leading, spacing: 3) {
                 Text(account.displayName)
-                    .font(.subheadline)
+                    .font(.system(size: 15, weight: .medium))
                     .lineLimit(1)
                 Text(accountSubtitle(account))
-                    .font(.caption2)
+                    .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
-            Spacer()
-            Text(Money.format(balances[account.id] ?? 0))
-                .font(Theme.Fonts.amountM)
+            Spacer(minLength: 8)
+            Text(Money.format(balance))
+                .font(.system(size: 17, weight: .semibold, design: .rounded))
                 .monospacedDigit()
-                .foregroundStyle((balances[account.id] ?? 0) < 0 ? Theme.danger : .primary)
+                .foregroundStyle(balance < 0 ? Theme.warning : .primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
             Image(systemName: "chevron.right")
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(.tertiary)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Color.primary.opacity(0.32))
         }
-        .padding(.vertical, 4)
+        .frame(minHeight: 54)
+        .padding(.vertical, 3)
         .contentShape(Rectangle())
     }
 
