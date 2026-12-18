@@ -156,7 +156,10 @@ struct TodayHomeView: View {
     private var greetingSubtitle: String {
         let hour = AppCalendar.gregorian.component(.hour, from: Date())
         let prefix = hour < 6 ? "夜深了" : (hour < 11 ? "早上好" : (hour < 14 ? "中午好" : (hour < 18 ? "下午好" : "晚上好")))
-        return "\(prefix) · 今天也已记好每一笔"
+        if todayTxns.isEmpty {
+            return "\(prefix) · 今天记一笔，大脑就更懂你"
+        }
+        return "\(prefix) · 今天已记 \(todayTxns.count) 笔"
     }
 
     // MARK: - 财务大脑卡

@@ -199,6 +199,17 @@ struct VoiceCaptureSheet: View {
                     Text(status)
                         .font(Theme.Fonts.small)
                         .foregroundStyle(.secondary)
+                    Button {
+                        if let url = URL(string: UIApplication.openSettingsURLString) {
+                            UIApplication.shared.open(url)
+                        }
+                    } label: {
+                        Label("打开系统设置（检查麦克风 / 语音识别权限）", systemImage: "gearshape")
+                            .font(Theme.Fonts.small)
+                            .foregroundStyle(Theme.accent)
+                            .frame(minHeight: 44)
+                    }
+                    .buttonStyle(.plain)
                 } else {
                     Text("在输入框里打字，或点键盘右下角的麦克风直接听写。")
                         .font(Theme.Fonts.small)

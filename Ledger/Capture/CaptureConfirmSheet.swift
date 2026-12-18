@@ -102,6 +102,7 @@ struct CaptureConfirmSheet: View {
                             Text("收入").tag(TxnType.income)
                         }
                         .pickerStyle(.segmented)
+                        .accessibilityLabel("收支类型")
                         .frame(width: 128)
                         .onChange(of: type) { _, _ in
                             if let id = categoryId, !kindCategories.contains(where: { $0.id == id }) {
@@ -125,6 +126,16 @@ struct CaptureConfirmSheet: View {
 
                 fieldBox(.category, label: "分类") {
                     Menu {
+                        if let lastId = CaptureDefaults.lastCategoryId,
+                           let last = kindCategories.first(where: { $0.id == lastId }) {
+                            Section("上次使用") {
+                                Button(last.name) {
+                                    categoryId = last.id
+                                    confidence.set(.category, 1.0)
+                                    Haptics.selection()
+                                }
+                            }
+                        }
                         ForEach(kindCategories, id: \.id) { category in
                             Button(category.name) {
                                 categoryId = category.id
@@ -150,6 +161,16 @@ struct CaptureConfirmSheet: View {
 
                 fieldBox(.account, label: "账户") {
                     Menu {
+                        if let lastId = CaptureDefaults.lastAccountId,
+                           let last = activeAccounts.first(where: { $0.id == lastId }) {
+                            Section("上次使用") {
+                                Button(last.name) {
+                                    accountId = last.id
+                                    confidence.set(.account, 1.0)
+                                    Haptics.selection()
+                                }
+                            }
+                        }
                         ForEach(activeAccounts, id: \.id) { account in
                             Button(account.name) {
                                 accountId = account.id
@@ -197,6 +218,7 @@ struct CaptureConfirmSheet: View {
                         Spacer(minLength: 0)
                         DatePicker("日期", selection: $occurredAt, displayedComponents: .date)
                             .labelsHidden()
+                            .accessibilityLabel("记账日期")
                             .environment(\.locale, Locale(identifier: "zh_CN"))
                             .onChange(of: occurredAt) { _, _ in confidence.set(.date, 1.0) }
                     }

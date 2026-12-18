@@ -21,6 +21,7 @@ struct SettingsView: View {
     @AppStorage(Theme.accentHexKey) private var accentHex: String = Theme.defaultAccentHex
     @AppStorage(NotificationService.enabledKey) private var remindersEnabled = false
     @AppStorage("security.lockEnabled") private var lockEnabled = false
+    @AppStorage(Haptics.enabledKey) private var hapticsEnabled = true
     @AppStorage(BookScope.key) private var currentBookRaw = ""
     /// 切页耗时读数（真机排查性能用，见「关于」）
     @ObservedObject private var perf = PerfMetrics.store
@@ -136,6 +137,9 @@ struct SettingsView: View {
                                 )
                             }
                         }
+
+                    Toggle("触感反馈", isOn: $hapticsEnabled)
+                        .accessibilityHint("关闭后记账、保存、删除等操作不再震动")
 
                     Toggle("面容 ID / 密码锁", isOn: $lockEnabled)
                         .onChange(of: lockEnabled) { _, enabled in

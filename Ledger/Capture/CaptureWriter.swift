@@ -312,6 +312,38 @@ enum TrashService {
         _ = PersistenceGuard.save(context, "清理回收站")
         return expired.count
     }
+
+    /// 彻底删除指定流水（单笔或清空回收站）：连带清理挂靠退款、重建账单结算并刷新余额。
+    @MainActor
+    @discardableResult
+    static func deletePermanently(_ ids: Set<UUID>, context: ModelContext) -> Int {
+        guard !ids.isEmpty else { return 0 }
+        let all = (try? context.fetch(FetchDescriptor<Txn>())) ?? []
+        let targets = all.filter { ids.contains($0.id) }
+        guard !targets.isEmpty else { return 0 }
+        let targetIds = Set(targets.map(\.id))
+        let linkedRefunds = all.filter { txn in
+            guard let original = txn.refundOfTxnId else { return false }
+            return targetIds.contains(original) && !targetIds.contains(txn.id)
+        }
+        let toDelete = targets + linkedRefunds
+        let deletedIds = Set(toDelete.map(\.id))
+        let affectedAccountIds = Set(toDelete.map(\.accountId))
+        for txn in toDelete { context.delete(txn) }
+        let remaining = all.filter { !deletedIds.contains($0.id) }
+        let statements = (try? context.fetch(FetchDescriptor<Statement>())) ?? []
+        for accountId in affectedAccountIds {
+            StatementSettlementService.rebuild(
+                accountId: accountId,
+                transactions: remaining,
+                statements: statements
+            )
+        }
+        let accounts = (try? context.fetch(FetchDescriptor<Account>())) ?? []
+        BalanceService.refreshAll(accounts: accounts, transactions: remaining)
+        guard PersistenceGuard.save(context, "彻底删除流水") else { return 0 }
+        return targets.count
+    }
 }
 
 // MARK: - 导入批次（30 天内可整批撤销）

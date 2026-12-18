@@ -11,6 +11,8 @@ struct TrashView: View {
     @AppStorage(BookScope.key) private var currentBookRaw = ""
 
     @State private var showEmptyConfirm = false
+    @State private var hardDeleteId: UUID?
+    @State private var showHardDeleteConfirm = false
     @State private var message: String?
 
     private var trashed: [Txn] {
@@ -88,6 +90,15 @@ struct TrashView: View {
         } message: {
             Text("会永久删除这 \(trashed.count) 笔流水，无法恢复。")
         }
+        .alert("彻底删除这笔流水？", isPresented: $showHardDeleteConfirm) {
+            Button("取消", role: .cancel) { hardDeleteId = nil }
+            Button("彻底删除", role: .destructive) {
+                if let id = hardDeleteId { deletePermanently([id]) }
+                hardDeleteId = nil
+            }
+        } message: {
+            Text("删除后无法恢复；挂在它上面的退款流水会一并清理。")
+        }
     }
 
     private func trashRow(_ txn: Txn) -> some View {
@@ -113,31 +124,62 @@ struct TrashView: View {
                     .font(Theme.Fonts.amountM)
                     .monospacedDigit()
                     .foregroundStyle(isIncome ? Theme.income : Color.primary)
-                Button {
-                    Haptics.tap()
-                    if CaptureWriter.restore(txnId: txn.id, context: context, accounts: accounts) {
-                        message = "已恢复：\(category?.name ?? "流水") \(Money.format(txn.amountMinor))"
+                HStack(spacing: 0) {
+                    Button {
+                        Haptics.tap()
+                        if CaptureWriter.restore(txnId: txn.id, context: context, accounts: accounts) {
+                            message = "已恢复：\(category?.name ?? "流水") \(Money.format(txn.amountMinor))"
+                        } else {
+                            Haptics.warning()
+                            message = "恢复没有成功，请稍后重试。"
+                        }
+                    } label: {
+                        Text("恢复")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Theme.accent)
+                            .padding(.horizontal, 10)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
-                } label: {
-                    Text("恢复")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Theme.accent)
-                        .padding(.horizontal, 12)
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
+                    .buttonStyle(.plain)
+                    Button {
+                        Haptics.tap()
+                        hardDeleteId = txn.id
+                        showHardDeleteConfirm = true
+                    } label: {
+                        Image(systemName: "trash")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("彻底删除")
                 }
-                .buttonStyle(.plain)
             }
         }
         .padding(.vertical, 2)
     }
 
     private func emptyTrash() {
-        for txn in trashed {
-            context.delete(txn)
+        let ids = Set(trashed.map(\.id))
+        let count = TrashService.deletePermanently(ids, context: context)
+        if count > 0 || ids.isEmpty {
+            Haptics.success()
+            message = "回收站已清空。"
+        } else {
+            Haptics.warning()
+            message = "清空没有成功，请稍后重试。"
         }
-        _ = PersistenceGuard.save(context, "清空回收站")
-        Haptics.success()
-        message = "回收站已清空。"
+    }
+
+    private func deletePermanently(_ ids: Set<UUID>) {
+        if TrashService.deletePermanently(ids, context: context) > 0 {
+            Haptics.success()
+            message = "已彻底删除。"
+        } else {
+            Haptics.warning()
+            message = "删除没有成功，请稍后重试。"
+        }
     }
 }

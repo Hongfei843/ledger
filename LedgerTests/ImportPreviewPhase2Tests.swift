@@ -427,6 +427,30 @@ final class ImportPreviewIntegrationTests: XCTestCase {
         let legacyCatalog = CaptureCatalog.make(categories: [seed.food], accounts: [], rules: [legacy], bookId: bookId)
         XCTAssertNotNil(legacyCatalog.merchantRules["老店"], "旧版无 bookId 规则按分类归属兼容读取")
     }
+
+    func testDeletePermanentlyCascadesRefundAndRefreshesBalance() throws {
+        let context = makeContext()
+        let seed = makeSeed(context)
+        let expense = Txn(
+            bookId: bookId, type: .expense, amountMinor: 4000, accountId: seed.cash.id,
+            occurredAt: date(2026, 12, 10, 10), categoryId: seed.food.id, payee: "测试商户", note: nil
+        )
+        let refund = Txn(
+            bookId: bookId, type: .income, amountMinor: 4000, accountId: seed.cash.id,
+            occurredAt: date(2026, 12, 11, 10), categoryId: seed.food.id, payee: "测试商户", note: "退款"
+        )
+        refund.refundOfTxnId = expense.id
+        expense.deletedAt = date(2026, 12, 12, 10)
+        context.insert(expense)
+        context.insert(refund)
+        _ = PersistenceGuard.save(context, "测试流水")
+        let count = TrashService.deletePermanently([expense.id], context: context)
+        XCTAssertEqual(count, 1)
+        let all = try context.fetch(FetchDescriptor<Txn>())
+        XCTAssertTrue(all.isEmpty, "原支出与挂靠的退款应一起彻底删除")
+        let cash = try XCTUnwrap((try context.fetch(FetchDescriptor<Account>())).first { $0.id == seed.cash.id })
+        XCTAssertEqual(cash.cachedBalanceMinor, 100_000, "清理活跃退款后余额应回到期初")
+    }
 }
 
 final class HumanFactorsPhase2Tests: XCTestCase {
