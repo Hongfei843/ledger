@@ -147,7 +147,7 @@ jobs:
       # 所以主测试用 -skip-testing 排除它，这里单独再跑一遍，失败不判红。
       - name: Render preview screenshots (best effort)
         continue-on-error: true
-        timeout-minutes: 8
+        timeout-minutes: 14
         shell: bash
         run: |
           set -euo pipefail
