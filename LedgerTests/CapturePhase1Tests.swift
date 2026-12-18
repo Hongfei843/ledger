@@ -702,7 +702,8 @@ final class BrainCardEngineTests: XCTestCase {
         let cards = BrainCardEngine.make(txns: txns, accounts: [account], categories: [], now: now)
         let card = cards.first { $0.id.hasPrefix("anomaly.price") }
         XCTAssertNotNil(card)
-        XCTAssertTrue(card?.title.contains("星巴克") ?? false)
+        XCTAssertEqual(card?.title, "一笔消费比平时高")
+        XCTAssertTrue(card?.detail.contains("星巴克") ?? false)
     }
 
     func testPendingClaimsAndUncategorized() {
