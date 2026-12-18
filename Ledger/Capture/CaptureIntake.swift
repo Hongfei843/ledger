@@ -55,6 +55,8 @@ extension CaptureDraftStore {
 struct CaptureForm {
     var sentence: String? = nil
     var amountYuan: Double? = nil
+    /// 优先使用已换算好的「分」；快捷指令的 Double 金额也先转成字符串经 Money.parse 出口。
+    var amountMinor: Int64? = nil
     var categoryName: String? = nil
     var date: Date? = nil
     var dateString: String? = nil
@@ -63,13 +65,22 @@ struct CaptureForm {
     var isIncome: Bool? = nil
     var sourceText: String? = nil
 
+    /// 解析后的正数金额（分）；非法 / 溢出 / 非正一律 nil。
+    var resolvedAmountMinor: Int64? {
+        let minor = amountMinor ?? amountYuan.flatMap { Money.parse(String($0)) }
+        guard let minor, minor > 0 else { return nil }
+        return minor
+    }
+
     var composedText: String {
         var parts: [String] = []
         if let sentence = sentence?.trimmingCharacters(in: .whitespacesAndNewlines), !sentence.isEmpty {
             parts.append(sentence)
         }
-        if let amountYuan, amountYuan > 0 {
-            let text = amountYuan == amountYuan.rounded() ? String(format: "%.0f", amountYuan) : String(format: "%.2f", amountYuan)
+        if let minor = resolvedAmountMinor {
+            let yuan = minor / 100
+            let cents = minor % 100
+            let text = cents == 0 ? "\(yuan)" : String(format: "%lld.%02lld", yuan, cents)
             if let sentence = sentence, sentence.contains(text) {
                 // 一句话里已经带了金额
             } else {
@@ -97,8 +108,8 @@ struct CaptureForm {
         var draft = TextDraftParser(catalog: catalog, source: source, now: now).parse(composedText)
         draft.source = source
 
-        if let amountYuan, amountYuan > 0 {
-            draft.amountMinor = Int64((amountYuan * 100).rounded())
+        if let amount = resolvedAmountMinor {
+            draft.amountMinor = amount
             draft.confidence.amount = 1.0
             draft.warnings.removeAll { $0.contains("没听出金额") || $0.contains("听到多个金额") }
         }
@@ -157,17 +168,19 @@ enum CaptureURLParser {
         }
 
         let sentence = params["sentence"] ?? params["text"] ?? params["q"]
-        let amount = params["amount"].flatMap { Double($0.replacingOccurrences(of: ",", with: "")) }
+        let amountMinor = params["amount"].map { Money.parse($0) } ?? nil
         let typeRaw = (params["type"] ?? params["kind"] ?? "").lowercased()
         let isIncome: Bool? = typeRaw == "income" || typeRaw == "收入" ? true
             : (typeRaw == "expense" || typeRaw == "支出" ? false : nil)
         let dateString = params["date"]
+        let parsedDate = dateString.flatMap(Self.parseDate)
         let form = CaptureForm(
             sentence: sentence,
-            amountYuan: amount,
+            amountYuan: nil,
+            amountMinor: amountMinor,
             categoryName: params["category"],
-            date: nil,
-            dateString: dateString,
+            date: parsedDate,
+            dateString: parsedDate == nil ? dateString : nil,
             note: params["note"] ?? params["memo"],
             payee: params["payee"] ?? params["merchant"],
             isIncome: isIncome,
@@ -182,5 +195,21 @@ enum CaptureURLParser {
         var draft = form.makeDraft(catalog: catalog, source: .url, now: now)
         draft.rawText = url.absoluteString
         return draft
+    }
+
+    /// 支持 `yyyy-MM-dd` / `yyyy/MM/dd`；失败返回 nil，交由文本解析兜底。
+    static func parseDate(_ text: String) -> Date? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        for format in ["yyyy-MM-dd", "yyyy/MM/dd"] {
+            let formatter = DateFormatter()
+            formatter.calendar = AppCalendar.gregorian
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.timeZone = AppCalendar.gregorian.timeZone
+            formatter.dateFormat = format
+            formatter.isLenient = false
+            if let date = formatter.date(from: trimmed) { return date }
+        }
+        return nil
     }
 }

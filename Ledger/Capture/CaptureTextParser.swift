@@ -87,7 +87,8 @@ struct CaptureCatalog {
             }
         var ruleMap: [String: UUID] = [:]
         for rule in rules where rule.deletedAt == nil {
-            // 只采纳能落到当前账本分类上的规则，避免多账本之间串学
+            // 账本隔离：显式归属其它账本的规则一律跳过；旧版 bookId=nil 规则仍须分类落在当前账本。
+            if let bookId, let ruleBookId = rule.bookId, ruleBookId != bookId { continue }
             guard catalog.category(id: rule.categoryId) != nil else { continue }
             ruleMap[rule.payeeKey] = rule.categoryId
         }
@@ -268,16 +269,27 @@ struct TextDraftParser: DraftParser {
                 sawAny = true
             } else if let unit = units[ch] {
                 let n = number == 0 ? 1 : number
-                section += n * Int64(unit)
+                let (product, mulOverflow) = n.multipliedReportingOverflow(by: Int64(unit))
+                let (sum, addOverflow) = section.addingReportingOverflow(product)
+                guard !mulOverflow, !addOverflow else { return nil }
+                section = sum
                 number = 0
                 sawAny = true
             } else if ch == "万" {
-                total += (section + number) * 10000
+                let (value, addOverflow) = section.addingReportingOverflow(number)
+                let (scaled, mulOverflow) = value.multipliedReportingOverflow(by: 10000)
+                let (sum, totalOverflow) = total.addingReportingOverflow(scaled)
+                guard !addOverflow, !mulOverflow, !totalOverflow else { return nil }
+                total = sum
                 section = 0
                 number = 0
                 sawAny = true
             } else if ch == "亿" {
-                total = (total + section + number) * 100000000
+                let (a, o1) = total.addingReportingOverflow(section)
+                let (b, o2) = a.addingReportingOverflow(number)
+                let (scaled, o3) = b.multipliedReportingOverflow(by: 100000000)
+                guard !o1, !o2, !o3 else { return nil }
+                total = scaled
                 section = 0
                 number = 0
                 sawAny = true
@@ -286,7 +298,10 @@ struct TextDraftParser: DraftParser {
             }
         }
         guard sawAny else { return nil }
-        return total + section + number
+        let (a, o1) = total.addingReportingOverflow(section)
+        let (b, o2) = a.addingReportingOverflow(number)
+        guard !o1, !o2 else { return nil }
+        return b
     }
 
     // MARK: - 关键词表
@@ -448,13 +463,14 @@ struct TextDraftParser: DraftParser {
             if let date { return (date, 0.92) }
         }
 
-        // 3) 昨天 / 前天 / 大前天 / 今天
-        let relatives: [(word: String, offset: Int)] = [
-            ("大前天", -3), ("前天", -2), ("昨天", -1), ("昨日", -1), ("今天", 0), ("今日", 0)
+        // 3) 昨天 / 前天 / 大前天 / 今天（兼容明天 / 后天）
+        let relatives: [(word: String, offset: Int, confidence: Double)] = [
+            ("大前天", -3, 0.95), ("前天", -2, 0.95), ("昨天", -1, 0.95), ("昨日", -1, 0.95),
+            ("今天", 0, 0.95), ("今日", 0, 0.95), ("明天", 1, 0.9), ("后天", 2, 0.9)
         ]
         for item in relatives where text.contains(item.word) {
             let base = calendar.date(byAdding: .day, value: item.offset, to: now) ?? now
-            return (applyHour(hourHint, to: base, calendar: calendar), 0.95)
+            return (applyHour(hourHint, to: base, calendar: calendar), item.confidence)
         }
 
         // 4) N 天前
@@ -464,8 +480,8 @@ struct TextDraftParser: DraftParser {
             return (applyHour(hourHint, to: base, calendar: calendar), 0.9)
         }
 
-        // 5) 周X / 星期X / 礼拜X（可带 上 / 这 / 本）
-        if let m = matches(#"(上|这|本)?\s*(?:周|星期|礼拜)\s*([一二三四五六日天1-7])"#, in: text).first,
+        // 5) 周X / 星期X / 礼拜X（可带 上 / 下 / 这 / 本）
+        if let m = matches(#"(上|下|这|本)?\s*(?:周|星期|礼拜)\s*([一二三四五六日天1-7])"#, in: text).first,
            let dayChar = group(m, 2, in: text) {
             let prefix = group(m, 1, in: text) ?? ""
             let offsets: [String: Int] = [
@@ -479,13 +495,16 @@ struct TextDraftParser: DraftParser {
                 var delta = offset
                 if prefix == "上" {
                     delta -= 7
-                } else {
+                } else if prefix == "下" {
+                    delta += 7
+                } else if prefix.isEmpty {
+                    // 不带前缀：取最近一次；本周还没到的日子（明天以后）归到上周，避免把未来记成已发生
                     if let candidate = calendar.date(byAdding: .day, value: offset, to: monday), candidate > today {
                         delta -= 7
                     }
                 }
                 let base = calendar.date(byAdding: .day, value: delta, to: monday) ?? today
-                return (applyHour(hourHint, to: base, calendar: calendar), prefix == "上" ? 0.93 : 0.88)
+                return (applyHour(hourHint, to: base, calendar: calendar), (prefix == "上" || prefix == "下") ? 0.93 : 0.88)
             }
         }
 
@@ -562,22 +581,27 @@ struct TextDraftParser: DraftParser {
             strongRanges.append(range)
         }
 
-        // 2) 阿拉伯数字 + 块 / 元（可带 毛 / 角 / 分）
-        for m in matches(#"(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?\s*(?:块钱|块|元|圆)(?:\s*(\d)\s*(?:毛|角)?|\s*(\d)\s*分)?"#, in: masked) {
+        // 2) 阿拉伯数字 + 块 / 元（可带 毛 / 角 / 分；「32块5」按 5 角理解，「32块5分」按 5 分）
+        for m in matches(#"(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?\s*(?:块钱|块|元|圆)(?:\s*(\d)\s*[毛角]|\s*(\d)\s*分|\s*(\d)(?!\d))?"#, in: masked) {
             guard let range = Range(m.range, in: masked) else { continue }
             if overlaps(range, strongRanges) { continue }
-            guard let wholeText = group(m, 1, in: masked),
-                  let whole = arabicWhole(wholeText) else { continue }
+            guard let wholeText = group(m, 1, in: masked) else { continue }
             let frac = group(m, 2, in: masked)
             var minor: Int64?
             if let frac {
                 minor = arabicMinor(whole: wholeText, frac: frac)
-            } else if let jiao = group(m, 3, in: masked), let j = Int64(jiao) {
-                minor = whole * 100 + j * 10
-            } else if let fen = group(m, 4, in: masked), let f = Int64(fen) {
-                minor = whole * 100 + f
-            } else {
-                minor = whole * 100
+            } else if let jiao = group(m, 3, in: masked) ?? group(m, 5, in: masked),
+                      let j = Int64(jiao),
+                      let base = arabicWhole(wholeText) {
+                let (scaled, overflow) = base.multipliedReportingOverflow(by: 100)
+                minor = overflow ? nil : scaled + j * 10
+            } else if let fen = group(m, 4, in: masked), let f = Int64(fen),
+                      let base = arabicWhole(wholeText) {
+                let (scaled, overflow) = base.multipliedReportingOverflow(by: 100)
+                minor = overflow ? nil : scaled + f
+            } else if let base = arabicWhole(wholeText) {
+                let (scaled, overflow) = base.multipliedReportingOverflow(by: 100)
+                minor = overflow ? nil : scaled
             }
             guard let minor else { continue }
             let ctx = context(for: range, in: masked)
@@ -585,15 +609,20 @@ struct TextDraftParser: DraftParser {
             strongRanges.append(range)
         }
 
-        // 3) 中文数字 + 块 / 元（可带 毛 / 角）
-        for m in matches(#"([零〇一二两三四五六七八九十百千万]+)\s*(?:块钱|块|元)\s*(?:([零一二三四五六七八九])\s*[毛角])?"#, in: masked) {
+        // 3) 中文数字 + 块 / 元（可带 毛 / 角 / 分；支持「亿」）
+        for m in matches(#"([零〇一二两三四五六七八九十百千万亿]+)\s*(?:块钱|块|元)\s*(?:([零一二三四五六七八九])\s*[毛角])?(?:\s*([零一二三四五六七八九])\s*分)?"#, in: masked) {
             guard let range = Range(m.range, in: masked) else { continue }
             if overlaps(range, strongRanges) { continue }
             guard let wholeText = group(m, 1, in: masked),
                   let whole = chineseNumber(wholeText) else { continue }
-            var minor = whole * 100
+            let (scaled, overflow) = whole.multipliedReportingOverflow(by: 100)
+            guard !overflow else { continue }
+            var minor = scaled
             if let jiaoText = group(m, 2, in: masked), let j = chineseSingleDigit(jiaoText) {
                 minor += Int64(j) * 10
+            }
+            if let fenText = group(m, 3, in: masked), let f = chineseSingleDigit(fenText) {
+                minor += Int64(f)
             }
             let ctx = context(for: range, in: masked)
             candidates.append(.init(minor: minor, score: 2.8 + ctx.bonus - ctx.penalty, strong: true, wasChinese: true, negative: ctx.negative, raw: String(masked[range])))
@@ -601,12 +630,12 @@ struct TextDraftParser: DraftParser {
         }
 
         // 4) 中文「N毛 / N角」单独出现
-        for m in matches(#"([一二两三四五六七八九十]+)\s*[毛角]"#, in: masked) {
+        for m in matches(#"([一二两三四五六七八九十百]+)\s*[毛角]"#, in: masked) {
             guard let range = Range(m.range, in: masked) else { continue }
             if overlaps(range, strongRanges) { continue }
             guard let textPart = group(m, 1, in: masked), let n = chineseNumber(textPart) else { continue }
-            let minor = n * 10
-            guard minor > 0 else { continue }
+            let (minor, overflow) = n.multipliedReportingOverflow(by: 10)
+            guard !overflow, minor > 0 else { continue }
             let ctx = context(for: range, in: masked)
             candidates.append(.init(minor: minor, score: 2.2 + ctx.bonus - ctx.penalty, strong: true, wasChinese: true, negative: ctx.negative, raw: String(masked[range])))
             strongRanges.append(range)
@@ -626,8 +655,8 @@ struct TextDraftParser: DraftParser {
             candidates.append(.init(minor: minor, score: 1.0 + ctx.bonus - ctx.penalty, strong: false, wasChinese: false, negative: ctx.negative, raw: String(residual[range])))
         }
 
-        // 6) 纯中文数字（≥2 字，或包含十百千万）
-        for m in matches(#"([零〇一二两三四五六七八九十百千万]{2,})"#, in: residual) {
+        // 6) 纯中文数字（≥2 字，或包含十百千万亿）
+        for m in matches(#"([零〇一二两三四五六七八九十百千万亿]{2,})"#, in: residual) {
             guard let range = Range(m.range, in: residual),
                   let part = group(m, 1, in: residual),
                   let minor = chineseNumber(part), minor > 0 else { continue }
@@ -779,9 +808,10 @@ struct TextDraftParser: DraftParser {
     }
 
     private static let dateWords: [String] = [
-        "大前天", "前天", "昨天", "昨日", "今天", "今日", "早上", "早晨", "上午", "中午", "下午",
-        "傍晚", "晚上", "夜里", "半夜", "凌晨", "星期", "礼拜", "上周", "本周", "这周", "上周一",
-        "上周二", "上周三", "上周四", "上周五", "上周六", "上周日", "上周天"
+        "大前天", "前天", "昨天", "昨日", "今天", "今日", "明天", "后天", "早上", "早晨", "上午", "中午", "下午",
+        "傍晚", "晚上", "夜里", "半夜", "凌晨", "星期", "礼拜", "上周", "本周", "这周", "下周", "上周一",
+        "上周二", "上周三", "上周四", "上周五", "上周六", "上周日", "上周天",
+        "下周天", "下周日", "下周六", "下周五", "下周四", "下周三", "下周二", "下周一"
     ]
     private static let paymentWords: [String] = [
         "用", "刷", "走", "从", "通过", "扫", "付", "支付", "付款", "付了", "花了", "花", "消费", "买", "吃", "喝",

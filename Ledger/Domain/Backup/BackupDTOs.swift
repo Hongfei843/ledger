@@ -848,6 +848,7 @@ struct MerchantRuleDTO: Codable {
     var id: UUID
     var payeeKey: String
     var categoryId: UUID
+    var bookId: UUID?
     var hitCount: Int
     var lastUsedAt: Date
     var createdAt: Date
@@ -855,7 +856,7 @@ struct MerchantRuleDTO: Codable {
     var deletedAt: Date?
 
     enum CodingKeys: String, CodingKey {
-        case id, payeeKey, categoryId, hitCount, lastUsedAt, createdAt, updatedAt, deletedAt
+        case id, payeeKey, categoryId, bookId, hitCount, lastUsedAt, createdAt, updatedAt, deletedAt
     }
 }
 
@@ -864,6 +865,7 @@ extension MerchantRuleDTO {
         self.id = model.id
         self.payeeKey = model.payeeKey
         self.categoryId = model.categoryId
+        self.bookId = model.bookId
         self.hitCount = model.hitCount
         self.lastUsedAt = model.lastUsedAt
         self.createdAt = model.createdAt
@@ -875,6 +877,7 @@ extension MerchantRuleDTO {
         model.id = id
         model.payeeKey = payeeKey
         model.categoryId = categoryId
+        model.bookId = bookId
         model.hitCount = hitCount
         model.lastUsedAt = lastUsedAt
         model.createdAt = createdAt
@@ -888,6 +891,7 @@ extension MerchantRuleDTO {
         self.id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
         self.payeeKey = try container.decodeIfPresent(String.self, forKey: .payeeKey) ?? ""
         self.categoryId = try container.decodeIfPresent(UUID.self, forKey: .categoryId) ?? UUID()
+        self.bookId = try container.decodeIfPresent(UUID.self, forKey: .bookId)
         self.hitCount = try container.decodeIfPresent(Int.self, forKey: .hitCount) ?? 0
         self.lastUsedAt = try container.decodeIfPresent(Date.self, forKey: .lastUsedAt) ?? Date(timeIntervalSince1970: 0)
         self.createdAt = try container.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date(timeIntervalSince1970: 0)

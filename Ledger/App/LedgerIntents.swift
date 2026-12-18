@@ -98,6 +98,9 @@ struct LogTransactionIntent: AppIntent {
     @Parameter(title: "备注")
     var note: String?
 
+    @Parameter(title: "商家", description: "商户或对方名称，例如 星巴克")
+    var payee: String?
+
     @Parameter(title: "类型")
     var kind: TransactionKindOption?
 
@@ -106,12 +109,13 @@ struct LogTransactionIntent: AppIntent {
         let isIncome: Bool? = kind.map { $0 == .income }
         let form = CaptureForm(
             sentence: sentence,
-            amountYuan: amount,
+            amountYuan: nil,
+            amountMinor: amount.flatMap { Money.parse(String($0)) },
             categoryName: categoryName,
             date: occurredAt,
             dateString: nil,
             note: note,
-            payee: nil,
+            payee: payee,
             isIncome: isIncome,
             sourceText: nil
         )

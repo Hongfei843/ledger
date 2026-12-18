@@ -596,7 +596,7 @@ extension DebtDTO {
 
 extension MerchantRuleDTO {
     func makeModel() -> MerchantRule {
-        let model = MerchantRule(payeeKey: payeeKey, categoryId: categoryId)
+        let model = MerchantRule(payeeKey: payeeKey, categoryId: categoryId, bookId: bookId)
         apply(to: model)
         return model
     }

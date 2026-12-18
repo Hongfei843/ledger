@@ -219,7 +219,11 @@ enum CaptureWriter {
         let key = MerchantRuleKey.normalize(payee)
         guard key.count >= 2 else { return }
         let rules = (try? context.fetch(FetchDescriptor<MerchantRule>())) ?? []
-        if let existing = rules.first(where: { $0.deletedAt == nil && $0.payeeKey == key }) {
+        if let existing = rules.first(where: {
+            $0.deletedAt == nil && $0.payeeKey == key && ($0.bookId == bookId || $0.bookId == nil)
+        }) {
+            // 旧版无账本归属的规则首次命中时认领到当前账本，避免继续跨账本候选。
+            if existing.bookId == nil { existing.bookId = bookId }
             if existing.categoryId == categoryId {
                 existing.hitCount += 1
             } else {
@@ -230,7 +234,7 @@ enum CaptureWriter {
             existing.lastUsedAt = Date()
             existing.updatedAt = Date()
         } else {
-            let rule = MerchantRule(payeeKey: key, categoryId: categoryId)
+            let rule = MerchantRule(payeeKey: key, categoryId: categoryId, bookId: bookId)
             context.insert(rule)
         }
     }

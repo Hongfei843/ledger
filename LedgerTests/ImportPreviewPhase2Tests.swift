@@ -373,6 +373,60 @@ final class ImportPreviewIntegrationTests: XCTestCase {
         XCTAssertFalse(all.contains { $0.id == expense.id }, "过期原支出应硬删除")
         XCTAssertFalse(all.contains { $0.id == refund.id }, "挂在过期原支出上的退款应一并清理，避免孤儿")
     }
+
+    func testParserAmountJiaoFenAndChineseBoundaries() {
+        let catalog = CaptureCatalog.make(categories: [], accounts: [])
+        let parser = TextDraftParser(catalog: catalog, source: .text, now: date(2026, 12, 17, 12))
+        XCTAssertEqual(parser.parse("午饭 32块5分").amountMinor, 3205, "「32块5分」是 32.05 不是 32.5")
+        XCTAssertEqual(parser.parse("午饭 32块5毛").amountMinor, 3250)
+        XCTAssertEqual(parser.parse("午饭 32块5").amountMinor, 3250, "「32块5」口语按 5 角")
+        XCTAssertEqual(parser.parse("午饭 一万块").amountMinor, 1_000_000)
+        XCTAssertNil(parser.parse("午饭 99999999999999999999块").amountMinor, "超大金额不溢出、直接拒绝")
+    }
+
+    func testParserTomorrowAndNextWeek() throws {
+        let catalog = CaptureCatalog.make(categories: [], accounts: [])
+        let now = date(2026, 12, 17, 12) // 周四
+        let parser = TextDraftParser(catalog: catalog, source: .text, now: now)
+        let tomorrow = try XCTUnwrap(parser.parse("明天午饭32").occurredAt)
+        XCTAssertEqual(AppCalendar.gregorian.component(.day, from: tomorrow), 18)
+        let nextMonday = try XCTUnwrap(parser.parse("下周一午饭32").occurredAt)
+        XCTAssertEqual(AppCalendar.gregorian.component(.day, from: nextMonday), 21, "周四说下周一 = 12/21")
+        let thisFriday = try XCTUnwrap(parser.parse("这周五午饭32").occurredAt)
+        XCTAssertEqual(AppCalendar.gregorian.component(.day, from: thisFriday), 18, "「这周五」保留本周五")
+    }
+
+    func testURLUsesMoneyParserAndExplicitDate() throws {
+        let catalog = CaptureCatalog.make(categories: [], accounts: [])
+        let defaults = UserDefaults(suiteName: "url-test-\(UUID().uuidString)")!
+        let url = try XCTUnwrap(URL(string: "ledger://add?amount=32.50&payee=%E6%B5%8B%E8%AF%95%E5%BA%97&date=2026-12-16&sentence=%E5%8D%88%E9%A5%AD&type=expense&id=u1"))
+        let draft = try XCTUnwrap(CaptureURLParser.handle(url, catalog: catalog, now: date(2026, 12, 17, 12), defaults: defaults))
+        XCTAssertEqual(draft.amountMinor, 3250)
+        XCTAssertEqual(AppCalendar.gregorian.component(.day, from: draft.occurredAt ?? Date()), 16)
+        XCTAssertEqual(draft.payee, "测试店")
+        let huge = try XCTUnwrap(URL(string: "ledger://add?amount=999999999999999999999999&sentence=%E5%8D%88%E9%A5%AD&id=u2"))
+        let hugeDraft = try XCTUnwrap(CaptureURLParser.handle(huge, catalog: catalog, now: date(2026, 12, 17, 12), defaults: defaults))
+        XCTAssertNotEqual(hugeDraft.amountMinor, Int64.max, "超大金额不得饱和成极值入账")
+    }
+
+    func testMerchantRuleBookIsolationAndLegacyAdoption() throws {
+        let context = makeContext()
+        let seed = makeSeed(context)
+        CaptureWriter.learnMerchantRule(
+            context: context, payee: "测试咖啡", categoryId: seed.food.id, kind: .expense, bookId: bookId
+        )
+        let rules = try context.fetch(FetchDescriptor<MerchantRule>())
+        let learned = try XCTUnwrap(rules.first { $0.payeeKey == "测试咖啡" })
+        XCTAssertEqual(learned.bookId, bookId, "新学规则必须写明归属账本")
+
+        let foreign = MerchantRule(payeeKey: "测试咖啡", categoryId: seed.food.id, bookId: UUID())
+        let catalog = CaptureCatalog.make(categories: [seed.food], accounts: [], rules: [foreign], bookId: bookId)
+        XCTAssertNil(catalog.merchantRules["测试咖啡"], "显式归属其它账本的规则即使分类 id 碰巧存在也不采纳")
+
+        let legacy = MerchantRule(payeeKey: "老店", categoryId: seed.food.id, bookId: nil)
+        let legacyCatalog = CaptureCatalog.make(categories: [seed.food], accounts: [], rules: [legacy], bookId: bookId)
+        XCTAssertNotNil(legacyCatalog.merchantRules["老店"], "旧版无 bookId 规则按分类归属兼容读取")
+    }
 }
 
 final class HumanFactorsPhase2Tests: XCTestCase {
