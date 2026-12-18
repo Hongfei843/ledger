@@ -6,6 +6,7 @@ import Charts
 ///
 /// 口径与统计页一致（现金流），避免「统计说 8 千、年报说 7 千」这类解释不通的数字。
 struct YearOverviewView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query(sort: \Txn.occurredAt, order: .reverse) private var allTxns: [Txn]
     @Query private var categories: [Category]
     @Query private var claims: [Claim]
@@ -117,7 +118,7 @@ struct YearOverviewView: View {
     private var yearSwitcher: some View {
         HStack(spacing: Theme.Spacing.m) {
             Button {
-                withAnimation(Theme.Motion.quick) { year -= 1 }
+                withAnimation(Theme.Motion.resolved(Theme.Motion.quick, reduceMotion: reduceMotion)) { year -= 1 }
             } label: {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 13, weight: .semibold))
@@ -132,7 +133,7 @@ struct YearOverviewView: View {
                 .monospacedDigit()
 
             Button {
-                withAnimation(Theme.Motion.quick) { year += 1 }
+                withAnimation(Theme.Motion.resolved(Theme.Motion.quick, reduceMotion: reduceMotion)) { year += 1 }
             } label: {
                 Image(systemName: "chevron.right")
                     .font(.system(size: 13, weight: .semibold))
@@ -249,7 +250,7 @@ struct YearOverviewView: View {
                                     guard let plotFrame = proxy.plotFrame else { return }
                                     let x = value.location.x - geo[plotFrame].origin.x
                                     guard let month: Int = proxy.value(atX: x) else { return }
-                                    withAnimation(Theme.Motion.quick) {
+                                    withAnimation(Theme.Motion.resolved(Theme.Motion.quick, reduceMotion: reduceMotion)) {
                                         pickedMonth = (pickedMonth == month) ? nil : month
                                     }
                                     Haptics.selection()
@@ -327,7 +328,7 @@ struct YearOverviewView: View {
                 .buttonStyle(.plain)
                 Spacer()
                 Button("收起") {
-                    withAnimation(Theme.Motion.quick) { pickedMonth = nil }
+                    withAnimation(Theme.Motion.resolved(Theme.Motion.quick, reduceMotion: reduceMotion)) { pickedMonth = nil }
                 }
                 .font(.caption2)
                 .foregroundStyle(.secondary)

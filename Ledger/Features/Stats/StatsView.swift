@@ -3,6 +3,7 @@ import SwiftData
 import Charts
 
 struct StatsView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query(sort: \Txn.occurredAt, order: .reverse) private var allTxns: [Txn]
     @Query private var claims: [Claim]
     @Query private var categories: [Category]
@@ -255,7 +256,7 @@ struct StatsView: View {
                 Button {
                     guard !selected else { return }
                     Haptics.selection()
-                    withAnimation(Theme.Motion.selection) {
+                    withAnimation(Theme.Motion.resolved(Theme.Motion.selection, reduceMotion: reduceMotion)) {
                         caliber = item
                     }
                 } label: {

@@ -3,6 +3,7 @@ import SwiftData
 import PhotosUI
 
 struct TransactionListView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.modelContext) private var context
     @Query(
         filter: #Predicate<Txn> { $0.deletedAt == nil },
@@ -517,7 +518,7 @@ struct TransactionListView: View {
                     .font(.footnote.weight(.medium))
                 Spacer(minLength: 8)
                 Button {
-                    withAnimation(Theme.Motion.quick) { accountFilter = nil }
+                    withAnimation(Theme.Motion.resolved(Theme.Motion.quick, reduceMotion: reduceMotion)) { accountFilter = nil }
                 } label: {
                     Text("清除")
                         .font(.footnote.weight(.semibold))
@@ -957,7 +958,7 @@ struct TransactionListView: View {
         // 新 toast 替换旧 toast 时取消旧计时器，否则第二条会比 5 秒更早消失。
         toastTask?.cancel()
         toastAction = action
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+        withAnimation(Theme.Motion.resolved(.spring(response: 0.3, dampingFraction: 0.8), reduceMotion: reduceMotion)) {
             toast = ToastState(message: message, actionTitle: actionTitle)
         }
         toastTask = Task {
@@ -970,7 +971,7 @@ struct TransactionListView: View {
     private func dismissToast() {
         toastTask?.cancel()
         toastTask = nil
-        withAnimation(.easeOut(duration: 0.22)) {
+        withAnimation(Theme.Motion.resolved(.easeOut(duration: 0.22), reduceMotion: reduceMotion)) {
             toast = nil
         }
         toastAction = nil
@@ -1032,7 +1033,7 @@ struct TransactionListView: View {
         let creditAccountIds = Set(restored.compactMap { $0.type == .transfer ? $0.counterAccountId : nil })
         // 撤销时让整行带着一点点回弹长回来：删除是缩掉，恢复不该是「啪」地出现。
         // 只把状态变更包进动画，结算与存盘留在外面，避免动画帧里夹带 IO。
-        withAnimation(.spring(response: 0.36, dampingFraction: 0.72)) {
+        withAnimation(Theme.Motion.resolved(.spring(response: 0.36, dampingFraction: 0.72), reduceMotion: reduceMotion)) {
             for txn in restored {
                 txn.deletedAt = nil
                 txn.updatedAt = Date()

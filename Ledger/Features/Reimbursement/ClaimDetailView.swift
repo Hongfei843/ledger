@@ -2,6 +2,7 @@ import SwiftUI
 import SwiftData
 
 struct ClaimDetailView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let claim: Claim
 
     @Environment(\.modelContext) private var context
@@ -186,7 +187,7 @@ struct ClaimDetailView: View {
     }
 
     private func submit() {
-        withAnimation(Theme.Motion.standard) { claim.status = .submitted }
+        withAnimation(Theme.Motion.resolved(Theme.Motion.standard, reduceMotion: reduceMotion)) { claim.status = .submitted }
         claim.submittedAt = Date()
         claim.updatedAt = Date()
         PersistenceGuard.save(context, "报销单操作")
@@ -194,7 +195,7 @@ struct ClaimDetailView: View {
     }
 
     private func close() {
-        withAnimation(Theme.Motion.standard) { claim.status = .closed }
+        withAnimation(Theme.Motion.resolved(Theme.Motion.standard, reduceMotion: reduceMotion)) { claim.status = .closed }
         claim.updatedAt = Date()
         PersistenceGuard.save(context, "报销单操作")
         Haptics.warning()

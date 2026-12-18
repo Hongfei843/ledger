@@ -42,7 +42,7 @@ struct OnboardingView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                ProgressView(value: Double(step + 1), total: 5)
+                ProgressView(value: Double(step + 1), total: 3)
                     .padding(.horizontal, Theme.Spacing.xl)
                     .padding(.top, Theme.Spacing.s)
 
@@ -51,9 +51,7 @@ struct OnboardingView: View {
                         switch step {
                         case 0: welcome
                         case 1: accountPicker
-                        case 2: accountSetup
-                        case 3: creditSettings
-                        default: finish
+                        default: accountSetupWithCredit
                         }
                     }
                     .padding(Theme.Spacing.xl)
@@ -92,8 +90,8 @@ struct OnboardingView: View {
 
             VStack(alignment: .leading, spacing: Theme.Spacing.m) {
                 bullet("1", "选几个常用账户")
-                bullet("2", "给信用卡设账单日与还款日")
-                bullet("3", "之后每月提醒你对一次余额")
+                bullet("2", "补上当前余额")
+                bullet("3", "信用卡账单日可按需设置或跳过")
             }
             .padding(Theme.Spacing.l)
             .cardStyle(radius: 20)
@@ -211,9 +209,17 @@ struct OnboardingView: View {
         PersistenceGuard.save(context, "初始化引导数据")
     }
 
+    /// 第 3 屏合并「补余额 + 信用卡账单周期」：总步数控制在 3 屏内，信用卡周期可跳过。
+    private var accountSetupWithCredit: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.l) {
+            accountSetup
+            creditSettings
+        }
+    }
+
     private var creditSettings: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-            Text("信用卡账单周期")
+        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+            Text("信用卡账单周期（可跳过）")
                 .font(.title3.weight(.semibold))
             Text(creditAccounts.isEmpty ? "你还没有信用卡账户，这一步可以跳过。" : "设置后会自动计算本期账单与还款日，并在到期前提醒你。")
                 .font(.caption)
@@ -229,19 +235,7 @@ struct OnboardingView: View {
                 .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5))
             }
         }
-    }
-
-    private var finish: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-            Text("准备好了")
-                .font(.title2.weight(.semibold))
-            Text("建议下一步：在「我的 → 对账」里填一次各账户的实际余额，把账面拉平。")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-            Text("之后每月 1 号会提醒你对账；账户超过 30 天没对账，首页会有提示。")
-                .font(.caption)
-                .foregroundStyle(.tertiary)
-        }
+        .padding(.top, Theme.Spacing.s)
     }
 
     private func bullet(_ index: String, _ text: String) -> some View {
@@ -290,7 +284,7 @@ struct OnboardingView: View {
             Button {
                 advance()
             } label: {
-                Text(step == 4 ? "开始记账" : "下一步")
+                Text(step == 2 ? "开始记账" : "下一步")
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
@@ -302,11 +296,10 @@ struct OnboardingView: View {
     private func advance() {
         if step == 1 {
             createAccounts()
+            step += 1
+            return
         }
         if step == 2 {
-            persistBalances()
-        }
-        if step == 4 {
             finishOnboarding()
             return
         }
