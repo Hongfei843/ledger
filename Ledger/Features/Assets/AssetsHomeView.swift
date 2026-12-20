@@ -105,6 +105,7 @@ struct AssetsHomeView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: Theme.Spacing.l) {
+                    pageHeader
                     netWorthCard
                     if !portfolio.positions.isEmpty {
                         investmentCard
@@ -112,10 +113,10 @@ struct AssetsHomeView: View {
                     accountsCard
                     liabilitiesCard
                     quickLinks
-                    Color.clear.frame(height: Theme.Layout.tabBarHeight + 20)
                 }
                 .padding(.horizontal, Theme.Spacing.l)
-                .padding(.vertical, Theme.Spacing.m)
+                .padding(.top, Theme.Spacing.s)
+                .padding(.bottom, Theme.Spacing.l)
             }
             .background(Theme.pageBackground)
             .ledgerTabBarClearance()
@@ -124,89 +125,73 @@ struct AssetsHomeView: View {
                 // 只写 if cachedTotals == nil 的话资产页会一直显示旧数。
                 cachedTotals = makeTotals()
             }
-            .navigationTitle("资产")
-            .navigationBarTitleDisplayMode(.inline)
-            .tint(Theme.accent)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    NavigationLink {
-                        AccountsView()
-                    } label: {
-                        Text("管理")
-                            .font(.system(size: 14, weight: .semibold))
-                            .toolbarCapsuleLabel()
-                    }
-                    .accessibilityLabel("管理账户")
-                }
+            .toolbar(.hidden, for: .navigationBar)
+        }
+    }
+
+    /// 与今天/统计一致的页面顶栏：大标题 + 副标题 + 44pt 圆形图标按钮。
+    private var pageHeader: some View {
+        LedgerPageHeader("资产", subtitle: "净资产、账户与负债") {
+            NavigationLink {
+                AccountsView()
+            } label: {
+                Image(systemName: "slider.horizontal.3")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Theme.accent)
+                    .frame(width: 44, height: 44)
+                    .background(Theme.cardBackground, in: Circle())
+                    .overlay(Circle().strokeBorder(Theme.divider.opacity(0.8), lineWidth: 0.5))
+                    .contentShape(Circle())
             }
+            .buttonStyle(PressableStyle())
+            .accessibilityLabel("管理账户")
         }
     }
 
     // MARK: - 净值
 
     private var netWorthCard: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.l) {
-            HStack {
-                Label("净资产", systemImage: "sparkles")
-                    .font(.system(size: 15, weight: .medium))
-                Spacer()
-                Text("资产 − 负债")
-                    .font(.system(size: 12, weight: .medium))
-            }
-            .foregroundStyle(.white.opacity(0.86))
+        HeroCard {
+            VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+                HeroCardHeader(eyebrow: "净资产", trailing: "资产 − 负债")
+                HeroAmountText(text: Money.format(netWorthMinor))
 
-            Text(Money.format(netWorthMinor))
-                .font(Theme.Fonts.amountXL)
-                .monospacedDigit()
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.52)
-
-            HStack(spacing: Theme.Spacing.xl) {
-                heroStat(title: "总资产", value: Money.format(assetTotalMinor))
-                heroStat(title: "总负债", value: Money.format(liabilityTotalMinor))
-                if portfolio.valueMinor > 0 {
-                    heroStat(title: "投资市值", value: Money.format(portfolio.valueMinor))
-                }
-            }
-
-            // 资产/负债占比条：一眼看出杠杆高低，比再摆两个数字直观
-            VStack(spacing: 5) {
-                GeometryReader { proxy in
-                    ZStack(alignment: .leading) {
-                        Capsule()
-                            .fill(.white.opacity(0.16))
-                        Capsule()
-                            .fill(.white.opacity(0.88))
-                            .frame(width: proxy.size.width * CGFloat(assetSharePercent) / 100)
+                HStack(spacing: Theme.Spacing.l) {
+                    HeroMetric(title: "总资产", value: Money.format(assetTotalMinor))
+                    HeroMetric(title: "总负债", value: Money.format(liabilityTotalMinor))
+                    if portfolio.valueMinor > 0 {
+                        HeroMetric(title: "投资市值", value: Money.format(portfolio.valueMinor))
                     }
                 }
-                .frame(height: 5)
-                HStack {
-                    Text("资产占比 \(assetSharePercent)%")
-                    Spacer()
-                    Text("负债占比 \(100 - assetSharePercent)%")
-                }
-                .font(.caption2)
-                .foregroundStyle(.white.opacity(0.70))
-                .monospacedDigit()
-            }
 
-            if loanOutstandingMinor > 0 {
-                Label("贷款按计划单列 \(Money.format(loanOutstandingMinor))，不重复计入", systemImage: "info.circle")
-                    .font(.caption2)
-                    .foregroundStyle(.white.opacity(0.72))
+                // 资产/负债占比条：一眼看出杠杆高低，比再摆两个数字直观
+                VStack(spacing: 6) {
+                    GeometryReader { proxy in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(.white.opacity(0.16))
+                            Capsule()
+                                .fill(.white.opacity(0.86))
+                                .frame(width: proxy.size.width * CGFloat(assetSharePercent) / 100)
+                        }
+                    }
+                    .frame(height: 5)
+                    HStack {
+                        Text("资产占比 \(assetSharePercent)%")
+                        Spacer()
+                        Text("负债占比 \(100 - assetSharePercent)%")
+                    }
+                    .font(Theme.Fonts.small)
+                    .foregroundStyle(.white.opacity(0.68))
+                    .monospacedDigit()
+                }
+
+                if loanOutstandingMinor > 0 {
+                    Label("贷款按计划单列 \(Money.format(loanOutstandingMinor))，不重复计入", systemImage: "info.circle")
+                        .font(Theme.Fonts.small)
+                        .foregroundStyle(.white.opacity(0.68))
+                }
             }
         }
-        .padding(Theme.Spacing.xl)
-        .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
-        .overlay(alignment: .topTrailing) {
-            Circle()
-                .fill(.white.opacity(0.07))
-                .frame(width: 150, height: 150)
-                .offset(x: 54, y: -64)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
     }
 
     /// 资产在「资产 + 负债」里的占比（4…100，避免为 0 时条不可见）
@@ -216,31 +201,16 @@ struct AssetsHomeView: View {
         return min(100, max(4, Int((Double(assetTotalMinor) / Double(total) * 100).rounded())))
     }
 
-    private func heroStat(title: String, value: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.white.opacity(0.80))
-            Text(value)
-                .font(.system(size: 15, weight: .semibold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.58)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
     // MARK: - 投资
 
     private var investmentCard: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s) {
             HStack {
-                Text("投资理财").font(.system(size: 17, weight: .semibold, design: .rounded))
+                Text("投资理财").font(Theme.Fonts.sectionTitle)
                 Spacer()
                 if let rate = portfolio.ratePercent {
                     Text(String(format: "%+.2f%%", rate))
-                        .font(.caption.weight(.semibold))
+                        .font(Theme.Fonts.smallStrong)
                         .foregroundStyle(rate >= 0 ? Theme.income : Theme.danger)
                 }
             }
@@ -259,8 +229,8 @@ struct AssetsHomeView: View {
                     Label("未填成本", systemImage: "questionmark.circle")
                 }
             }
-            .font(.caption2)
-            .foregroundStyle(.secondary)
+            .font(Theme.Fonts.small)
+            .foregroundStyle(Theme.textSecondary)
 
             ForEach(portfolio.positions, id: \.accountId) { position in
                 if let account = liveAccounts.first(where: { $0.id == position.accountId }) {
@@ -280,17 +250,12 @@ struct AssetsHomeView: View {
 
     private var accountsCard: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-            HStack {
-                Text("账户").font(.system(size: 17, weight: .semibold, design: .rounded))
-                Spacer()
-                Text("共 \(displayAccounts.count) 个")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.secondary)
-            }
+            LedgerSectionHeader(title: "账户", detail: "共 \(displayAccounts.count) 个")
+                .padding(.bottom, 2)
             if displayAccounts.isEmpty {
                 Text("还没有账户")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .font(Theme.Fonts.footnote)
+                    .foregroundStyle(Theme.textSecondary)
             }
             ForEach(Array(displayAccounts.enumerated()), id: \.element.id) { index, account in
                 NavigationLink {
@@ -301,7 +266,7 @@ struct AssetsHomeView: View {
                 .buttonStyle(.plain)
                 if index < displayAccounts.count - 1 {
                     Divider()
-                        .padding(.leading, 54)
+                        .padding(.leading, 52)
                 }
             }
         }
@@ -311,29 +276,28 @@ struct AssetsHomeView: View {
     private func accountRow(_ account: Account) -> some View {
         let balance = balances[account.id] ?? 0
         return HStack(spacing: Theme.Spacing.m) {
-            AccountMarkView(account: account, size: 44)
-            VStack(alignment: .leading, spacing: 3) {
+            AccountMarkView(account: account, size: 40)
+            VStack(alignment: .leading, spacing: 2) {
                 Text(account.displayName)
-                    .font(.system(size: 15, weight: .medium))
+                    .font(Theme.Fonts.rowTitle)
                     .lineLimit(1)
                 Text(accountSubtitle(account))
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
+                    .font(Theme.Fonts.small)
+                    .foregroundStyle(Theme.textSecondary)
                     .lineLimit(1)
             }
             Spacer(minLength: 8)
             Text(Money.format(balance))
-                .font(.system(size: 17, weight: .semibold, design: .rounded))
+                .font(Theme.Fonts.amountM)
                 .monospacedDigit()
-                .foregroundStyle(balance < 0 ? Theme.warning : .primary)
+                .foregroundStyle(.primary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             Image(systemName: "chevron.right")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(Color.primary.opacity(0.32))
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Theme.textTertiary)
         }
         .frame(minHeight: 54)
-        .padding(.vertical, 3)
         .contentShape(Rectangle())
     }
 
@@ -360,8 +324,10 @@ struct AssetsHomeView: View {
     // MARK: - 负债
 
     private var liabilitiesCard: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-            Text("负债与往来").font(.system(size: 17, weight: .semibold, design: .rounded))
+        VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+            Text("负债与往来")
+                .font(Theme.Fonts.sectionTitle)
+                .padding(.bottom, 2)
 
             NavigationLink {
                 LoanListView()
@@ -402,18 +368,20 @@ struct AssetsHomeView: View {
                 DebtListView()
             } label: {
                 HStack(spacing: Theme.Spacing.m) {
-                    LedgerIconTile(symbol: "arrow.left.arrow.right", size: 30, symbolSize: 13)
+                    LedgerIconTile(symbol: "arrow.left.arrow.right", size: 36, symbolSize: 15)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("借入借出").font(.subheadline)
+                        Text("借入借出").font(Theme.Fonts.rowTitle)
                         Text("应收 \(Money.format(debtSummary.receivable)) · 应付 \(Money.format(debtSummary.payable))")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .font(Theme.Fonts.small)
+                            .foregroundStyle(Theme.textSecondary)
                     }
                     Spacer()
                     Image(systemName: "chevron.right")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.tertiary)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Theme.textTertiary)
                 }
+                .frame(minHeight: 50)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
         }
@@ -422,50 +390,62 @@ struct AssetsHomeView: View {
 
     private func liabilityRow(title: String, detail: String, amount: Int64, icon: String) -> some View {
         HStack(spacing: Theme.Spacing.m) {
-            LedgerIconTile(symbol: icon, size: 30, symbolSize: 13)
+            LedgerIconTile(symbol: icon, size: 36, symbolSize: 15)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.subheadline)
-                Text(detail).font(.caption2).foregroundStyle(.secondary)
+                Text(title).font(Theme.Fonts.rowTitle)
+                Text(detail).font(Theme.Fonts.small).foregroundStyle(Theme.textSecondary)
             }
             Spacer()
             Text(Money.format(amount))
                 .font(Theme.Fonts.amountM)
                 .monospacedDigit()
-                .foregroundStyle(amount > 0 ? .primary : .secondary)
+                .foregroundStyle(amount > 0 ? .primary : Theme.textTertiary)
             Image(systemName: "chevron.right")
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(.tertiary)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Theme.textTertiary)
         }
+        .frame(minHeight: 50)
         .contentShape(Rectangle())
     }
 
     // MARK: - 快捷入口
 
     private var quickLinks: some View {
-        HStack(spacing: Theme.Spacing.m) {
+        HStack(spacing: 0) {
             quickLink(title: "资产总览", icon: "chart.line.uptrend.xyaxis", destination: AnyView(AssetOverviewView()))
+            quickDivider
             quickLink(title: "资金计划", icon: "calendar.badge.clock", destination: AnyView(CashFlowPlanView()))
+            quickDivider
             quickLink(title: "对账", icon: "checklist", destination: AnyView(ReconciliationView()))
         }
+        .padding(.vertical, Theme.Spacing.s)
+        .cardStyle()
+    }
+
+    private var quickDivider: some View {
+        Rectangle()
+            .fill(Theme.divider)
+            .frame(width: 0.5, height: 28)
     }
 
     private func quickLink(title: String, icon: String, destination: AnyView) -> some View {
         NavigationLink {
             destination
         } label: {
-            VStack(spacing: Theme.Spacing.s) {
+            VStack(spacing: 6) {
                 Image(systemName: icon)
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: 19, weight: .medium))
                     .foregroundStyle(Theme.accent)
-                    .frame(width: 34, height: 34)
-                    .background(Theme.accent.opacity(0.11), in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
+                    .frame(height: 24)
                 Text(title)
-                    .font(.caption.weight(.medium))
+                    .font(Theme.Fonts.smallStrong)
                     .foregroundStyle(.primary)
+                    .lineLimit(1)
             }
             .frame(maxWidth: .infinity)
-            .cardStyle(radius: Theme.Radius.button, padding: Theme.Spacing.m)
+            .frame(minHeight: 56)
+            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableStyle())
     }
 }

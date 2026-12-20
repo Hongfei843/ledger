@@ -91,7 +91,7 @@ struct LedgerAmount: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: size, weight: weight, design: .rounded))
+            .font(.system(size: size, weight: weight))
             .monospacedDigit()
             .foregroundStyle(color)
     }

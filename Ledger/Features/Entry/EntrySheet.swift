@@ -82,6 +82,7 @@ struct EntrySheet: View {
     @State private var templateName = ""
     @State private var saveError: String?
     @State private var showAddAccount = false
+    @State private var showAccountPicker = false
     @State private var accountUsage: [UUID: Int] = [:]
     @State private var balanceCache: [UUID: Int64] = [:]
     @State private var showAddDetectedAccount = false
@@ -124,6 +125,70 @@ struct EntrySheet: View {
         _occurredAt = State(initialValue: editingTxn?.occurredAt ?? prefill?.occurredAt ?? Date())
         _isReimbursable = State(initialValue: editingTxn?.isReimbursable ?? false)
         _ocrHint = State(initialValue: editingTxn == nil ? prefill?.hint : nil)
+    }
+
+    // MARK: - 顶栏
+
+    /// 自绘顶栏：取消 + 居中标题 + 两个 44pt 线性图标，单层、不带系统玻璃胶囊。
+    private var entryHeader: some View {
+        ZStack {
+            Text(editingTxn == nil ? "记一笔" : "编辑")
+                .font(Theme.Fonts.cardTitle)
+                .foregroundStyle(.primary)
+                .allowsHitTesting(false)
+
+            HStack(spacing: 0) {
+                Button {
+                    dismiss()
+                } label: {
+                    Text("取消")
+                        .font(Theme.Fonts.body)
+                        .foregroundStyle(Theme.textSecondary)
+                        .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                Spacer()
+
+                PhotosPicker(selection: $photoItem, matching: .images, photoLibrary: .shared()) {
+                    ZStack {
+                        if isRecognizing {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Image(systemName: "text.viewfinder")
+                                .font(.system(size: 18, weight: .medium))
+                                .foregroundStyle(Theme.accent)
+                        }
+                    }
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityLabel("从截图识别")
+
+                Menu {
+                    Button {
+                        templateName = defaultTemplateName()
+                        showSaveTemplate = true
+                    } label: {
+                        Label("保存为常用组合", systemImage: "bolt.badge.plus")
+                    }
+                    Divider()
+                    Toggle(isOn: $keepGoingAfterSave) {
+                        Label("连续记账", systemImage: "repeat")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(Theme.accent)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("更多")
+            }
+        }
+        .frame(height: 48)
+        .padding(.horizontal, Theme.Spacing.m)
     }
 
     // MARK: - 数据
@@ -208,9 +273,75 @@ struct EntrySheet: View {
         filteredCategories.first { $0.id == selectedCategoryId }
     }
 
+    private var selectedAccountName: String {
+        filteredAccounts.first { $0.id == selectedAccountId }?.name ?? "选择账户"
+    }
+
     private var amountCardSubtitle: String {
-        let accountName = filteredAccounts.first { $0.id == selectedAccountId }?.name ?? "选择账户"
-        return "\(accountName) · \(DateFormatter.ledgerShort.string(from: occurredAt))"
+        "\(selectedAccountName) · \(DateFormatter.ledgerShort.string(from: occurredAt))"
+    }
+
+    /// 账户选择面板：代替横滑胶囊条，所有账户一屏列清，点一下即选。
+    private var accountPickerSheet: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                HStack(spacing: Theme.Spacing.m) {
+                    Text("选择账户")
+                        .font(Theme.Fonts.sectionTitle)
+                    Spacer()
+                    LedgerIconButton(systemName: "xmark", label: "关闭账户选择") {
+                        showAccountPicker = false
+                    }
+                }
+                .padding(.horizontal, Theme.Spacing.l)
+                .frame(height: 56)
+
+                List {
+                    ForEach(filteredAccounts, id: \.id) { account in
+                        Button {
+                            selectedAccountId = account.id
+                            showAccountPicker = false
+                            Haptics.selection()
+                        } label: {
+                            HStack(spacing: Theme.Spacing.m) {
+                                BankMarkView(
+                                    bankId: account.bankId,
+                                    fallbackEmoji: account.iconEmoji,
+                                    fallbackColorHex: account.colorHex,
+                                    accountType: account.type,
+                                    size: 36
+                                )
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(account.displayName)
+                                        .font(Theme.Fonts.body)
+                                        .foregroundStyle(.primary)
+                                        .lineLimit(1)
+                                    Text(account.type.displayName)
+                                        .font(Theme.Fonts.small)
+                                        .foregroundStyle(Theme.textSecondary)
+                                }
+                                Spacer(minLength: Theme.Spacing.s)
+                                if selectedAccountId == account.id {
+                                    Image(systemName: "checkmark")
+                                        .font(.system(size: 15, weight: .semibold))
+                                        .foregroundStyle(Theme.accent)
+                                }
+                            }
+                            .frame(minHeight: 48)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .listRowBackground(Theme.cardBackground)
+                    }
+                }
+                .listStyle(.insetGrouped)
+                .scrollContentBackground(.hidden)
+            }
+            .background { Theme.pageBackground.ignoresSafeArea() }
+            .toolbar(.hidden, for: .navigationBar)
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 
     private var canSave: Bool {
@@ -228,6 +359,7 @@ struct EntrySheet: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
+                entryHeader
                 typePicker
 
                 if editingTxn == nil, let detected = detectedPaymentDraft, detectedMatchedAccount == nil {
@@ -254,48 +386,18 @@ struct EntrySheet: View {
                     Spacer(minLength: 0)
                     bottomBar
                 } else {
-                    accountStrip
                     if !activeTemplates.isEmpty { templateStrip }
-                    categoryGrid
+                    categoryScroll
                     quickDateBar
                     inputRow
                     bottomBar
                 }
             }
+            .background { Theme.pageBackground.ignoresSafeArea() }
             .interactiveDismissDisabled(true)
-            .background(Theme.pageBackground)
-            .navigationTitle(editingTxn == nil ? "记一笔" : "编辑")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    PhotosPicker(selection: $photoItem, matching: .images, photoLibrary: .shared()) {
-                        if isRecognizing {
-                            ProgressView()
-                        } else {
-                            Image(systemName: "text.viewfinder")
-                        }
-                    }
-                    .accessibilityLabel("从截图识别")
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Button {
-                            templateName = defaultTemplateName()
-                            showSaveTemplate = true
-                        } label: {
-                            Label("保存为常用组合", systemImage: "bolt.badge.plus")
-                        }
-                        Divider()
-                        Toggle(isOn: $keepGoingAfterSave) {
-                            Label("连续记账", systemImage: "repeat")
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
-                    }
-                }
+            .toolbar(.hidden, for: .navigationBar)
+            .sheet(isPresented: $showAccountPicker) {
+                accountPickerSheet
             }
             .onChange(of: photoItem) { _, item in
                 guard let item else { return }
@@ -349,15 +451,51 @@ struct EntrySheet: View {
         }
     }
 
-    private var typePicker: some View {
-        Picker("类型", selection: $selectedType) {
-            Text("支出").tag(TxnType.expense)
-            Text("收入").tag(TxnType.income)
-            Text("转账").tag(TxnType.transfer)
+    private func typeTitle(_ type: TxnType) -> String {
+        switch type {
+        case .expense: return "支出"
+        case .income: return "收入"
+        case .transfer: return "转账"
         }
-        .pickerStyle(.segmented)
+    }
+
+    private func selectType(_ type: TxnType) {
+        guard selectedType != type else { return }
+        Haptics.selection()
+        selectedType = type
+    }
+
+    /// 自绘三段切换：与统计页口径切换共用同一套「浅底 + 选中卡片」语言，
+    /// 不用系统 segmented 的灰底，深色下更干净。
+    private var typePicker: some View {
+        HStack(spacing: 2) {
+            ForEach([TxnType.expense, .income, .transfer], id: \.self) { type in
+                let selected = selectedType == type
+                Button {
+                    selectType(type)
+                } label: {
+                    Text(typeTitle(type))
+                        .font(.system(size: 14, weight: selected ? .semibold : .regular))
+                        .foregroundStyle(selected ? Theme.accent : Theme.textSecondary)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 38)
+                        .background {
+                            if selected {
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .fill(Theme.cardBackground)
+                                    .shadow(color: .black.opacity(0.06), radius: 4, y: 1)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .padding(3)
+        .background(Theme.subtleBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
         .padding(.horizontal, Theme.Spacing.l)
-        .padding(.top, Theme.Spacing.s)
+        .padding(.top, Theme.Spacing.xs)
         .padding(.bottom, Theme.Spacing.xs)
         .onChange(of: selectedType) { _, _ in
             // 只在当前分类不适用新类型时才重置，套用「常用组合」时不会被覆盖
@@ -386,7 +524,7 @@ struct EntrySheet: View {
         }
     }
 
-    /// 金额卡：分类 + 账户/日期 + 大金额挤在同一行，把纵向空间让给分类网格。
+    /// 金额卡：分类 + 可选账户 + 大金额同卡，账户点开就是完整列表，不再有横滑条。
     private var amountCard: some View {
         HStack(alignment: .center, spacing: Theme.Spacing.m) {
             if selectedType == .transfer {
@@ -397,12 +535,34 @@ struct EntrySheet: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(selectedType == .transfer ? "转账" : (selectedCategory?.name ?? "选择分类"))
-                    .font(.system(size: 16, weight: .semibold, design: .rounded))
+                    .font(Theme.Fonts.cardTitle)
+                    .foregroundStyle(.primary)
                     .lineLimit(1)
-                Text(amountCardSubtitle)
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                if selectedType == .transfer {
+                    Text(amountCardSubtitle)
+                        .font(Theme.Fonts.footnote)
+                        .foregroundStyle(Theme.textSecondary)
+                        .lineLimit(1)
+                } else {
+                    Button {
+                        Haptics.selection()
+                        showAccountPicker = true
+                    } label: {
+                        HStack(spacing: 3) {
+                            Text(selectedAccountName)
+                                .font(Theme.Fonts.footnote)
+                                .foregroundStyle(Theme.textSecondary)
+                                .lineLimit(1)
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundStyle(Theme.textTertiary)
+                        }
+                        .frame(minHeight: 28)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("选择账户，当前 \(selectedAccountName)")
+                }
             }
 
             Spacer(minLength: Theme.Spacing.s)
@@ -410,10 +570,11 @@ struct EntrySheet: View {
             VStack(alignment: .trailing, spacing: 0) {
                 HStack(alignment: .firstTextBaseline, spacing: 2) {
                     Text(Money.symbol)
-                        .font(Theme.Fonts.amount(17, weight: .medium))
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 17, weight: .medium))
+                        .foregroundStyle(Theme.textSecondary)
                     Text(amountText)
-                        .font(Theme.Fonts.amount(34, weight: .semibold))
+                        .font(.system(size: 34, weight: .bold))
+                        .foregroundStyle(.primary)
                         .monospacedDigit()
                         .lineLimit(1)
                         .minimumScaleFactor(0.5)
@@ -421,23 +582,23 @@ struct EntrySheet: View {
                 }
                 if !expressionHint.isEmpty {
                     Text(expressionHint)
-                        .font(.caption2.weight(.medium))
+                        .font(Theme.Fonts.micro)
                         .foregroundStyle(Theme.accent)
                         .monospacedDigit()
                 } else if let ocrHint {
                     Label(ocrHint, systemImage: "sparkles")
-                        .font(.caption2)
+                        .font(Theme.Fonts.micro)
                         .foregroundStyle(Theme.warning)
                         .lineLimit(1)
                 }
             }
         }
-        .padding(.horizontal, Theme.Spacing.m)
-        .padding(.vertical, 9)
-        .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+        .padding(.horizontal, Theme.Spacing.l)
+        .padding(.vertical, Theme.Spacing.m)
+        .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5)
+            RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+                .strokeBorder(Theme.divider.opacity(0.8), lineWidth: 0.5)
         )
         .padding(.horizontal, Theme.Spacing.l)
         .padding(.top, Theme.Spacing.s)
@@ -475,41 +636,24 @@ struct EntrySheet: View {
         .padding(.bottom, Theme.Spacing.xs)
     }
 
-    /// 分类区：「常用」常驻一行（5–6 个，整行放下、不横滑），下面是「全部」网格。
-    /// 两块共用同一套列宽与列数，保证列对齐；常用只取「每行格数」个，刚好一行。
-    private var categoryGrid: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-            if !frequentCategories.isEmpty {
-                sectionTitle("常用")
-                    .padding(.horizontal, Theme.Spacing.l)
-                categoryGridContent(frequentCategories)
-                    .padding(.horizontal, Theme.Spacing.l)
-            }
-            if !remainingCategories.isEmpty {
-                sectionTitle("全部")
-                    .padding(.horizontal, Theme.Spacing.l)
-                ScrollView(showsIndicators: false) {
-                    categoryGridContent(remainingCategories)
-                        .padding(.horizontal, Theme.Spacing.l)
-                        .padding(.bottom, Theme.Spacing.xs)
+    /// 分类区：常用与全部放在同一个滚动容器里连续滚动，不再切成两个区域；
+    /// 去掉渐隐遮罩，滚到底时最后一排完整可见，不再出现半截图标的重影。
+    private var categoryScroll: some View {
+        ScrollView(showsIndicators: false) {
+            LazyVStack(alignment: .leading, spacing: Theme.Spacing.s) {
+                if !frequentCategories.isEmpty {
+                    sectionTitle("常用")
+                    categoryGridContent(frequentCategories)
                 }
-                .scrollBounceBehavior(.basedOnSize)
-                .frame(maxHeight: .infinity)
-                // 底部渐隐：被裁掉的半行分类看起来是「还能往下滑」，而不是像画坏了。
-                // 渐隐提前到 0.62 起：原来 0.78 才开始淡，第三行图标会以全饱和色出现半截，
-                // 视觉上像多出一排「重影」，比直接裁掉更脏。
-                .mask(
-                    LinearGradient(
-                        stops: [
-                            .init(color: .black, location: 0),
-                            .init(color: .black, location: 0.62),
-                            .init(color: .clear, location: 0.94)
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
+                if !remainingCategories.isEmpty {
+                    sectionTitle("全部")
+                        .padding(.top, Theme.Spacing.xs)
+                    categoryGridContent(remainingCategories)
+                }
             }
+            .padding(.horizontal, Theme.Spacing.l)
+            .padding(.top, Theme.Spacing.xs)
+            .padding(.bottom, Theme.Spacing.m)
         }
         .frame(maxHeight: .infinity)
         .background {
@@ -546,13 +690,13 @@ struct EntrySheet: View {
 
     private func sectionTitle(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(.secondary)
-            .padding(.top, 4)
+            .font(Theme.Fonts.sectionLabel)
+            .foregroundStyle(Theme.textSecondary)
+            .padding(.leading, Theme.Spacing.xs)
     }
 
     private func categoryGridContent(_ items: [Category]) -> some View {
-        LazyVGrid(columns: categoryColumns, alignment: .leading, spacing: 4) {
+        LazyVGrid(columns: categoryColumns, alignment: .leading, spacing: 6) {
             ForEach(items, id: \.id) { category in
                 categoryCell(category)
             }
@@ -580,7 +724,7 @@ struct EntrySheet: View {
             selectedCategoryId = category.id
             Haptics.selection()
         } label: {
-            VStack(spacing: 4) {
+            VStack(spacing: 5) {
                 CategoryIconView(category: category, size: 42)
                     .overlay(
                         RoundedRectangle(cornerRadius: 42 * 0.32, style: .continuous)
@@ -588,31 +732,35 @@ struct EntrySheet: View {
                     )
                 Text(category.name)
                     .font(.system(size: 12, weight: selected ? .semibold : .regular))
-                    .foregroundStyle(selected ? Theme.accent : .secondary)
+                    .foregroundStyle(selected ? Theme.accent : Theme.textSecondary)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .minimumScaleFactor(0.82)
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 3)
-            .background(selected ? Theme.accent.opacity(0.07) : Color.clear, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
+            .frame(height: 66)
+            .contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle())
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private var transferSection: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-            accountGroup(title: "转出账户", accounts: filteredAccounts, selection: $selectedAccountId)
-            accountGroup(title: "转入账户", accounts: transferTargets, selection: $counterAccountId)
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+                accountGroup(title: "转出账户", accounts: filteredAccounts, selection: $selectedAccountId)
+                accountGroup(title: "转入账户", accounts: transferTargets, selection: $counterAccountId)
+            }
+            .padding(.horizontal, Theme.Spacing.l)
+            .padding(.vertical, Theme.Spacing.m)
         }
-        .padding(.horizontal, Theme.Spacing.l)
-        .padding(.vertical, Theme.Spacing.m)
+        .frame(maxHeight: .infinity)
     }
 
     private func accountGroup(title: String, accounts list: [Account], selection: Binding<UUID?>) -> some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
             Text(title)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .font(Theme.Fonts.footnote)
+                .foregroundStyle(Theme.textSecondary)
             ChipFlowLayout(spacing: Theme.Spacing.s, lineSpacing: Theme.Spacing.xs) {
                 ForEach(list, id: \.id) { account in
                     accountChip(account, selection: selection)
@@ -621,21 +769,7 @@ struct EntrySheet: View {
         }
     }
 
-    /// 账户条：单行横向滑动，把纵向空间留给分类与键盘；按记账笔数排序在 baseAccounts 里已完成。
-    private var accountStrip: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: Theme.Spacing.s) {
-                ForEach(filteredAccounts, id: \.id) { account in
-                    accountChip(account, selection: $selectedAccountId)
-                }
-            }
-            .padding(.horizontal, Theme.Spacing.l)
-            .padding(.vertical, 2)
-        }
-        .padding(.top, Theme.Spacing.xs)
-    }
-
-    /// 账户 chip：只显示账户名（余额在资产页看，这里多一行会把一行挤成两个）。
+    /// 账户 chip：转账页沿用，普通记账的账户已改到金额卡内点开完整列表选择。
     private func accountChip(_ account: Account, selection: Binding<UUID?>) -> some View {
         let selected = selection.wrappedValue == account.id
         return Button {
@@ -655,8 +789,8 @@ struct EntrySheet: View {
                     .lineLimit(1)
                 if account.type.isLiability {
                     Text("负债")
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(selected ? .white.opacity(0.78) : .secondary)
+                        .font(Theme.Fonts.micro)
+                        .foregroundStyle(selected ? .white.opacity(0.78) : Theme.textSecondary)
                 }
             }
             .padding(.horizontal, 12)
@@ -709,7 +843,7 @@ struct EntrySheet: View {
         HStack(spacing: 8) {
             if selectedType != .transfer {
                 TextField("商家 / 对方", text: $payee)
-                    .font(.system(size: 14))
+                    .font(Theme.Fonts.callout)
                     .padding(.horizontal, 10)
                     .frame(height: 44)
                     .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
@@ -720,7 +854,7 @@ struct EntrySheet: View {
             }
 
             TextField("备注", text: $note)
-                .font(.system(size: 14))
+                .font(Theme.Fonts.callout)
                 .padding(.horizontal, 10)
                 .frame(height: 44)
                 .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
@@ -825,7 +959,7 @@ struct EntrySheet: View {
         } label: {
             Text(title)
                 .font(.system(size: 13, weight: selected ? .semibold : .medium))
-                .padding(.horizontal, 12)
+                .padding(.horizontal, 14)
                 .frame(minHeight: 44)
                 .background(selected ? Theme.accentSolid : Theme.cardBackground, in: Capsule())
                 .overlay {
@@ -852,7 +986,7 @@ struct EntrySheet: View {
             )
             Button(action: save) {
                 Text(canSave ? "保存 \(Money.format(effectiveAmountMinor))" : "输入金额后保存")
-                    .font(.system(size: 17, weight: .semibold, design: .rounded))
+                    .font(.system(size: 16, weight: .semibold))
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: 50)
                     .background(canSave ? Theme.accentSolid : Theme.subtleBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
@@ -886,13 +1020,13 @@ struct EntrySheet: View {
                     } label: {
                         HStack(spacing: 4) {
                             Image(systemName: "bolt.fill")
-                                .font(.system(size: 9))
+                                .font(.system(size: 11, weight: .semibold))
                             Text(template.name)
-                                .font(.caption2)
+                                .font(Theme.Fonts.small)
                                 .lineLimit(1)
                             if let amount = template.amountMinor, amount > 0 {
                                 Text(Money.format(amount))
-                                    .font(.caption2.weight(.medium))
+                                    .font(Theme.Fonts.smallStrong)
                                     .monospacedDigit()
                             }
                         }

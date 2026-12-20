@@ -39,170 +39,130 @@ struct SettingsView: View {
         return "\(version) (\(build))"
     }
 
+    private var iconStyleDisplayName: String {
+        IconStyle(rawValue: iconStyle)?.displayName ?? IconStyle.symbol.displayName
+    }
+
+    private func gridColumns(_ count: Int) -> [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: Theme.Spacing.xs), count: max(count, 1))
+    }
+
     var body: some View {
         NavigationStack {
-            List {
-                Section {
+            ScrollView {
+                VStack(alignment: .leading, spacing: Theme.Spacing.xl) {
+                    settingsHeader
                     brandRow
-                        .listRowBackground(Color.clear)
-                }
 
-                Section("记账与预算") {
-                    settingsLink("账本管理", systemImage: "books.vertical") { BookManageView() }
-                    settingsLink("分类管理", systemImage: "square.grid.2x2") { CategoryManageView() }
-                    settingsLink("常用组合", systemImage: "bolt") { QuickTemplateListView() }
-                    settingsLink("周期记账", systemImage: "repeat") { RecurringListView() }
-                    settingsLink("预算", systemImage: "gauge.with.dots.needle.50percent") { BudgetView() }
-                }
-
-                Section("导入与核对") {
-                    settingsLink("截图记账", systemImage: "text.viewfinder") { ScreenshotGuideView() }
-                    settingsLink("导入账单", systemImage: "square.and.arrow.down") { ImportView() }
-                    settingsLink("账单比对", systemImage: "checklist") { BillCompareView() }
-                }
-
-                Section("资产与计划") {
-                    settingsLink("资金计划", systemImage: "calendar") { CashFlowPlanView() }
-                    settingsLink("对账", systemImage: "checkmark.circle") { ReconciliationView() }
-                    settingsLink("借入借出", systemImage: "arrow.left.arrow.right") { DebtListView() }
-                }
-
-                Section("数据") {
-                    metricsRow
-                        .listRowSeparator(.hidden)
-                    settingsLink("数据健康", systemImage: "heart.text.square") { DataHealthView() }
-                    settingsLink("导出分析包", systemImage: "square.and.arrow.up") { ExportView() }
-                    settingsLink("备份与恢复", systemImage: "externaldrive") { BackupRestoreView() }
-                    settingsLink("回收站", systemImage: "trash") { TrashView() }
-                }
-
-                Section("偏好") {
-                    Picker("分类图标", selection: $iconStyle) {
-                        ForEach(IconStyle.allCases) { style in
-                            Text(style.displayName).tag(style.rawValue)
-                        }
+                    gridSection("记账与预算", columns: 5) {
+                        settingsTile("账本管理", systemImage: "books.vertical") { BookManageView() }
+                        settingsTile("分类管理", systemImage: "square.grid.2x2") { CategoryManageView() }
+                        settingsTile("常用组合", systemImage: "bolt") { QuickTemplateListView() }
+                        settingsTile("周期记账", systemImage: "repeat") { RecurringListView() }
+                        settingsTile("预算", systemImage: "gauge.with.dots.needle.50percent") { BudgetView() }
                     }
 
-                    HStack {
-                        Text("主题色")
-                        Spacer(minLength: Theme.Spacing.s)
-                        HStack(spacing: 2) {
-                            ForEach(Theme.presets) { preset in
-                                themeDot(preset)
-                            }
-                        }
+                    gridSection("导入与核对", columns: 3) {
+                        settingsTile("截图记账", systemImage: "text.viewfinder") { ScreenshotGuideView() }
+                        settingsTile("导入账单", systemImage: "square.and.arrow.down") { ImportView() }
+                        settingsTile("账单比对", systemImage: "checklist") { BillCompareView() }
                     }
 
-                    Toggle("还款提醒", isOn: $remindersEnabled)
-                        .onChange(of: remindersEnabled) { _, enabled in
-                            Task {
-                                if enabled {
-                                    let granted = await NotificationService.requestAuthorization()
-                                    if !granted {
-                                        remindersEnabled = false
-                                        return
-                                    }
-                                }
-                                NotificationService.reschedule(
-                                    loans: loans,
-                                    items: scheduleItems,
-                                    accounts: accounts,
-                                    rules: recurringRules
-                                )
-                            }
-                        }
-
-                    Toggle("触感反馈", isOn: $hapticsEnabled)
-                        .accessibilityHint("关闭后记账、保存、删除等操作不再震动")
-
-                    Toggle("面容 ID / 密码锁", isOn: $lockEnabled)
-                        .onChange(of: lockEnabled) { _, enabled in
-                            Task {
-                                if enabled {
-                                    let ok = await BiometricLock.authenticate(reason: "开启应用锁")
-                                    if !ok {
-                                        await MainActor.run { lockEnabled = false }
-                                    }
-                                }
-                                // 锁开关变化后按脱敏口径重排通知，避免旧的含金额通知残留。
-                                NotificationService.reschedule(context: modelContext)
-                            }
-                        }
-                }
-
-                Section {
-                    NavigationLink {
-                        ResetDataView()
-                    } label: {
-                        Label("初始化数据", systemImage: "arrow.counterclockwise")
-                            .foregroundStyle(Theme.danger)
+                    gridSection("资产与计划", columns: 3) {
+                        settingsTile("资金计划", systemImage: "calendar") { CashFlowPlanView() }
+                        settingsTile("对账", systemImage: "checkmark.circle") { ReconciliationView() }
+                        settingsTile("借入借出", systemImage: "arrow.left.arrow.right") { DebtListView() }
                     }
-                } header: {
-                    Text("维护")
-                } footer: {
-                    Text("提醒包含：贷款与信用卡到期、账单日次日登记、每月 1 号对账、每周日备份；全部本地通知，不联网。开启「面容 ID / 密码锁」后，每次从后台回来都需要验证。")
-                        .font(.system(size: 12))
-                }
 
-                Section {
-                    LabeledContent("版本", value: appVersionText)
-                    LabeledContent("数据存储", value: "仅本机，不上传")
-                } header: {
-                    Text("关于")
-                } footer: {
-                    Text("全部数据保存在本机，不联网、无广告、无跟踪。")
-                        .font(.system(size: 12))
+                    dataSection
+                    preferencesSection
+                    maintenanceSection
+                    aboutSection
                 }
+                .padding(.horizontal, Theme.Spacing.l)
+                .padding(.top, Theme.Spacing.s)
+                .padding(.bottom, Theme.Spacing.xxl)
             }
-            .listStyle(.insetGrouped)
-            .scrollContentBackground(.hidden)
-            .background(Theme.pageBackground)
-            .contentMargins(.top, 0, for: .scrollContent)
-            .listSectionSpacing(Theme.Layout.sectionSpacing)
+            .background { Theme.pageBackground.ignoresSafeArea() }
             .navigationTitle("设置")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                if showsCloseButton {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Button("关闭") { dismiss() }
-                    }
-                }
-            }
+            .toolbar(.hidden, for: .navigationBar)
         }
     }
 
-    // MARK: - 品牌区
+    // MARK: - 顶栏与品牌
 
-    /// 品牌区只做「身份 + 数据在哪」的交代，一行高度，不再占掉小半屏。
+    private var settingsHeader: some View {
+        HStack(alignment: .center) {
+            Text("设置")
+                .font(Theme.Fonts.pageTitle)
+            Spacer()
+            if showsCloseButton {
+                Button {
+                    Haptics.tap()
+                    dismiss()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .frame(width: 44, height: 44)
+                        .background(Theme.cardBackground, in: Circle())
+                        .overlay(Circle().strokeBorder(Theme.divider.opacity(0.8), lineWidth: 0.5))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(PressableStyle())
+                .accessibilityLabel("关闭设置")
+            }
+        }
+        .frame(minHeight: 52)
+    }
+
+    /// 品牌区只做「身份 + 数据在哪」的交代，一行高度，不占半屏。
     private var brandRow: some View {
         HStack(spacing: Theme.Spacing.m) {
             Image(systemName: "banknote.fill")
-                .font(.system(size: 20, weight: .semibold))
+                .font(.system(size: 19, weight: .semibold))
                 .foregroundStyle(.white)
-                .frame(width: 46, height: 46)
+                .frame(width: 44, height: 44)
                 .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
-                .shadow(color: .black.opacity(0.08), radius: 8, y: 3)
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text("轻账")
-                    .font(.system(size: 21, weight: .bold, design: .rounded))
+                    .font(.system(size: 20, weight: .bold))
                 Text("把每一笔记成确定性")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .font(Theme.Fonts.small)
+                    .foregroundStyle(Theme.textSecondary)
             }
-            Spacer()
+            Spacer(minLength: Theme.Spacing.s)
             Label("本机私密", systemImage: "lock.shield")
-                .font(.system(size: 12, weight: .semibold))
+                .font(Theme.Fonts.micro)
                 .foregroundStyle(Theme.accent)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(Theme.accent.opacity(0.11), in: Capsule())
+                .padding(.horizontal, 9)
+                .frame(minHeight: 28)
+                .background(Theme.accent.opacity(0.10), in: Capsule())
         }
-        .padding(.vertical, 4)
+        .padding(.horizontal, Theme.Spacing.xs)
     }
 
-    // MARK: - 统一列表行
+    // MARK: - 紧凑网格分区
 
-    private func settingsLink<Destination: View>(
+    private func gridSection<Content: View>(
+        _ title: String,
+        columns: Int,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+            Text(title)
+                .font(Theme.Fonts.sectionLabel)
+                .foregroundStyle(Theme.textSecondary)
+                .padding(.leading, Theme.Spacing.xs)
+            LazyVGrid(columns: gridColumns(columns), spacing: Theme.Spacing.s) {
+                content()
+            }
+            .padding(Theme.Spacing.s)
+            .cardStyle()
+        }
+    }
+
+    private func settingsTile<Destination: View>(
         _ title: String,
         systemImage: String,
         @ViewBuilder destination: @escaping () -> Destination
@@ -210,46 +170,265 @@ struct SettingsView: View {
         NavigationLink {
             destination()
         } label: {
-            HStack(spacing: Theme.Spacing.m) {
+            VStack(spacing: 6) {
                 Image(systemName: systemImage)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: 17, weight: .medium))
                     .foregroundStyle(Theme.accent)
-                    .frame(width: 32, height: 32)
-                    .background(Theme.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .frame(width: 40, height: 40)
+                    .background(Theme.accent.opacity(0.09), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 Text(title)
-                    .font(.system(size: 15, weight: .medium))
+                    .font(Theme.Fonts.small)
                     .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.82)
             }
-            .frame(minHeight: 44)
+            .frame(maxWidth: .infinity)
+            .frame(minHeight: 68)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(PressableStyle())
     }
 
-    // MARK: - 数据概览
+    // MARK: - 数据
+
+    private var dataSection: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+            Text("数据")
+                .font(Theme.Fonts.sectionLabel)
+                .foregroundStyle(Theme.textSecondary)
+                .padding(.leading, Theme.Spacing.xs)
+
+            VStack(spacing: 0) {
+                metricsRow
+                    .padding(.horizontal, Theme.Spacing.l)
+                    .padding(.top, Theme.Spacing.m)
+                    .padding(.bottom, Theme.Spacing.s)
+                Divider().padding(.leading, Theme.Spacing.l)
+                LazyVGrid(columns: gridColumns(4), spacing: Theme.Spacing.s) {
+                    settingsTile("数据健康", systemImage: "heart.text.square") { DataHealthView() }
+                    settingsTile("导出分析包", systemImage: "square.and.arrow.up") { ExportView() }
+                    settingsTile("备份与恢复", systemImage: "externaldrive") { BackupRestoreView() }
+                    settingsTile("回收站", systemImage: "trash") { TrashView() }
+                }
+                .padding(Theme.Spacing.s)
+            }
+            .cardStyle()
+        }
+    }
 
     private var metricsRow: some View {
         HStack(spacing: Theme.Spacing.l) {
             settingsMetric(title: "有效流水", value: "\(liveTxns.count)", unit: "笔")
-            Divider().frame(height: 30)
+            Divider().frame(height: 28)
             settingsMetric(title: "当前账户", value: "\(liveAccounts.count)", unit: "个")
         }
-        .padding(.vertical, Theme.Spacing.xs)
     }
 
     private func settingsMetric(title: String, value: String, unit: String) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 2) {
             Text(title)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.secondary)
+                .font(Theme.Fonts.small)
+                .foregroundStyle(Theme.textSecondary)
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(value)
-                    .font(.system(size: 22, weight: .semibold, design: .rounded))
+                    .font(.system(size: 20, weight: .semibold))
                     .monospacedDigit()
                 Text(unit)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .font(Theme.Fonts.small)
+                    .foregroundStyle(Theme.textSecondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    // MARK: - 偏好
+
+    private var preferencesSection: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+            Text("偏好")
+                .font(Theme.Fonts.sectionLabel)
+                .foregroundStyle(Theme.textSecondary)
+                .padding(.leading, Theme.Spacing.xs)
+
+            VStack(spacing: 0) {
+                HStack {
+                    Text("分类图标")
+                        .font(Theme.Fonts.rowTitle)
+                    Spacer()
+                    Menu {
+                        ForEach(IconStyle.allCases) { style in
+                            Button {
+                                iconStyle = style.rawValue
+                                Haptics.selection()
+                            } label: {
+                                if style.rawValue == iconStyle {
+                                    Label(style.displayName, systemImage: "checkmark")
+                                } else {
+                                    Text(style.displayName)
+                                }
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(iconStyleDisplayName)
+                                .font(Theme.Fonts.footnote)
+                            Image(systemName: "chevron.up.chevron.down")
+                                .font(.system(size: 10, weight: .semibold))
+                        }
+                        .foregroundStyle(Theme.textSecondary)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("分类图标，当前 \(iconStyleDisplayName)")
+                }
+                .frame(minHeight: 50)
+                .padding(.horizontal, Theme.Spacing.l)
+
+                Divider().padding(.leading, Theme.Spacing.l)
+
+                HStack {
+                    Text("主题色")
+                        .font(Theme.Fonts.rowTitle)
+                    Spacer(minLength: Theme.Spacing.s)
+                    HStack(spacing: 2) {
+                        ForEach(Theme.presets) { preset in
+                            themeDot(preset)
+                        }
+                    }
+                }
+                .frame(minHeight: 52)
+                .padding(.horizontal, Theme.Spacing.l)
+
+                Divider().padding(.leading, Theme.Spacing.l)
+
+                toggleRow("还款提醒", isOn: $remindersEnabled)
+                    .onChange(of: remindersEnabled) { _, enabled in
+                        Task {
+                            if enabled {
+                                let granted = await NotificationService.requestAuthorization()
+                                if !granted {
+                                    remindersEnabled = false
+                                    return
+                                }
+                            }
+                            NotificationService.reschedule(
+                                loans: loans,
+                                items: scheduleItems,
+                                accounts: accounts,
+                                rules: recurringRules
+                            )
+                        }
+                    }
+
+                Divider().padding(.leading, Theme.Spacing.l)
+
+                toggleRow("触感反馈", isOn: $hapticsEnabled)
+                    .accessibilityHint("关闭后记账、保存、删除等操作不再震动")
+
+                Divider().padding(.leading, Theme.Spacing.l)
+
+                toggleRow("面容 ID / 密码锁", isOn: $lockEnabled)
+                    .onChange(of: lockEnabled) { _, enabled in
+                        Task {
+                            if enabled {
+                                let ok = await BiometricLock.authenticate(reason: "开启应用锁")
+                                if !ok {
+                                    await MainActor.run { lockEnabled = false }
+                                }
+                            }
+                            // 锁开关变化后按脱敏口径重排通知，避免旧的含金额通知残留。
+                            NotificationService.reschedule(context: modelContext)
+                        }
+                    }
+            }
+            .cardStyle()
+
+            Text("提醒包含：贷款与信用卡到期、账单日次日登记、每月 1 号对账、每周日备份；全部为本地通知。开启「面容 ID / 密码锁」后，每次从后台回来都需要验证。")
+                .font(Theme.Fonts.small)
+                .foregroundStyle(Theme.textTertiary)
+                .lineSpacing(2)
+                .padding(.horizontal, Theme.Spacing.xs)
+        }
+    }
+
+    private func toggleRow(_ title: String, isOn: Binding<Bool>) -> some View {
+        HStack {
+            Text(title)
+                .font(Theme.Fonts.rowTitle)
+            Spacer(minLength: Theme.Spacing.s)
+            Toggle("", isOn: isOn)
+                .labelsHidden()
+                .tint(Theme.accent)
+        }
+        .frame(minHeight: 50)
+        .padding(.horizontal, Theme.Spacing.l)
+    }
+
+    // MARK: - 维护与关于
+
+    private var maintenanceSection: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+            Text("维护")
+                .font(Theme.Fonts.sectionLabel)
+                .foregroundStyle(Theme.textSecondary)
+                .padding(.leading, Theme.Spacing.xs)
+            NavigationLink {
+                ResetDataView()
+            } label: {
+                HStack(spacing: Theme.Spacing.m) {
+                    Image(systemName: "arrow.counterclockwise")
+                        .font(.system(size: 15, weight: .medium))
+                        .frame(width: 22)
+                    Text("初始化数据")
+                        .font(Theme.Fonts.rowTitle)
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Theme.danger.opacity(0.7))
+                }
+                .foregroundStyle(Theme.danger)
+                .frame(minHeight: 52)
+                .padding(.horizontal, Theme.Spacing.l)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .cardStyle()
+        }
+    }
+
+    private var aboutSection: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+            Text("关于")
+                .font(Theme.Fonts.sectionLabel)
+                .foregroundStyle(Theme.textSecondary)
+                .padding(.leading, Theme.Spacing.xs)
+
+            VStack(spacing: 0) {
+                aboutRow(title: "版本", value: appVersionText)
+                Divider().padding(.leading, Theme.Spacing.l)
+                aboutRow(title: "数据存储", value: "仅本机，不上传")
+            }
+            .cardStyle()
+
+            Text("全部数据保存在本机，不联网、无广告、无跟踪。")
+                .font(Theme.Fonts.small)
+                .foregroundStyle(Theme.textTertiary)
+                .padding(.horizontal, Theme.Spacing.xs)
+        }
+    }
+
+    private func aboutRow(title: String, value: String) -> some View {
+        HStack {
+            Text(title)
+                .font(Theme.Fonts.rowTitle)
+            Spacer()
+            Text(value)
+                .font(Theme.Fonts.footnote)
+                .foregroundStyle(Theme.textSecondary)
+                .monospacedDigit()
+        }
+        .frame(minHeight: 50)
+        .padding(.horizontal, Theme.Spacing.l)
     }
 
     private func themeDot(_ preset: Theme.Preset) -> some View {
@@ -261,7 +440,7 @@ struct SettingsView: View {
         } label: {
             Circle()
                 .fill(Color(hex: preset.hex))
-                .frame(width: 26, height: 26)
+                .frame(width: 24, height: 24)
                 .overlay(
                     Circle().stroke(Color.primary.opacity(selected ? 0.55 : 0), lineWidth: 2)
                 )
@@ -272,7 +451,7 @@ struct SettingsView: View {
                         .shadow(color: .black.opacity(0.28), radius: 1)
                         .opacity(selected ? 1 : 0)
                 )
-                .frame(width: 34, height: 44)
+                .frame(width: 30, height: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

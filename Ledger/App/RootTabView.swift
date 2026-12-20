@@ -38,7 +38,7 @@ struct LedgerFloatingTabBar: View {
     private let rightTabs: [LedgerTab] = [.assets]
 
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: 4) {
             ForEach(leftTabs, id: \.self) { tab in
                 tabButton(tab)
             }
@@ -47,38 +47,23 @@ struct LedgerFloatingTabBar: View {
                 tabButton(tab)
             }
         }
-        .padding(6)
+        .padding(.horizontal, Theme.Spacing.m)
+        .frame(height: Theme.Layout.tabBarHeight)
         .background {
-            ZStack {
-                RoundedRectangle(cornerRadius: Theme.Radius.tabBar, style: .continuous)
-                    .fill(.regularMaterial)
-                RoundedRectangle(cornerRadius: Theme.Radius.tabBar, style: .continuous)
-                    .fill(Theme.tabBarFill)
-            }
+            // 实底贴边栏：不再用悬浮玻璃胶囊，内容滚到栏下是干脆的边界，不会透出半截图例。
+            Theme.tabBarFill.ignoresSafeArea(edges: .bottom)
         }
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.Radius.tabBar, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.055), lineWidth: 0.5)
-        )
         .overlay(alignment: .top) {
-            RoundedRectangle(cornerRadius: Theme.Radius.tabBar, style: .continuous)
-                .strokeBorder(
-                    LinearGradient(
-                        colors: [.white.opacity(0.14), .clear],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    ),
-                    lineWidth: 0.8
-                )
+            Rectangle()
+                .fill(Theme.divider)
+                .frame(height: 0.5)
                 .allowsHitTesting(false)
         }
-        .shadow(color: .black.opacity(0.05), radius: 16, x: 0, y: 6)
-        .padding(.horizontal, Theme.Spacing.m)
-        .padding(.bottom, 4)
     }
 
     private func tabButton(_ tab: LedgerTab) -> some View {
-        Button {
+        let selected = selection == tab
+        return Button {
             guard selection != tab else { return }
             Haptics.selection()
             let started = CACurrentMediaTime()
@@ -89,29 +74,29 @@ struct LedgerFloatingTabBar: View {
                 PerfMetrics.record("tabBuild:\(tab.title)", seconds: CACurrentMediaTime() - started)
             }
         } label: {
-            VStack(spacing: 3) {
+            VStack(spacing: 4) {
                 Image(systemName: tab.systemImage)
-                    .font(.system(size: 18, weight: selection == tab ? .semibold : .regular))
-                    .frame(height: 21)
+                    .font(.system(size: 20, weight: selected ? .semibold : .regular))
+                    .frame(height: 22)
                 Text(tab.title)
-                    .font(.system(size: 12, weight: selection == tab ? .semibold : .medium, design: .rounded))
+                    .font(.system(size: 11, weight: selected ? .semibold : .medium))
             }
-            .foregroundStyle(selection == tab ? Theme.accent : Color.primary.opacity(0.58))
+            .foregroundStyle(selected ? Theme.accent : Theme.textSecondary)
             .frame(maxWidth: .infinity)
-            .frame(height: Theme.Layout.tabBarHeight - 16)
+            .frame(height: 44)
             .background {
-                if selection == tab {
-                    RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
-                        .fill(Theme.accent.opacity(0.13))
+                if selected {
+                    RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous)
+                        .fill(Theme.accent.opacity(0.10))
                         .matchedGeometryEffect(id: "tabPill", in: pill)
-                        .animation(Theme.Motion.resolved(.spring(response: 0.22, dampingFraction: 0.9), reduceMotion: reduceMotion), value: selection)
+                        .animation(Theme.Motion.resolved(.spring(response: 0.24, dampingFraction: 0.9), reduceMotion: reduceMotion), value: selection)
                 }
             }
-            .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(tab.title)
-        .accessibilityAddTraits(selection == tab ? .isSelected : [])
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     /// 中枢按钮：短按打开键盘记账（EntrySheet），一次点击直达。
@@ -121,12 +106,10 @@ struct LedgerFloatingTabBar: View {
             onCapture()
         } label: {
             Image(systemName: "plus")
-                .font(.system(size: 22, weight: .semibold))
+                .font(.system(size: 20, weight: .semibold))
                 .foregroundStyle(.white)
-                .frame(width: 52, height: 52)
-                .background(Theme.heroGradient, in: Circle())
-                .overlay(Circle().strokeBorder(.white.opacity(0.16), lineWidth: 0.8))
-                .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
+                .frame(width: 44, height: 44)
+                .background(Theme.accentSolid, in: Circle())
         }
         .buttonStyle(PressableStyle())
         .frame(maxWidth: .infinity)
@@ -200,6 +183,7 @@ struct RootTabView: View {
             tabLayer(.today) {
                 TodayHomeView(
                     onOpenSettings: { showSettings = true },
+                    onQuickEntry: { presentEntry() },
                     onVoice: { showVoice = true },
                     onText: { showTextCapture = true },
                     onScreenshot: { showPhotoPicker = true },

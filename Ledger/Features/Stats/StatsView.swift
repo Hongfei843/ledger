@@ -152,28 +152,25 @@ struct StatsView: View {
     var body: some View {
         let snap = cachedSnap ?? makeSnapshot()
         return NavigationStack {
-            VStack(spacing: 0) {
-                topBar
-                ScrollView {
-                    VStack(spacing: Theme.Spacing.l) {
-                        caliberPicker
-                        caliberHint(snap)
-                        summaryCard(snap)
-                        insightSection(snap)
-                        donutSection(snap)
-                        rankSection(snap)
-                        trendSection(snap)
-                        yearComparisonCard(snap)
-                        Color.clear.frame(height: Theme.Layout.tabBarHeight + 20)
-                    }
-                    .padding(.horizontal, Theme.Spacing.l)
-                    .padding(.top, Theme.Spacing.s)
-                    .padding(.bottom, Theme.Spacing.xxl)
+            ScrollView {
+                VStack(spacing: Theme.Spacing.l) {
+                    pageHeader
+                    monthRow
+                    caliberPicker
+                    caliberHint(snap)
+                    summaryCard(snap)
+                    insightSection(snap)
+                    donutSection(snap)
+                    rankSection(snap)
+                    trendSection(snap)
+                    yearComparisonCard(snap)
                 }
-                .background(Theme.pageBackground)
-                .ledgerTabBarClearance()
+                .padding(.horizontal, Theme.Spacing.l)
+                .padding(.top, Theme.Spacing.s)
+                .padding(.bottom, Theme.Spacing.l)
             }
             .background(Theme.pageBackground)
+            .ledgerTabBarClearance()
             .toolbar(.hidden, for: .navigationBar)
         }
         .task(id: snapshotKey) { cachedSnap = makeSnapshot() }
@@ -189,59 +186,62 @@ struct StatsView: View {
         }
     }
 
-    /// 与明细页一致的顶部栏：左上角月份切换，右上角月报，中间一栏标题。
-    private var topBar: some View {
-        HStack(spacing: Theme.Spacing.s) {
-            monthCapsule
-            Spacer(minLength: 8)
+    /// 与今天/资产一致的页面顶栏：大标题 + 副标题 + 右侧 44pt 圆形图标按钮。
+    private var pageHeader: some View {
+        LedgerPageHeader("统计", subtitle: "看清每个月的去向") {
             NavigationLink {
                 MonthlyReportView(month: monthAnchor)
             } label: {
-                Label("月报", systemImage: "doc.text")
-                    .font(Theme.Fonts.groupTitle)
+                Image(systemName: "doc.text")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Theme.accent)
+                    .frame(width: 44, height: 44)
+                    .background(Theme.cardBackground, in: Circle())
+                    .overlay(Circle().strokeBorder(Theme.divider.opacity(0.8), lineWidth: 0.5))
+                    .contentShape(Circle())
             }
-            .foregroundStyle(Theme.accent)
-            .toolbarCapsuleStyle()
-        }
-        .padding(.horizontal, Theme.Spacing.m)
-        .frame(height: Theme.Layout.topBarHeight)
-        .background(Theme.pageBackground)
-        .overlay {
-            Text("统计")
-                .font(.system(size: 17, weight: .semibold, design: .rounded))
-                .allowsHitTesting(false)
+            .buttonStyle(PressableStyle())
+            .accessibilityLabel("月报")
         }
     }
 
-    private var monthCapsule: some View {
+    /// 月份切换：单层圆角框 + 44pt 触控区，深色下不再依赖系统玻璃胶囊。
+    private var monthRow: some View {
         HStack(spacing: 0) {
             Button { shiftMonth(-1) } label: {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: Theme.Layout.chevronButtonSize, height: Theme.Layout.toolbarControlHeight)
+                    .foregroundStyle(Theme.textSecondary)
+                    .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("上个月")
 
             Text(monthTitle)
-                .font(.system(size: 16, weight: .semibold, design: .rounded))
-                .foregroundStyle(Theme.accent)
+                .font(Theme.Fonts.bodyStrong)
+                .foregroundStyle(.primary)
+                .monospacedDigit()
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
-                .frame(minWidth: 56)
+                .padding(.horizontal, Theme.Spacing.s)
 
             Button { shiftMonth(1) } label: {
                 Image(systemName: "chevron.right")
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(isCurrentMonth ? Color.secondary.opacity(0.35) : Color.secondary)
-                    .frame(width: Theme.Layout.chevronButtonSize, height: Theme.Layout.toolbarControlHeight)
+                    .foregroundStyle(isCurrentMonth ? Theme.textTertiary.opacity(0.4) : Theme.textSecondary)
+                    .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(isCurrentMonth)
+            .accessibilityLabel("下个月")
         }
-        .toolbarCapsuleStyle()
+        .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                .strokeBorder(Theme.divider.opacity(0.8), lineWidth: 0.5)
+        )
     }
 
     private var isCurrentMonth: Bool {
@@ -262,10 +262,10 @@ struct StatsView: View {
                     }
                 } label: {
                     Text(item.displayName)
-                        .font(.subheadline.weight(selected ? .semibold : .regular))
-                        .foregroundStyle(selected ? Theme.accent : .secondary)
+                        .font(.system(size: 14, weight: selected ? .semibold : .regular))
+                        .foregroundStyle(selected ? Theme.accent : Theme.textSecondary)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 34)
+                        .frame(height: 38)
                         .background {
                             if selected {
                                 RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -280,18 +280,18 @@ struct StatsView: View {
             }
         }
         .padding(3)
-        .background(Theme.subtleBackground, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+        .background(Theme.subtleBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
     }
 
     /// 口径说明压成一行：原来那段三行小字把首屏挤得很散，值钱的只有「剔除了多少」。
     private func caliberHint(_ snap: Snapshot) -> some View {
         HStack(spacing: Theme.Spacing.xs) {
             Image(systemName: "info.circle")
-                .font(.caption2)
-                .foregroundStyle(Theme.accent.opacity(0.8))
+                .font(.system(size: 12, weight: .regular))
+                .foregroundStyle(Theme.textTertiary)
             Text(hintLine(snap))
-                .font(.caption2)
-                .foregroundStyle(.secondary)
+                .font(Theme.Fonts.small)
+                .foregroundStyle(Theme.textSecondary)
                 .lineLimit(2)
             Spacer(minLength: 0)
         }
@@ -324,42 +324,26 @@ struct StatsView: View {
     }
 
     private func summaryCard(_ snap: Snapshot) -> some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.l) {
-            HStack {
-                Text(snap.caliber == .advance ? "本期垫付" : "本期支出")
-                    .font(.system(size: 13, weight: .semibold))
-                    .tracking(1.0)
-                Spacer()
-                LedgerBadge(text: snap.caliber.displayName, tint: .white)
-            }
-            .foregroundStyle(.white.opacity(0.80))
-
-            Text(Money.format(snap.summary.expenseMinor))
-                .font(Theme.Fonts.amountXL)
-                .monospacedDigit()
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.58)
-
-            yearLine(snap)
-
-            HStack(spacing: Theme.Spacing.l) {
-                heroStat(title: snap.caliber == .advance ? "报销到账" : "收入", value: snap.summary.incomeMinor)
-                heroStat(title: "净额", value: snap.summary.balanceMinor)
-                if snap.summary.pendingMinor > 0 {
-                    heroStat(title: "待报销", value: snap.summary.pendingMinor)
+        HeroCard {
+            VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+                HeroCardHeader(
+                    eyebrow: snap.caliber == .advance ? "本期垫付" : "本期支出",
+                    trailing: snap.caliber.displayName
+                )
+                HeroAmountText(text: Money.format(snap.summary.expenseMinor))
+                yearLine(snap)
+                HStack(spacing: Theme.Spacing.l) {
+                    HeroMetric(
+                        title: snap.caliber == .advance ? "报销到账" : "收入",
+                        value: Money.format(snap.summary.incomeMinor)
+                    )
+                    HeroMetric(title: "净额", value: Money.format(snap.summary.balanceMinor))
+                    if snap.summary.pendingMinor > 0 {
+                        HeroMetric(title: "待报销", value: Money.format(snap.summary.pendingMinor))
+                    }
                 }
             }
         }
-        .padding(Theme.Spacing.xl)
-        .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
-        .overlay(alignment: .topTrailing) {
-            Circle()
-                .fill(.white.opacity(0.07))
-                .frame(width: 150, height: 150)
-                .offset(x: 54, y: -64)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
     }
 
     /// 主卡底部的一行年度累计：只在本年（默认视图）出现，避免看往月时口径打架。
@@ -368,27 +352,11 @@ struct StatsView: View {
         let year = AppCalendar.gregorian.component(.year, from: snap.interval.start)
         let thisYear = AppCalendar.gregorian.component(.year, from: Date())
         if year == thisYear {
-            // 年份走 String(year)：Text 里直接插值 Int 会按数字格式化成「2,026」。
-                            Text("\(String(year)) 年累计 \(Money.format(snap.yearSummary.expenseMinor))")
-                .font(.system(size: 12, weight: .medium))
+            Text("\(String(year)) 年累计 \(Money.format(snap.yearSummary.expenseMinor))")
+                .font(Theme.Fonts.footnote)
                 .monospacedDigit()
-                .foregroundStyle(.white.opacity(0.78))
+                .foregroundStyle(.white.opacity(0.68))
         }
-    }
-
-    private func heroStat(title: String, value: Int64) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.white.opacity(0.80))
-            Text(Money.format(value))
-                .font(.system(size: 15, weight: .semibold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.65)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func metric(title: String, value: String, color: Color) -> some View {
@@ -418,10 +386,10 @@ struct StatsView: View {
                                 .frame(width: 22)
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(insight.title)
-                                    .font(.system(size: 15, weight: .medium))
+                                    .font(Theme.Fonts.rowTitle)
                                 Text(insight.detail)
-                                    .font(.system(size: 13))
-                                    .foregroundStyle(.secondary)
+                                    .font(Theme.Fonts.footnote)
+                                    .foregroundStyle(Theme.textSecondary)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                             Spacer(minLength: 0)
@@ -463,7 +431,7 @@ struct StatsView: View {
                         let ratio = snap.percentBase > 0 ? Double(slice.amountMinor) / Double(snap.percentBase) : 0
                         if ratio >= 0.08 {
                             Text(String(format: "%.0f%%", ratio * 100))
-                                .font(.caption2.weight(.semibold))
+                                .font(Theme.Fonts.smallStrong)
                                 .foregroundStyle(.white)
                         }
                     }
@@ -499,8 +467,8 @@ struct StatsView: View {
                 .overlay {
                     VStack(spacing: 2) {
                         Text(selectedSlice(in: snap)?.name ?? "合计")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .font(Theme.Fonts.small)
+                            .foregroundStyle(Theme.textSecondary)
                             .lineLimit(1)
                         Text(Money.format(selectedSlice(in: snap)?.amountMinor ?? snap.totalExpense))
                             .font(Theme.Fonts.amountM)
@@ -536,13 +504,13 @@ struct StatsView: View {
 
                 if snap.breakdown.refundOffsetMinor < 0 {
                     Text("另有退款冲减 \(Money.format(-snap.breakdown.refundOffsetMinor))，未分摊到具体分类；上方合计已扣除。")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .font(Theme.Fonts.small)
+                        .foregroundStyle(Theme.textSecondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 } else if snap.breakdown.refundOffsetMinor > 0 {
                     Text("另有 \(Money.format(snap.breakdown.refundOffsetMinor)) 支出未归入分类；上方合计已包含。")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .font(Theme.Fonts.small)
+                        .foregroundStyle(Theme.textSecondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
@@ -560,12 +528,12 @@ struct StatsView: View {
                         .fill(categoryColor(for: slice, in: snap))
                         .frame(width: 9, height: 9)
                     Text(slice.name)
-                        .font(.system(size: 13))
+                        .font(Theme.Fonts.footnote)
                         .lineLimit(1)
                     Spacer(minLength: 2)
                     Text(String(format: "%.0f%%", percent(of: slice, in: snap)))
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(.secondary)
+                        .font(Theme.Fonts.footnoteStrong)
+                        .foregroundStyle(Theme.textSecondary)
                         .monospacedDigit()
                 }
                 .accessibilityElement(children: .ignore)
@@ -610,16 +578,16 @@ struct StatsView: View {
                         HStack(spacing: Theme.Spacing.m) {
                             CategoryIconView(emoji: slice.emoji, name: slice.name, colorHex: slice.colorHex, size: 28)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(slice.name).font(.subheadline)
-                                Text("\(slice.count) 笔").font(.caption2).foregroundStyle(.secondary)
+                                Text(slice.name).font(Theme.Fonts.rowTitle)
+                                Text("\(slice.count) 笔").font(Theme.Fonts.small).foregroundStyle(Theme.textSecondary)
                             }
                             Spacer()
                             Text(Money.format(slice.amountMinor))
-                                .font(.subheadline)
+                                .font(Theme.Fonts.rowTitle)
                                 .monospacedDigit()
                             Text(String(format: "%.0f%%", Double(slice.amountMinor) / Double(total) * 100))
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
+                                .font(Theme.Fonts.small)
+                                .foregroundStyle(Theme.textSecondary)
                                 .frame(width: 36, alignment: .trailing)
                         }
                     }
@@ -661,9 +629,9 @@ struct StatsView: View {
         return HStack(spacing: Theme.Spacing.m) {
             // 序号是给色觉障碍用户的第二条线索：不靠颜色也能读出排名。
             Text("\(rank)")
-                .font(.system(size: 13, weight: .semibold))
+                .font(Theme.Fonts.footnoteStrong)
                 .monospacedDigit()
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.textTertiary)
                 .frame(width: 18, alignment: .trailing)
 
             CategoryIconView(emoji: slice.emoji, name: slice.name, colorHex: slice.colorHex, size: 32)
@@ -676,7 +644,7 @@ struct StatsView: View {
 
             VStack(alignment: .leading, spacing: 5) {
                 HStack {
-                    Text(slice.name).font(.system(size: 15, weight: .medium))
+                    Text(slice.name).font(Theme.Fonts.rowTitle)
                     Spacer()
                     Text(Money.format(slice.amountMinor)).font(Theme.Fonts.amountM).monospacedDigit()
                 }
@@ -694,8 +662,8 @@ struct StatsView: View {
                     Spacer()
                     Text(String(format: "%.0f%%", ratio * 100))
                 }
-                .font(.system(size: 12, weight: .regular))
-                .foregroundStyle(.secondary)
+                .font(Theme.Fonts.small)
+                .foregroundStyle(Theme.textSecondary)
             }
         }
         .padding(.vertical, 7)
@@ -712,9 +680,14 @@ struct StatsView: View {
             : snap.buckets.map(\.expenseMinor).reduce(0, +) / Int64(snap.buckets.count)
 
         return VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-            HStack(spacing: Theme.Spacing.xs) {
-                LedgerSectionHeader(title: (snap.caliber == .advance ? "近 \(trendMonths) 个月垫付" : "近 \(trendMonths) 个月支出"))
-                Spacer()
+            HStack(spacing: Theme.Spacing.s) {
+                Text(snap.caliber == .advance ? "近 \(trendMonths) 个月垫付" : "近 \(trendMonths) 个月支出")
+                    .font(Theme.Fonts.sectionTitle)
+                Spacer(minLength: Theme.Spacing.s)
+                Text("均 \(Money.format(averageMinor))")
+                    .font(Theme.Fonts.small)
+                    .foregroundStyle(Theme.textSecondary)
+                    .monospacedDigit()
                 Menu {
                     Picker("范围", selection: $trendMonths) {
                         Text("近 6 个月").tag(6)
@@ -724,15 +697,12 @@ struct StatsView: View {
                     HStack(spacing: 2) {
                         Text(trendMonths == 6 ? "6 个月" : "12 个月")
                         Image(systemName: "chevron.down")
-                            .font(Theme.Fonts.micro.weight(.semibold))
+                            .font(.system(size: 10, weight: .semibold))
                     }
-                    .font(.caption2.weight(.medium))
+                    .font(Theme.Fonts.smallStrong)
                     .foregroundStyle(Theme.accent)
+                    .frame(minHeight: 32)
                 }
-                Text("均 \(Money.format(averageMinor))")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
             }
 
             Chart {
@@ -755,8 +725,8 @@ struct StatsView: View {
             .chartXAxis {
                 AxisMarks(values: .automatic) { _ in
                     AxisValueLabel()
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
+                        .font(Theme.Fonts.micro)
+                        .foregroundStyle(Theme.textSecondary)
                 }
             }
             .chartYAxis {
@@ -764,8 +734,8 @@ struct StatsView: View {
                     AxisGridLine()
                         .foregroundStyle(Theme.divider.opacity(0.85))
                     AxisValueLabel()
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
+                        .font(Theme.Fonts.micro)
+                        .foregroundStyle(Theme.textSecondary)
                 }
             }
             .accessibilityElement(children: .ignore)
@@ -815,12 +785,12 @@ struct StatsView: View {
         return VStack(alignment: .leading, spacing: Theme.Spacing.s) {
             HStack {
                 Text("比 \(monthTitle(of: snap.previousInterval.start))")
-                    .font(.subheadline.weight(.semibold))
+                    .font(Theme.Fonts.cardTitle)
                 Spacer()
                 if !hasBase {
                     Text("去年没有记录")
-                        .font(.system(size: 13))
-                        .foregroundStyle(.secondary)
+                        .font(Theme.Fonts.footnote)
+                        .foregroundStyle(Theme.textSecondary)
                 }
             }
             if hasBase {
@@ -828,9 +798,8 @@ struct StatsView: View {
                 comparisonRow(title: "收入", value: snap.summary.incomeMinor, ratio: incomeRatio, risingIsBad: false)
             }
         }
-        .padding(Theme.Spacing.l)
+        .cardStyle(padding: Theme.Spacing.l)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .ledgerSurface()
     }
 
     private func comparisonRow(title: String, value: Int64, ratio: Double?, risingIsBad: Bool) -> some View {
@@ -864,8 +833,8 @@ struct StatsView: View {
         return "\(comps.year ?? 0)年\(comps.month ?? 0)月"
     }
     private var monthTitle: String {
-        let comps = AppCalendar.gregorian.dateComponents([.month], from: monthAnchor)
-        return "\(comps.month ?? 1)月"
+        let comps = AppCalendar.gregorian.dateComponents([.year, .month], from: monthAnchor)
+        return "\(comps.year ?? 0) 年 \(comps.month ?? 1) 月"
     }
 
     /// 趋势图横轴标签去掉前导零（"01月" → "1月"）

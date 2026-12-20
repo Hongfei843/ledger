@@ -32,6 +32,9 @@ enum Theme {
     static let cardBackground = Color(light: 0xFFFFFF, dark: 0x1B1E1D)
     static let subtleBackground = Color(light: 0xEBEEEA, dark: 0x252927)
     static let divider = Color(light: 0xE2E6E0, dark: 0x303532)
+    /// 正文之外的二级/三级文字：统一灰阶，不再到处写 `.secondary` / `.opacity(...)`。
+    static let textSecondary = Color(light: 0x66706A, dark: 0xB4BCB6)
+    static let textTertiary = Color(light: 0x8A938D, dark: 0x7E8882)
 
     static var heroGradient: LinearGradient {
         let base = UIColor(hexString: accentHex)
@@ -49,12 +52,10 @@ enum Theme {
         Color(uiColor: UIColor(hexString: accentHex).darkened(by: 0.12))
     }
 
-    /// 悬浮 Tab 栏的玻璃底色：浅色更透（保留材质感），深色更实（保证文字对比）
+    /// 底部 Tab 栏底色：实底不透明，内容从栏下滚过时干净利落，不再透出半截图表/文字。
     static var tabBarFill: Color {
         Color(uiColor: UIColor { traits in
-            let hex: UInt32 = traits.userInterfaceStyle == .dark ? 0x101312 : 0xF7F8F5
-            let alpha: CGFloat = traits.userInterfaceStyle == .dark ? 0.88 : 0.90
-            return UIColor(hex: hex).withAlphaComponent(alpha)
+            UIColor(hex: traits.userInterfaceStyle == .dark ? 0x151816 : 0xFBFCFA)
         })
     }
 
@@ -82,8 +83,8 @@ enum Theme {
 
     /// 底部自定义 Tab 栏、顶部工具栏与悬浮按钮共用布局常量，避免各处零散取值。
     enum Layout {
-        /// 52pt 按钮 + 上下 6pt 内边距 + 底部 4pt 留白。
-        static let tabBarHeight: CGFloat = 68
+        /// 底部栏内容高度 60 + 8pt 呼吸。
+        static let tabBarHeight: CGFloat = 60
         /// 顶部工具栏胶囊高度，左侧周期控件与右侧操作组保持一致（44pt 满足最小点击热区）。
         static let toolbarControlHeight: CGFloat = 44
         /// 悬浮按钮底边到屏幕底部的距离。
@@ -95,7 +96,7 @@ enum Theme {
         ///
         /// `safeAreaInset` 只压缩滚动安全区，页面本身仍铺到屏幕底部，列表最后一行会贴在玻璃栏下沿，
         /// 看起来就是「被 Tab 栏挡住」。所有列表页统一补这段，不要在单页里各写一个数字。
-        static let tabBarClearance: CGFloat = tabBarHeight + 12
+        static let tabBarClearance: CGFloat = 8
         /// 自定义顶部工具栏高度（明细页/统计页共用）
         static let topBarHeight: CGFloat = 56
         /// 分组间距（List sectionSpacing 统一值）
@@ -104,41 +105,62 @@ enum Theme {
         static let chevronButtonSize: CGFloat = 44
     }
 
-    /// 字号规范：金额三档（26 / 17 / 13），统一圆体；等宽数字在调用处加 .monospacedDigit()
+    /// 字号规范：全 App 只用这一套阶梯（11/12/13/14/15/16/18/28/38/48），
+    /// 金额用系统默认字形的粗体 + 等宽数字，克制、清楚，不再混用圆体/系统体与 9–36 的散值。
     enum Fonts {
-        /// 超大金额：净资产、总资产
-        static let amountXL = Font.system(size: 38, weight: .semibold, design: .rounded)
+        /// 主卡超大金额：净资产、本月结余、本期支出
+        static let amountXL = Font.system(size: 38, weight: .bold)
         /// 卡片主金额
-        static let amountL = Font.system(size: 30, weight: .semibold, design: .rounded)
-        /// 列表金额
-        static let amountM = Font.system(size: 17, weight: .medium, design: .rounded)
+        static let amountL = Font.system(size: 30, weight: .bold)
+        /// 列表/明细金额
+        static let amountM = Font.system(size: 16, weight: .semibold)
         /// 辅助金额
-        static let amountS = Font.system(size: 13, weight: .medium, design: .rounded)
+        static let amountS = Font.system(size: 13, weight: .medium)
 
-        /// 最小号辅助字（角标、极短的说明）。
-        /// 11pt 是这套阶梯的底：9/10pt 在 iPhone 14 上已经接近不可读（审查报告 A1）。
+        /// 页面大标题（今天 / 统计 / 资产 / 设置）
+        static let pageTitle = Font.system(size: 28, weight: .bold)
+        /// 页面标题下的一行说明
+        static let pageSubtitle = Font.system(size: 13, weight: .regular)
+        /// 卡片内大分区标题
+        static let sectionTitle = Font.system(size: 18, weight: .semibold)
+        /// 卡片/区块小标题
+        static let cardTitle = Font.system(size: 16, weight: .semibold)
+        /// 列表主文字
+        static let rowTitle = Font.system(size: 15, weight: .regular)
+        /// 列表主文字强调
+        static let rowTitleStrong = Font.system(size: 15, weight: .semibold)
+        /// 14pt 辅助正文（输入框、按钮）
+        static let callout = Font.system(size: 14, weight: .regular)
+        /// 13pt 注释正文
+        static let footnote = Font.system(size: 13, weight: .regular)
+        /// 13pt 强调
+        static let footnoteStrong = Font.system(size: 13, weight: .semibold)
+        /// 11pt 是这套阶梯的底：9/10pt 在手机上已接近不可读
         static let micro = Font.system(size: 11, weight: .medium)
-        /// 12pt 辅助字：比系统 caption 略大，中文更耐看。
+        /// 12pt 辅助字
         static let small = Font.system(size: 12, weight: .regular)
+        /// 12pt 小标签/说明
+        static let smallStrong = Font.system(size: 12, weight: .medium)
 
-        /// 自定义圆体金额（用于输入框等特例）
+        /// 自定义金额字号（次级页面沿用，统一系统字形）
         static func amount(_ size: CGFloat, weight: Font.Weight = .semibold) -> Font {
-            .system(size: size, weight: weight, design: .rounded)
+            .system(size: size, weight: weight)
         }
 
-        /// 输入区超大金额（记一笔）
-        static let amountInput = Font.system(size: 48, weight: .semibold, design: .rounded)
+        /// 金额输入框（记一笔）
+        static let amountInput = Font.system(size: 48, weight: .bold)
         /// 数字键盘按键
-        static let keypad = Font.system(size: 22, weight: .medium, design: .rounded)
-        /// 页面级标题（品牌区等）
-        static let title = Font.system(size: 20, weight: .bold, design: .rounded)
-        /// 分组小标题（非金额场景）
-        static let groupTitle = Font.system(size: 13, weight: .medium)
-    /// 页内小分组标签（记一笔的「常用 / 全部」、资产页分区名）。
-    /// 比 groupTitle 略小半档但更重，保证在一堆 caption 里还能当标题读。
-    static let sectionLabel = Font.system(size: 12, weight: .semibold)
+        static let keypad = Font.system(size: 22, weight: .medium)
+        /// 页面/卡片标题
+        static let title = Font.system(size: 28, weight: .bold)
+        /// 分组小标题
+        static let groupTitle = Font.system(size: 13, weight: .semibold)
+        /// 页内小分组标签（记一笔的「常用 / 全部」）
+        static let sectionLabel = Font.system(size: 13, weight: .semibold)
         /// 正文
         static let body = Font.system(size: 15)
+        /// 正文强调
+        static let bodyStrong = Font.system(size: 15, weight: .semibold)
     }
 
     /// 全局动效节奏：同一套曲线，页面之间才不会「有的滑有的跳」。
@@ -282,11 +304,10 @@ extension View {
         modifier(ToolbarCapsuleStyle())
     }
 
-    /// 列表页统一避让悬浮 Tab 栏（Tab 栏高度 + 12pt 呼吸）。
-    ///
-    /// 只对滚动内容生效；页面顶部的固定按钮不用它，改用 `.safeAreaPadding(.bottom, ...)`。
+    /// 列表页统一避让底部 Tab 栏。
+    /// RootTabView 的 `safeAreaInset` 已经把栏高算进安全区，这里只留 8pt 呼吸，避免双层留白。
     func ledgerTabBarClearance() -> some View {
-        safeAreaPadding(.bottom, Theme.Layout.tabBarClearance)
+        safeAreaPadding(.bottom, Theme.Spacing.s)
     }
 }
 
@@ -336,14 +357,146 @@ struct LedgerSectionHeader: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
             Text(title)
-                .font(.system(size: 17, weight: .semibold, design: .rounded))
+                .font(Theme.Fonts.sectionTitle)
             Spacer()
             if let detail {
                 Text(detail)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(Theme.Fonts.footnote)
+                    .foregroundStyle(Theme.textSecondary)
             }
         }
+    }
+}
+
+/// 统一页面顶栏：左标题 + 可选副标题，右侧只放一个 44pt 圆形图标按钮（或等价入口）。
+/// 今天 / 统计 / 资产 / 设置全部走这一套，消除「有的圆、有的胶囊、大小不一、双层玻璃」。
+struct LedgerPageHeader<Trailing: View>: View {
+    let title: String
+    let subtitle: String?
+    let trailing: Trailing
+
+    init(_ title: String, subtitle: String? = nil, @ViewBuilder trailing: () -> Trailing) {
+        self.title = title
+        self.subtitle = subtitle
+        self.trailing = trailing()
+    }
+
+    var body: some View {
+        HStack(alignment: .center, spacing: Theme.Spacing.m) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(Theme.Fonts.pageTitle)
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                if let subtitle, !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(Theme.Fonts.pageSubtitle)
+                        .foregroundStyle(Theme.textSecondary)
+                        .lineLimit(1)
+                }
+            }
+            Spacer(minLength: Theme.Spacing.s)
+            trailing
+        }
+        .frame(minHeight: 52)
+    }
+}
+
+/// 全 App 唯一的顶栏/角标圆形图标按钮：44×44、单层圆底、17pt semibold。
+struct LedgerIconButton: View {
+    let systemName: String
+    let label: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(Theme.accent)
+                .frame(width: 44, height: 44)
+                .background(Theme.cardBackground, in: Circle())
+                .overlay(Circle().strokeBorder(Theme.divider.opacity(0.8), lineWidth: 0.5))
+                .contentShape(Circle())
+        }
+        .buttonStyle(PressableStyle())
+        .accessibilityLabel(label)
+    }
+}
+
+/// 三张主卡（今天 / 统计 / 资产）共用同一外壳：
+/// 同一渐变、同一 28pt 圆角、同一 20pt 内边距、同一右上角装饰圆。
+struct HeroCard<Content: View>: View {
+    private let content: Content
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    var body: some View {
+        content
+            .padding(Theme.Spacing.xl)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
+            .overlay(alignment: .topTrailing) {
+                Circle()
+                    .fill(.white.opacity(0.06))
+                    .frame(width: 156, height: 156)
+                    .offset(x: 58, y: -70)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
+    }
+}
+
+/// 主卡顶部一行：左标签、右说明，统一 13pt medium / 76% 白。
+struct HeroCardHeader: View {
+    let eyebrow: String
+    let trailing: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(eyebrow)
+            Spacer(minLength: Theme.Spacing.s)
+            Text(trailing)
+        }
+        .font(Theme.Fonts.footnoteStrong)
+        .foregroundStyle(.white.opacity(0.76))
+    }
+}
+
+/// 主卡大金额：38pt 粗体、等宽数字，三张主卡完全一致。
+struct HeroAmountText: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(Theme.Fonts.amountXL)
+            .monospacedDigit()
+            .foregroundStyle(.white)
+            .lineLimit(1)
+            .minimumScaleFactor(0.52)
+            .contentTransition(.numericText())
+    }
+}
+
+/// 主卡底部指标：12pt 标题 + 16pt 数值，固定同一对比度。
+struct HeroMetric: View {
+    let title: String
+    let value: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(Theme.Fonts.smallStrong)
+                .foregroundStyle(.white.opacity(0.66))
+            Text(value)
+                .font(.system(size: 16, weight: .semibold))
+                .monospacedDigit()
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.56)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

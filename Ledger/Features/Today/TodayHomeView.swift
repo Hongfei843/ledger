@@ -5,6 +5,7 @@ import SwiftData
 /// 右上角齿轮进设置；底部中间 + 打开键盘记账，长按 + 直接语音。
 struct TodayHomeView: View {
     var onOpenSettings: () -> Void
+    var onQuickEntry: () -> Void = {}
     var onVoice: () -> Void
     var onText: () -> Void
     var onScreenshot: () -> Void
@@ -106,7 +107,7 @@ struct TodayHomeView: View {
         let todayList = todayTxns
         return NavigationStack(path: $path) {
             ScrollView {
-                VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+                VStack(alignment: .leading, spacing: Theme.Spacing.l) {
                     topBar(greeting: greetingSubtitle(todayCount: todayList.count))
                     heroCard
                     quickGrid
@@ -114,12 +115,11 @@ struct TodayHomeView: View {
                         pendingSection(cards)
                     }
                     todaySection(todayList)
-                    trashLink
-                    Color.clear.frame(height: Theme.Layout.tabBarHeight + 20)
+                    historyLinks
                 }
                 .padding(.horizontal, Theme.Spacing.l)
                 .padding(.top, Theme.Spacing.s)
-                .padding(.bottom, Theme.Spacing.xxl)
+                .padding(.bottom, Theme.Spacing.l)
             }
             .background(Theme.pageBackground)
             .ledgerTabBarClearance()
@@ -133,28 +133,14 @@ struct TodayHomeView: View {
     // MARK: - 顶部栏
 
     private func topBar(greeting: String) -> some View {
-        HStack(alignment: .center) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(DateFormatter.ledgerTodayHeading.string(from: Date()))
-                    .font(.system(size: 22, weight: .bold, design: .rounded))
-                Text(greeting)
-                    .font(Theme.Fonts.small)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            Button {
+        LedgerPageHeader(
+            DateFormatter.ledgerTodayHeading.string(from: Date()),
+            subtitle: greeting
+        ) {
+            LedgerIconButton(systemName: "gearshape", label: "设置") {
                 Haptics.tap()
                 onOpenSettings()
-            } label: {
-                Image(systemName: "gearshape")
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(.primary)
-                    .frame(width: 44, height: 44)
-                    .background(Theme.cardBackground, in: Circle())
-                    .overlay(Circle().strokeBorder(Theme.divider, lineWidth: 0.5))
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("设置")
         }
     }
 
@@ -173,51 +159,32 @@ struct TodayHomeView: View {
         // 一次求值内复用，避免余额 / 收入 / 支出 / 洞察各重算一遍全量统计。
         let summary = monthSummary
         let insight = topInsight
-        return VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-            HStack {
-                Text(monthTitle)
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.86))
-                Spacer()
-                Text("本月结余")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.86))
-            }
-            Text(Money.format(summary.balanceMinor))
-                .font(.system(size: 36, weight: .semibold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.55)
-
-            HStack(spacing: Theme.Spacing.xl) {
-                heroMetric("收入", summary.incomeMinor)
-                heroMetric("支出", summary.expenseMinor)
-                Spacer(minLength: 0)
-            }
-
-            Rectangle()
-                .fill(.white.opacity(0.16))
-                .frame(height: 1)
-
-            HStack(alignment: .top, spacing: 8) {
-                Image(systemName: insight?.symbol ?? "sparkles")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.95))
-                    .frame(width: 20)
-                Text(insightLine(insight, summary: summary))
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.96))
-                    .lineLimit(3)
-                    .lineSpacing(2)
-                    .multilineTextAlignment(.leading)
-                Spacer(minLength: 0)
+        return HeroCard {
+            VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+                HeroCardHeader(eyebrow: monthTitle, trailing: "本月结余")
+                HeroAmountText(text: Money.format(summary.balanceMinor))
+                HStack(spacing: Theme.Spacing.l) {
+                    HeroMetric(title: "收入", value: Money.format(summary.incomeMinor))
+                    HeroMetric(title: "支出", value: Money.format(summary.expenseMinor))
+                }
+                Rectangle()
+                    .fill(.white.opacity(0.14))
+                    .frame(height: 1)
+                HStack(alignment: .top, spacing: Theme.Spacing.s) {
+                    Image(systemName: insight?.symbol ?? "sparkles")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.92))
+                        .frame(width: 18)
+                    Text(insightLine(insight, summary: summary))
+                        .font(Theme.Fonts.callout)
+                        .foregroundStyle(.white.opacity(0.92))
+                        .lineLimit(3)
+                        .lineSpacing(2)
+                        .multilineTextAlignment(.leading)
+                    Spacer(minLength: 0)
+                }
             }
         }
-        .padding(Theme.Spacing.xl)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
-        .shadow(color: .black.opacity(0.08), radius: 14, y: 6)
         .accessibilityElement(children: .combine)
     }
 
@@ -231,14 +198,14 @@ struct TodayHomeView: View {
             return "\(insight.title)。\(insight.detail)"
         }
         if liveTxns.isEmpty {
-            return "还没有流水。点上面的快捷入口，说一句或截个图，3 秒记完第一笔。"
+            return "还没有流水，从上面记下第一笔。"
         }
         let count = monthTxnCount
         if summary.incomeMinor > 0 {
             let rate = Int((Double(summary.balanceMinor) / Double(summary.incomeMinor) * 100).rounded())
-            return "本月已记 \(count) 笔，支出 \(Money.format(summary.expenseMinor))，结余率 \(rate)%。"
+            return "本月已记 \(count) 笔，结余率 \(rate)%。"
         }
-        return "本月已记 \(count) 笔，支出 \(Money.format(summary.expenseMinor))，已全部纳入大脑统计。"
+        return "本月已记 \(count) 笔，支出 \(Money.format(summary.expenseMinor))。"
     }
 
     private var monthTxnCount: Int {
@@ -246,27 +213,17 @@ struct TodayHomeView: View {
         return liveTxns.filter { range.contains($0.occurredAt) }.count
     }
 
-    private func heroMetric(_ title: String, _ minor: Int64) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.white.opacity(0.82))
-            Text(Money.format(minor))
-                .font(.system(size: 16, weight: .semibold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(.white.opacity(0.96))
-        }
-    }
-
     // MARK: - 四路快速记账
 
     private var quickGrid: some View {
-        HStack(spacing: Theme.Spacing.s) {
-            quickButton("说一句", "mic.fill", action: onVoice)
+        HStack(spacing: 0) {
+            quickButton("说一句", "mic", action: onVoice)
             quickButton("一句话", "text.cursor", action: onText)
             quickButton("截图", "photo.on.rectangle", action: onScreenshot)
             quickButton("导入", "tray.and.arrow.down", action: onImport)
         }
+        .padding(.vertical, Theme.Spacing.s)
+        .cardStyle()
     }
 
     private func quickButton(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
@@ -274,24 +231,19 @@ struct TodayHomeView: View {
             Haptics.tap()
             action()
         } label: {
-            VStack(spacing: 7) {
+            VStack(spacing: 6) {
                 Image(systemName: symbol)
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.system(size: 19, weight: .medium))
                     .foregroundStyle(Theme.accent)
-                    .frame(width: 34, height: 34)
-                    .background(Theme.accent.opacity(0.10), in: Circle())
+                    .frame(height: 24)
                 Text(title)
-                    .font(.system(size: 13, weight: .medium))
+                    .font(Theme.Fonts.smallStrong)
                     .foregroundStyle(.primary)
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity)
-            .frame(minHeight: 76)
-            .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
-                    .strokeBorder(Theme.divider, lineWidth: 0.5)
-            )
+            .frame(minHeight: 56)
+            .contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle())
         .accessibilityLabel(title)
@@ -301,51 +253,53 @@ struct TodayHomeView: View {
 
     private func pendingSection(_ cards: [BrainCard]) -> some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("待处理")
-                    .font(.system(size: 17, weight: .semibold, design: .rounded))
-                Text("\(cards.count)")
-                    .font(Theme.Fonts.small)
-                    .foregroundStyle(.secondary)
-                Spacer()
-            }
-            .padding(.top, Theme.Spacing.xs)
+            LedgerSectionHeader(title: "待处理", detail: "\(cards.count) 条")
 
-            VStack(spacing: Theme.Spacing.s) {
-                ForEach(cards) { card in
+            VStack(spacing: 0) {
+                ForEach(Array(cards.enumerated()), id: \.element.id) { index, card in
                     brainCardRow(card)
+                    if index < cards.count - 1 {
+                        Divider().padding(.leading, 48)
+                    }
                 }
             }
+            .cardStyle()
         }
     }
 
     private func brainCardRow(_ card: BrainCard) -> some View {
-        HStack(alignment: .top, spacing: Theme.Spacing.s) {
+        HStack(alignment: .top, spacing: 0) {
             Button {
                 Haptics.selection()
                 handle(card.action)
             } label: {
                 HStack(alignment: .top, spacing: Theme.Spacing.m) {
+                    RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                        .fill(tint(for: card.tintKey))
+                        .frame(width: 3, height: 34)
+                        .padding(.top, 2)
                     Image(systemName: card.symbol)
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(tint(for: card.tintKey))
-                        .frame(width: 38, height: 38)
-                        .background(tint(for: card.tintKey).opacity(0.13), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-                    VStack(alignment: .leading, spacing: 4) {
+                        .frame(width: 36, height: 36)
+                        .background(tint(for: card.tintKey).opacity(0.11), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    VStack(alignment: .leading, spacing: 3) {
                         Text(card.title)
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(Theme.Fonts.rowTitleStrong)
                             .foregroundStyle(.primary)
                             .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
                         Text(card.detail)
-                            .font(.system(size: 13, weight: .regular))
-                            .foregroundStyle(.secondary)
+                            .font(Theme.Fonts.footnote)
+                            .foregroundStyle(Theme.textSecondary)
                             .multilineTextAlignment(.leading)
                             .lineSpacing(1.5)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 0)
                 }
+                .padding(.leading, Theme.Spacing.m)
+                .padding(.vertical, Theme.Spacing.m)
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
             }
@@ -358,27 +312,15 @@ struct TodayHomeView: View {
             } label: {
                 Image(systemName: "xmark")
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Color.primary.opacity(0.42))
+                    .foregroundStyle(Theme.textTertiary)
                     .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .padding(.top, 4)
+            .padding(.trailing, 2)
             .accessibilityLabel("忽略这条提醒")
         }
-        .padding(.leading, Theme.Spacing.m)
-        .padding(.trailing, 2)
-        .padding(.vertical, 4)
-        .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
-        .overlay(alignment: .leading) {
-            // 规范：左侧 3pt 语义竖条（到期橙 / 异常红 / 建议品牌色 / 待核灰）
-            RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-                .fill(tint(for: card.tintKey))
-                .frame(width: 3)
-                .padding(.vertical, 10)
-        }
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
-                .strokeBorder(Theme.divider, lineWidth: 0.5)
-        )
     }
 
     private func tint(for key: String) -> Color {
@@ -405,88 +347,57 @@ struct TodayHomeView: View {
 
     private func todaySection(_ txns: [Txn]) -> some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("今天")
-                    .font(.system(size: 17, weight: .semibold, design: .rounded))
-                Spacer()
-                if !txns.isEmpty {
-                    Text(todaySummaryText(txns))
-                        .font(Theme.Fonts.small)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .padding(.top, Theme.Spacing.xs)
+            LedgerSectionHeader(
+                title: "今天",
+                detail: txns.isEmpty ? nil : todaySummaryText(txns)
+            )
 
             if txns.isEmpty {
                 HStack(alignment: .center, spacing: Theme.Spacing.m) {
-                    LedgerIconBadge(systemImage: "sun.max", tint: Theme.accent, size: 44)
-                    VStack(alignment: .leading, spacing: 4) {
+                    LedgerIconBadge(systemImage: "sun.max", tint: Theme.accent, size: 40)
+                    VStack(alignment: .leading, spacing: 3) {
                         Text("今天还没有记账")
-                            .font(.system(size: 15, weight: .semibold))
-                        Text("点底部 + 记一笔，或说一句、截个图，几秒就完成。")
-                            .font(.system(size: 13))
-                            .foregroundStyle(.secondary)
+                            .font(Theme.Fonts.rowTitleStrong)
+                        Text("用下方 + 记一笔，或说一句、截个图。")
+                            .font(Theme.Fonts.footnote)
+                            .foregroundStyle(Theme.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    Spacer(minLength: 0)
+                    Spacer(minLength: Theme.Spacing.s)
                     Button {
                         Haptics.tap()
-                        onText()
+                        onQuickEntry()
                     } label: {
-                        Image(systemName: "plus")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .frame(width: 44, height: 44)
-                            .background(Theme.accentSolid, in: Circle())
+                        HStack(spacing: 4) {
+                            Image(systemName: "plus")
+                                .font(.system(size: 12, weight: .bold))
+                            Text("记一笔")
+                                .font(Theme.Fonts.footnoteStrong)
+                        }
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, Theme.Spacing.m)
+                        .frame(minHeight: 40)
+                        .background(Theme.accentSolid, in: Capsule())
                     }
                     .buttonStyle(PressableStyle())
                     .accessibilityLabel("记一笔")
-                    .accessibilityHint("打开一句话记账面板")
+                    .accessibilityHint("打开记账面板")
                 }
                 .padding(Theme.Spacing.l)
-                .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
-                        .strokeBorder(Theme.divider, lineWidth: 0.5)
-                )
+                .cardStyle()
             } else {
                 VStack(spacing: 0) {
                     ForEach(Array(txns.prefix(4).enumerated()), id: \.element.id) { index, txn in
                         txnRow(txn)
                         if index < min(txns.count, 4) - 1 {
                             Divider()
-                                .padding(.leading, 48)
+                                .padding(.leading, 50)
                         }
                     }
                 }
-                .padding(.horizontal, Theme.Spacing.m)
-                .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
-                        .strokeBorder(Theme.divider, lineWidth: 0.5)
-                )
+                .padding(.horizontal, Theme.Spacing.l)
+                .cardStyle()
             }
-
-            Button {
-                path.append(.transactions)
-            } label: {
-                HStack {
-                    Text("全部流水")
-                        .font(.system(size: 14, weight: .medium))
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.tertiary)
-                }
-                .padding(.horizontal, Theme.Spacing.m)
-                .frame(minHeight: 44)
-                .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
-                        .strokeBorder(Theme.divider, lineWidth: 0.5)
-                )
-            }
-            .buttonStyle(.plain)
         }
     }
 
@@ -509,16 +420,16 @@ struct TodayHomeView: View {
         let subtitleParts = [txn.payee, txn.note].compactMap { $0 }.filter { !$0.isEmpty }
         return HStack(spacing: Theme.Spacing.m) {
             Text(category?.iconEmoji ?? (isIncome ? "💰" : "📦"))
-                .font(.system(size: 18))
-                .frame(width: 36, height: 36)
+                .font(.system(size: 17))
+                .frame(width: 38, height: 38)
                 .background(Theme.subtleBackground, in: Circle())
             VStack(alignment: .leading, spacing: 2) {
                 Text(category?.name ?? (isIncome ? "收入" : "未分类"))
-                    .font(.system(size: 14, weight: .medium))
+                    .font(Theme.Fonts.rowTitle)
                 if !subtitleParts.isEmpty {
                     Text(subtitleParts.joined(separator: " · "))
                         .font(Theme.Fonts.small)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                         .lineLimit(1)
                 }
             }
@@ -531,29 +442,61 @@ struct TodayHomeView: View {
         .frame(minHeight: 56)
     }
 
-    // MARK: - 回收站入口
+    // MARK: - 全部流水 / 回收站
 
-    private var trashLink: some View {
+    /// 把「全部流水」和「回收站」收进同一张卡片，少两个各自带边框的孤立按钮。
+    private var historyLinks: some View {
         let trashedCount = allTxns.filter { $0.deletedAt != nil && bookMatches($0.bookId) }.count
-        return Button {
-            path.append(.trash)
-        } label: {
-            HStack(spacing: 8) {
-                Image(systemName: "trash")
-                    .font(.system(size: 13))
-                    .foregroundStyle(Color.primary.opacity(0.50))
-                Text(trashedCount > 0 ? "回收站 · \(trashedCount) 笔待清理" : "回收站")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(Color.primary.opacity(0.62))
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Color.primary.opacity(0.38))
+        return VStack(spacing: 0) {
+            Button {
+                path.append(.transactions)
+            } label: {
+                historyRow(
+                    symbol: "list.bullet",
+                    title: "全部流水",
+                    trailingText: nil
+                )
             }
-            .padding(.horizontal, Theme.Spacing.s)
-            .frame(minHeight: 44)
+            .buttonStyle(.plain)
+
+            Divider().padding(.leading, 46)
+
+            Button {
+                path.append(.trash)
+            } label: {
+                historyRow(
+                    symbol: "trash",
+                    title: "回收站",
+                    trailingText: trashedCount > 0 ? "\(trashedCount) 笔待清理" : nil
+                )
+            }
+            .buttonStyle(.plain)
         }
-        .buttonStyle(.plain)
+        .padding(.horizontal, Theme.Spacing.l)
+        .cardStyle()
+    }
+
+    private func historyRow(symbol: String, title: String, trailingText: String?) -> some View {
+        HStack(spacing: Theme.Spacing.m) {
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(Theme.textSecondary)
+                .frame(width: 22)
+            Text(title)
+                .font(Theme.Fonts.rowTitle)
+                .foregroundStyle(.primary)
+            Spacer(minLength: Theme.Spacing.s)
+            if let trailingText {
+                Text(trailingText)
+                    .font(Theme.Fonts.small)
+                    .foregroundStyle(Theme.textTertiary)
+            }
+            Image(systemName: "chevron.right")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Theme.textTertiary)
+        }
+        .frame(minHeight: 52)
+        .contentShape(Rectangle())
     }
 
     // MARK: - 子页面

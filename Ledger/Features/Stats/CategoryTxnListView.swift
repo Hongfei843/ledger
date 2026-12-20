@@ -93,97 +93,174 @@ struct CategoryTxnListView: View {
         let back = StatsEngine.bucketByMonth(refunds, months: recentMonths)
         return zip(gross, back).map { max(0, $0 - $1) }
     }
+    private var hasTrend: Bool {
+        recentValues.filter { $0 > 0 }.count >= 2
+    }
+
+    private var showSubcategories: Bool {
+        subcategoryBreakdown.count > 1 || subcategoryBreakdown.first?.name != "未标注"
+    }
+
     var body: some View {
-        List {
-            Section {
-                HStack {
-                    Text("合计").foregroundStyle(.secondary)
-                    Spacer()
-                    Text(Money.format(totalMinor))
-                        .font(Theme.Fonts.amountM)
+        ScrollView {
+            VStack(spacing: Theme.Spacing.l) {
+                summaryCard
+
+                if hasTrend {
+                    trendCard
+                }
+
+                if showSubcategories {
+                    subcategoryCard
+                }
+
+                detailCard
+            }
+            .padding(.horizontal, Theme.Spacing.l)
+            .padding(.top, Theme.Spacing.s)
+            .padding(.bottom, Theme.Spacing.l)
+        }
+        .background(Theme.pageBackground)
+        .ledgerTabBarClearance()
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var summaryCard: some View {
+        VStack(spacing: 0) {
+            metricRow("合计", value: Money.format(totalMinor), emphasized: true)
+            Divider().padding(.vertical, 2)
+            metricRow("笔数", value: "\(expenseItems.count)")
+            if expenseItems.count > 1 {
+                Divider().padding(.vertical, 2)
+                metricRow("单笔均值", value: Money.format(totalMinor / Int64(expenseItems.count)))
+            }
+        }
+        .padding(.horizontal, Theme.Spacing.l)
+        .padding(.vertical, Theme.Spacing.s)
+        .cardStyle()
+    }
+
+    private func metricRow(_ title: String, value: String, emphasized: Bool = false) -> some View {
+        HStack {
+            Text(title)
+                .font(Theme.Fonts.footnote)
+                .foregroundStyle(Theme.textSecondary)
+            Spacer()
+            Text(value)
+                .font(emphasized ? Theme.Fonts.amountM : Theme.Fonts.rowTitle)
+                .monospacedDigit()
+                .foregroundStyle(.primary)
+        }
+        .frame(minHeight: 42)
+    }
+
+    private var trendCard: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+            Text("近 6 个月")
+                .font(Theme.Fonts.sectionTitle)
+            Chart(Array(zip(recentMonths, recentValues)), id: \.0) { month, value in
+                BarMark(
+                    x: .value("月份", month, unit: .month),
+                    y: .value("支出", Double(value) / 100)
+                )
+                .foregroundStyle(Theme.accent)
+                .cornerRadius(4)
+            }
+            .chartXAxis {
+                AxisMarks(values: .stride(by: .month)) { _ in
+                    AxisValueLabel(format: .dateTime.month())
+                        .font(Theme.Fonts.small)
+                        .foregroundStyle(Theme.textSecondary)
+                }
+            }
+            .chartYScale(domain: 0...(Double(recentValues.max() ?? 0) / 100 * 1.15 + 0.01))
+            .chartYAxis(.hidden)
+            .frame(height: 120)
+        }
+        .padding(Theme.Spacing.l)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardStyle()
+    }
+
+    private var subcategoryCard: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+            Text("二级分布")
+                .font(Theme.Fonts.sectionTitle)
+            ForEach(Array(subcategoryBreakdown.enumerated()), id: \.offset) { index, row in
+                HStack(spacing: Theme.Spacing.s) {
+                    Text(row.name)
+                        .font(Theme.Fonts.rowTitle)
+                        .lineLimit(1)
+                    Spacer(minLength: Theme.Spacing.s)
+                    Text("\(row.count) 笔")
+                        .font(Theme.Fonts.small)
+                        .foregroundStyle(Theme.textTertiary)
+                    Text(Money.format(row.minor))
+                        .font(Theme.Fonts.rowTitle)
                         .monospacedDigit()
                 }
-                HStack {
-                    Text("笔数").foregroundStyle(.secondary)
-                    Spacer()
-                    Text("\(expenseItems.count)")
-                }
-                if expenseItems.count > 1 {
-                    HStack {
-                        Text("单笔均值").foregroundStyle(.secondary)
-                        Spacer()
-                        Text(Money.format(totalMinor / Int64(expenseItems.count)))
-                            .monospacedDigit()
-                    }
+                .frame(minHeight: 36)
+                if index < subcategoryBreakdown.count - 1 {
+                    Divider()
                 }
             }
+        }
+        .padding(Theme.Spacing.l)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardStyle()
+    }
 
-            if recentValues.contains(where: { $0 > 0 }) {
-                Section("近 6 个月") {
-                    Chart(Array(zip(recentMonths, recentValues)), id: \.0) { month, value in
-                        BarMark(
-                            x: .value("月份", month, unit: .month),
-                            y: .value("支出", Double(value) / 100)
-                        )
-                        .foregroundStyle(Theme.accent)
-                        .cornerRadius(3)
-                    }
-                    .chartXAxis {
-                        AxisMarks(values: .stride(by: .month)) { _ in
-                            AxisValueLabel(format: .dateTime.month())
-                        }
-                    }
-                    // 最高那根柱会顶到卡片边缘，留 15% 余量再画。
-                    .chartYScale(domain: 0...(Double(recentValues.max() ?? 0) / 100 * 1.15 + 0.01))
-                    .chartYAxis(.hidden)
-                    .frame(height: 96)
-                    .padding(.vertical, Theme.Spacing.xs)
-                }
-            }
-            if subcategoryBreakdown.count > 1 || subcategoryBreakdown.first?.name != "未标注" {
-                Section("二级分布") {
-                    ForEach(subcategoryBreakdown, id: \.name) { row in
-                        HStack {
-                            Text(row.name).font(.subheadline)
-                            Spacer()
-                            Text("\(row.count) 笔").font(.caption2).foregroundStyle(.secondary)
-                            Text(Money.format(row.minor))
-                                .font(.subheadline)
-                                .monospacedDigit()
-                        }
-                    }
-                }
-            }
-
-            Section {
-                if items.isEmpty {
-                    Text("该时间段内没有记录").foregroundStyle(.secondary)
-                }
-                ForEach(items, id: \.id) { txn in
+    private var detailCard: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if items.isEmpty {
+                Text("该时间段内没有记录")
+                    .font(Theme.Fonts.footnote)
+                    .foregroundStyle(Theme.textSecondary)
+                    .frame(maxWidth: .infinity, minHeight: 72)
+            } else {
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, txn in
                     NavigationLink {
                         TxnDetailView(txn: txn)
                     } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(txn.note?.isEmpty == false ? (txn.note ?? "") : (categories.first { $0.id == txn.categoryId }?.name ?? "未分类"))
-                                    .font(.subheadline)
-                                    .lineLimit(1)
-                                Text("\(DateFormatter.ledgerShort.string(from: txn.occurredAt)) · \(accounts.first { $0.id == txn.accountId }?.name ?? "—")")
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Text((RefundService.isRefund(txn) ? "-" : "") + Money.format(txn.amountMinor))
-                                .font(.subheadline)
-                                .monospacedDigit()
-                                .foregroundStyle(RefundService.isRefund(txn) ? Theme.income : .primary)
-                        }
+                        detailRow(txn)
+                    }
+                    .buttonStyle(.plain)
+                    if index < items.count - 1 {
+                        Divider().padding(.leading, 2)
                     }
                 }
             }
         }
-        .ledgerTabBarClearance()
-        .navigationTitle(title)
-        .navigationBarTitleDisplayMode(.inline)
+        .padding(.horizontal, Theme.Spacing.l)
+        .cardStyle()
+    }
+
+    private func detailRow(_ txn: Txn) -> some View {
+        let note = txn.note ?? ""
+        let fallbackName = categories.first { $0.id == txn.categoryId }?.name ?? "未分类"
+        let accountName = accounts.first { $0.id == txn.accountId }?.name ?? "—"
+        return HStack(spacing: Theme.Spacing.m) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(note.isEmpty ? fallbackName : note)
+                    .font(Theme.Fonts.rowTitle)
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                Text("\(DateFormatter.ledgerShort.string(from: txn.occurredAt)) · \(accountName)")
+                    .font(Theme.Fonts.small)
+                    .foregroundStyle(Theme.textSecondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: Theme.Spacing.s)
+            Text((RefundService.isRefund(txn) ? "-" : "") + Money.format(txn.amountMinor))
+                .font(Theme.Fonts.amountM)
+                .monospacedDigit()
+                .foregroundStyle(RefundService.isRefund(txn) ? Theme.income : .primary)
+            Image(systemName: "chevron.right")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Theme.textTertiary)
+        }
+        .frame(minHeight: 58)
+        .contentShape(Rectangle())
     }
 }
