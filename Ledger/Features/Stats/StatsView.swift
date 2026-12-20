@@ -162,6 +162,9 @@ struct StatsView: View {
                     insightSection(snap)
                     donutSection(snap)
                     rankSection(snap)
+                    if snap.caliber == .cashFlow {
+                        incomeSection(snap)
+                    }
                     trendSection(snap)
                     yearComparisonCard(snap)
                 }
@@ -265,12 +268,11 @@ struct StatsView: View {
                         .font(.system(size: 14, weight: selected ? .semibold : .regular))
                         .foregroundStyle(selected ? Theme.accent : Theme.textSecondary)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 38)
+                        .frame(height: 44)
                         .background {
                             if selected {
                                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                                     .fill(Theme.cardBackground)
-                                    .shadow(color: .black.opacity(0.07), radius: 5, x: 0, y: 1)
                                     .matchedGeometryEffect(id: "caliberPill", in: caliberNamespace)
                             }
                         }
@@ -312,16 +314,6 @@ struct StatsView: View {
         }
     }
 
-    private var caliberDescription: String {
-        switch caliber {
-        case .cashFlow:
-            return "所有收支都计入，反映账户里钱的实际进出。"
-        case .personal:
-            return "垫付中的报销不算你花的，报销到账也不算收入——看你自己真正花掉多少。"
-        case .advance:
-            return "只看标记为「可报销」的垫付与对应到账，用来核对报销。"
-        }
-    }
 
     private func summaryCard(_ snap: Snapshot) -> some View {
         HeroCard {
@@ -425,7 +417,7 @@ struct StatsView: View {
                         innerRadius: .ratio(0.62),
                         angularInset: 1.5
                     )
-                    .foregroundStyle(categoryColor(for: slice, in: snap))
+                    .foregroundStyle(chartColor(at: index, in: snap))
                     .opacity(isDimmed(index, in: snap) ? 0.45 : 1)
                     .annotation(position: .overlay) {
                         let ratio = snap.percentBase > 0 ? Double(slice.amountMinor) / Double(snap.percentBase) : 0
@@ -522,10 +514,10 @@ struct StatsView: View {
     /// 环形图图例：颜色 + 分类名 + 占比
     private func legendGrid(_ snap: Snapshot) -> some View {
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 10) {
-            ForEach(Array(snap.chartSlices.enumerated()), id: \.element.id) { _, slice in
+            ForEach(Array(snap.chartSlices.enumerated()), id: \.element.id) { index, slice in
                 HStack(spacing: 6) {
                     Circle()
-                        .fill(categoryColor(for: slice, in: snap))
+                        .fill(chartColor(at: index, in: snap))
                         .frame(width: 9, height: 9)
                     Text(slice.name)
                         .font(Theme.Fonts.footnote)
@@ -556,9 +548,18 @@ struct StatsView: View {
         return index != selectedSliceIndex
     }
 
+    /// 环形图与排行共用一套高区分度配色：图表页按 chartSlices 顺序取色，
+    /// 排行里超出前 8 的分类（已计入「其他」）回落到主题色，避免两种颜色体系打架。
+    private func chartColor(at index: Int, in snap: Snapshot) -> Color {
+        let palette = Theme.chartPalette(max(snap.chartSlices.count, 1))
+        return palette.indices.contains(index) ? palette[index] : Theme.accent
+    }
+
     private func categoryColor(for slice: CategorySlice, in snap: Snapshot) -> Color {
-        guard let category = snap.categoriesById[slice.id] else { return Theme.accent }
-        return Color(hexString: category.colorHex)
+        if let index = snap.chartSlices.firstIndex(where: { $0.id == slice.id }) {
+            return chartColor(at: index, in: snap)
+        }
+        return Theme.accent
     }
 
     private func percent(of slice: CategorySlice, in snap: Snapshot) -> Double {

@@ -124,6 +124,8 @@ struct BackupRestoreView: View {
                 }
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(Theme.pageBackground)
         .navigationTitle("备份与恢复")
         .navigationBarTitleDisplayMode(.inline)
         // 悬浮 Tab 栏是 safeAreaInset，只压缩滚动安全区、不压缩页面本身；
@@ -179,7 +181,7 @@ struct BackupRestoreView: View {
                     .font(.system(size: 17))
                     .foregroundStyle(Theme.accent)
                     .frame(width: 36, height: 36)
-                    .background(Theme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .background(Theme.accentSoft, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 VStack(alignment: .leading, spacing: 3) {
                     Text(receivedName.isEmpty ? "备份文件" : receivedName)
                         .font(.subheadline.weight(.medium))
@@ -200,7 +202,7 @@ struct BackupRestoreView: View {
                     .frame(maxWidth: .infinity, minHeight: 30)
             }
             .listRowSeparator(.hidden)
-            .listRowBackground(Theme.accent.opacity(0.13))
+            .listRowBackground(Theme.accentSoft)
 
             Button("忽略这份文件") { clearReceived() }
                 .font(.footnote)
@@ -247,7 +249,7 @@ struct BackupRestoreView: View {
             }
             .disabled(isWorking)
             .foregroundStyle(.white)
-            .listRowBackground(Theme.accent)
+            .listRowBackground(Theme.accentSolid)
             .listRowSeparator(.hidden)
 
             if let backupFileURL {
@@ -280,7 +282,7 @@ struct BackupRestoreView: View {
             .disabled(isWorking)
             .foregroundStyle(Theme.accent)
             .listRowSeparator(.hidden)
-            .listRowBackground(Theme.accent.opacity(0.13))
+            .listRowBackground(Theme.accentSoft)
         } header: {
             Text("恢复")
         } footer: {

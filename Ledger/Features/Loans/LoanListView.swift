@@ -57,7 +57,7 @@ struct LoanListView: View {
 
                 Section("贷款") {
                     if activeLoans.isEmpty {
-                        Text("还没有贷款记录")
+                        Text("还没有贷款记录，点右上角 + 新建贷款")
                             .foregroundStyle(.secondary)
                     }
                     ForEach(activeLoans, id: \.id) { loan in
@@ -77,6 +77,8 @@ struct LoanListView: View {
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Theme.pageBackground)
             .ledgerTabBarClearance()
             .navigationTitle("负债")
             .navigationBarTitleDisplayMode(.inline)
@@ -265,6 +267,8 @@ struct NewLoanSheet: View {
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Theme.pageBackground)
             .navigationTitle("新建贷款")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -426,6 +430,8 @@ struct LoanEditSheet: View {
                     Text("这几项决定已经生成的还款计划与负债账户余额；要调整请先把这笔贷款结清，再新建一条。")
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Theme.pageBackground)
             .navigationTitle("编辑贷款")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

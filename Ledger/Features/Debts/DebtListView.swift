@@ -8,6 +8,10 @@ struct DebtListView: View {
 
     @State private var showAdd = false
     @State private var editing: Debt?
+    @State private var settleTarget: Debt?
+    @State private var deleteTarget: Debt?
+    @State private var showSettleConfirm = false
+    @State private var showDeleteConfirm = false
 
     private var currentBookId: UUID? {
         BookScope.currentId
@@ -67,9 +71,20 @@ struct DebtListView: View {
                         Text("还没有借入借出")
                             .font(.subheadline.weight(.medium))
                         Text("谁欠你、你欠谁，记一笔就不会忘。")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .font(Theme.Fonts.small)
+                            .foregroundStyle(Theme.textSecondary)
                             .multilineTextAlignment(.center)
+                        Button {
+                            showAdd = true
+                        } label: {
+                            Text("记一笔借入借出")
+                                .font(Theme.Fonts.bodyStrong)
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 18)
+                                .frame(minHeight: 44)
+                                .background(Theme.accentSolid, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, Theme.Spacing.xl)
@@ -81,6 +96,28 @@ struct DebtListView: View {
             }
         }
         .ledgerTabBarClearance()
+        .scrollContentBackground(.hidden)
+        .background(Theme.pageBackground)
+        .confirmationDialog(
+            "标记为已结清？",
+            isPresented: $showSettleConfirm,
+            titleVisibility: .visible
+        ) {
+            Button("标记已结清") { confirmSettle() }
+            Button("取消", role: .cancel) { settleTarget = nil }
+        } message: {
+            Text("结清后这笔会移到「已结清」，不再计入应收应付。")
+        }
+        .confirmationDialog(
+            "删除这条借入借出？",
+            isPresented: $showDeleteConfirm,
+            titleVisibility: .visible
+        ) {
+            Button("删除", role: .destructive) { confirmDelete() }
+            Button("取消", role: .cancel) { deleteTarget = nil }
+        } message: {
+            Text("删除后不计入应收应付，流水与统计也会同步更新。")
+        }
         .navigationTitle("借入借出")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -99,7 +136,7 @@ struct DebtListView: View {
     private func section(title: String, items: [Debt]) -> some View {
         Section(title) {
             if items.isEmpty {
-                LedgerEmptyRow(text: "暂无已结清记录", symbol: "checkmark.circle")
+                LedgerEmptyRow(text: title == "已结清" ? "还没有已结清的记录 · 结清后会归档到这里" : "这一栏暂时没有记录 · 点右上角 + 记一笔借入借出", symbol: "checkmark.circle")
             }
             ForEach(items, id: \.id) { debt in
                 Button {
@@ -111,26 +148,41 @@ struct DebtListView: View {
                 .swipeActions(edge: .trailing) {
                     if !debt.isSettled {
                         Button {
-                            debt.isSettled = true
-                            debt.settledAt = Date()
-                            debt.updatedAt = Date()
-                            PersistenceGuard.save(context, "保存借入借出")
-                            Haptics.success()
+                            settleTarget = debt
+                            showSettleConfirm = true
                         } label: {
                             Text("结清")
                         }
                         .tint(Theme.income)
                     }
                     Button(role: .destructive) {
-                        debt.deletedAt = Date()
-                        debt.updatedAt = Date()
-                        PersistenceGuard.save(context, "保存借入借出")
+                        deleteTarget = debt
+                        showDeleteConfirm = true
                     } label: {
                         Text("删除")
                     }
                 }
             }
         }
+    }
+
+    private func confirmSettle() {
+        guard let debt = settleTarget else { return }
+        settleTarget = nil
+        debt.isSettled = true
+        debt.settledAt = Date()
+        debt.updatedAt = Date()
+        guard PersistenceGuard.save(context, "保存借入借出") else { return }
+        Haptics.success()
+    }
+
+    private func confirmDelete() {
+        guard let debt = deleteTarget else { return }
+        deleteTarget = nil
+        debt.deletedAt = Date()
+        debt.updatedAt = Date()
+        guard PersistenceGuard.save(context, "保存借入借出") else { return }
+        Haptics.warning()
     }
 
     private func row(_ debt: Debt) -> some View {

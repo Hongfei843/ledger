@@ -31,6 +31,7 @@ struct TodayHomeView: View {
 
     private enum TodayRoute: Hashable {
         case transactions, budget, claims, recurring, trash
+        case txn(UUID)
     }
 
     private var bookId: UUID? {
@@ -376,7 +377,7 @@ struct TodayHomeView: View {
                         }
                         .foregroundStyle(.white)
                         .padding(.horizontal, Theme.Spacing.m)
-                        .frame(minHeight: 40)
+                        .frame(minHeight: 44)
                         .background(Theme.accentSolid, in: Capsule())
                     }
                     .buttonStyle(PressableStyle())
@@ -388,7 +389,14 @@ struct TodayHomeView: View {
             } else {
                 VStack(spacing: 0) {
                     ForEach(Array(txns.prefix(4).enumerated()), id: \.element.id) { index, txn in
-                        txnRow(txn)
+                        Button {
+                            path.append(.txn(txn.id))
+                        } label: {
+                            txnRow(txn)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(PressableStyle())
+                        .accessibilityHint("打开这笔流水的详情")
                         if index < min(txns.count, 4) - 1 {
                             Divider()
                                 .padding(.leading, 50)
@@ -509,6 +517,12 @@ struct TodayHomeView: View {
         case .claims: ClaimListView()
         case .recurring: RecurringListView()
         case .trash: TrashView()
+        case .txn(let id):
+            if let txn = allTxns.first(where: { $0.id == id && $0.deletedAt == nil }) {
+                TxnDetailView(txn: txn)
+            } else {
+                ContentUnavailableView("这笔流水已不存在", systemImage: "doc.questionmark", description: Text("可能已被删除，返回首页刷新即可。"))
+            }
         }
     }
 }

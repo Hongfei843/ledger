@@ -53,14 +53,14 @@ struct IncomingFileBanner: View {
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(Theme.accent)
                 .frame(width: 32, height: 32)
-                .background(Theme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .background(Theme.accentSoft, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(fileName)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(Theme.Fonts.footnote.weight(.semibold))
                     .lineLimit(1)
                 Text(subtitle)
-                    .font(.system(size: 11))
+                    .font(Theme.Fonts.small)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
             }
@@ -68,16 +68,19 @@ struct IncomingFileBanner: View {
             Spacer(minLength: 6)
 
             Button(actionTitle, action: onAction)
-                .font(.system(size: 12, weight: .semibold))
+                .font(Theme.Fonts.smallStrong)
                 .buttonStyle(.borderless)
 
             Button(action: onDismiss) {
                 Image(systemName: "xmark")
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(.secondary)
-                    .frame(width: 26, height: 26)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
+            .padding(.vertical, -10)
+            .padding(.trailing, -8)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
@@ -86,7 +89,6 @@ struct IncomingFileBanner: View {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .strokeBorder(Color.primary.opacity(0.05), lineWidth: 0.5)
         )
-        .shadow(color: .black.opacity(0.12), radius: 14, x: 0, y: 6)
         .padding(.horizontal, 16)
     }
 }

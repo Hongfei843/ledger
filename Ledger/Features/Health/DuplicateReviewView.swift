@@ -92,6 +92,8 @@ struct DuplicateReviewView: View {
                 }
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(Theme.pageBackground)
         .ledgerTabBarClearance()
         .navigationTitle("重复记录")
         .navigationBarTitleDisplayMode(.inline)
@@ -223,6 +225,8 @@ private struct DuplicateRowSheet: View {
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Theme.pageBackground)
             .navigationTitle("重复记录")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

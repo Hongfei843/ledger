@@ -103,10 +103,12 @@ struct MonthlyReportView: View {
         let data = MonthlyReportPDF.make(report, monthTitle: title)
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("轻账月报-\(title).pdf")
-        if (try? data.write(to: url, options: .atomic)) != nil {
+        do {
+            try data.write(to: url, options: .atomic)
             pdfURL = url
-        } else {
+        } catch {
             pdfURL = nil
+            PersistenceFailureCenter.shared.report(action: "月报 PDF", error: error)
         }
 
         let renderer = ImageRenderer(content: MonthlyReportShareCard(report: report, monthTitle: title))
@@ -122,7 +124,10 @@ struct MonthlyReportView: View {
     private func summaryCard(_ report: MonthlyReport) -> some View {
         HeroCard {
             VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-                HeroCardHeader(eyebrow: "本月支出", trailing: "\(report.txnsCount) 笔流水")
+                HeroCardHeader(
+                    eyebrow: isCurrentMonth ? "本月支出" : "\(AppCalendar.gregorian.component(.month, from: monthAnchor))月支出",
+                    trailing: "\(report.txnsCount) 笔流水"
+                )
 
                 HeroAmountText(text: Money.format(report.expenseMinor))
 
@@ -141,8 +146,8 @@ struct MonthlyReportView: View {
 
     private func compareStrip(_ report: MonthlyReport) -> some View {
         HStack(spacing: Theme.Spacing.l) {
-            compareItem("支出", report.expenseChangePercent, report.previousHasData)
-            compareItem("收入", report.incomeChangePercent, report.previousHasData)
+            compareItem("支出", report.expenseChangePercent, report.previousHasData, isExpense: true)
+            compareItem("收入", report.incomeChangePercent, report.previousHasData, isExpense: false)
             Spacer(minLength: 0)
             Text("对比上月")
                 .font(Theme.Fonts.small)
@@ -151,19 +156,27 @@ struct MonthlyReportView: View {
         .padding(.horizontal, Theme.Spacing.xs)
     }
 
-    private func compareItem(_ title: String, _ change: Int?, _ hasPrevious: Bool) -> some View {
+    /// 支出上涨是坏消息（danger），收入上涨才是好消息（income）；零变化用中性灰，不靠红绿单独承担语义。
+    static func changeStyle(change: Int, isExpense: Bool) -> (isGood: Bool, tint: Color) {
+        let good = isExpense ? change < 0 : change > 0
+        if change == 0 { return (true, Theme.textSecondary) }
+        return (good, good ? Theme.income : Theme.danger)
+    }
+
+    private func compareItem(_ title: String, _ change: Int?, _ hasPrevious: Bool, isExpense: Bool) -> some View {
         HStack(spacing: 4) {
             Text(title)
                 .font(Theme.Fonts.small)
                 .foregroundStyle(Theme.textSecondary)
             if let change {
+                let style = Self.changeStyle(change: change, isExpense: isExpense)
                 Image(systemName: change >= 0 ? "arrow.up.right" : "arrow.down.right")
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(change >= 0 ? Theme.income : Theme.danger)
+                    .font(Theme.Fonts.micro)
+                    .foregroundStyle(style.tint)
                 Text("\(abs(change))%")
                     .font(Theme.Fonts.smallStrong)
                     .monospacedDigit()
-                    .foregroundStyle(change >= 0 ? Theme.income : Theme.danger)
+                    .foregroundStyle(style.tint)
             } else {
                 Text(hasPrevious ? "无同类" : "无数据")
                     .font(Theme.Fonts.small)
@@ -205,12 +218,21 @@ struct MonthlyReportView: View {
 
     private func categorySection(_ report: MonthlyReport) -> some View {
         sectionCard("钱花在哪") {
-            ForEach(report.categories) { category in
+            ForEach(Array(report.categories.enumerated()), id: \.element.id) { index, category in
+                let barColor = Theme.chartPalette(max(report.categories.count, 1))[index]
+                NavigationLink {
+                    CategoryTxnListView(
+                        categoryId: category.id,
+                        range: AppCalendar.monthInterval(containing: report.monthStart),
+                        title: category.name,
+                        caliber: .cashFlow
+                    )
+                } label: {
                 HStack(spacing: Theme.Spacing.s) {
                     Text(category.emoji)
                         .font(.system(size: 15))
                         .frame(width: 30, height: 30)
-                        .background(Color(hexString: category.colorHex).opacity(0.14), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                        .background(barColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
                             Text(category.name).font(Theme.Fonts.rowTitle)
@@ -227,7 +249,7 @@ struct MonthlyReportView: View {
                             ZStack(alignment: .leading) {
                                 Capsule().fill(Color(.tertiarySystemFill))
                                 Capsule()
-                                    .fill(Color(hexString: category.colorHex))
+                                    .fill(barColor)
                                     .frame(width: max(4, proxy.size.width * category.share))
                             }
                         }
@@ -235,6 +257,12 @@ struct MonthlyReportView: View {
                     }
                 }
                 .padding(.vertical, 4)
+                .contentShape(Rectangle())
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(category.name)
+                .accessibilityValue("\(Money.format(category.amountMinor))，占比 \(Int((category.share * 100).rounded()))%")
+                }
+                .buttonStyle(.plain)
             }
             if report.refundOffsetMinor < 0 {
                 Text("另有退款冲减 \(Money.format(-report.refundOffsetMinor)) 未分摊到分类，支出已按净额计算")
@@ -292,23 +320,37 @@ struct MonthlyReportView: View {
     private func topExpensesSection(_ report: MonthlyReport) -> some View {
         sectionCard("本月最大几笔") {
             ForEach(report.topExpenses) { item in
-                HStack(spacing: Theme.Spacing.s) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(item.payee)
-                            .font(Theme.Fonts.rowTitle)
-                            .lineLimit(1)
-                        Text("\(item.categoryName) · \(DateFormatter.ledgerShort.string(from: item.occurredAt))")
-                            .font(Theme.Fonts.small)
-                            .foregroundStyle(Theme.textSecondary)
+                if let txn = liveTxns.first(where: { $0.id == item.id }) {
+                    NavigationLink {
+                        TxnDetailView(txn: txn)
+                    } label: {
+                        topExpenseRow(item)
                     }
-                    Spacer()
-                    Text(Money.format(item.amountMinor))
-                        .font(Theme.Fonts.amountM)
-                        .monospacedDigit()
+                    .buttonStyle(.plain)
+                } else {
+                    topExpenseRow(item)
                 }
-                .padding(.vertical, 3)
             }
         }
+    }
+
+    private func topExpenseRow(_ item: MonthlyReportItem) -> some View {
+        HStack(spacing: Theme.Spacing.s) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.payee)
+                    .font(Theme.Fonts.rowTitle)
+                    .lineLimit(1)
+                Text("\(item.categoryName) · \(DateFormatter.ledgerShort.string(from: item.occurredAt))")
+                    .font(Theme.Fonts.small)
+                    .foregroundStyle(Theme.textSecondary)
+            }
+            Spacer()
+            Text(Money.format(item.amountMinor))
+                .font(Theme.Fonts.amountM)
+                .monospacedDigit()
+        }
+        .padding(.vertical, 3)
+        .contentShape(Rectangle())
     }
 
     private var emptyState: some View {
@@ -383,8 +425,4 @@ struct MonthlyReportView: View {
         AppCalendar.gregorian.isDate(monthAnchor, equalTo: Date(), toGranularity: .month)
     }
 
-    private func shiftMonth(_ delta: Int) {
-        monthAnchor = AppCalendar.gregorian.date(byAdding: .month, value: delta, to: monthAnchor) ?? monthAnchor
-        Haptics.selection()
-    }
 }

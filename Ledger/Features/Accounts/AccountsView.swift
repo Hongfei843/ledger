@@ -30,7 +30,7 @@ struct AccountsView: View {
             Section("资产") {
                 let items = activeAccounts.filter { !$0.type.isLiability }
                 if items.isEmpty {
-                    LedgerEmptyRow(text: "还没有账户", symbol: "tray")
+                    LedgerEmptyRow(text: "还没有账户，点右上角 + 新建第一个账户", symbol: "tray")
                 }
                 ForEach(items, id: \.id) { account in
                     NavigationLink {
@@ -52,7 +52,7 @@ struct AccountsView: View {
             Section("负债") {
                 let items = activeAccounts.filter { $0.type.isLiability }
                 if items.isEmpty {
-                    LedgerEmptyRow(text: "还没有负债账户", symbol: "creditcard")
+                    LedgerEmptyRow(text: "还没有负债账户，点右上角 + 新建信用卡或贷款", symbol: "creditcard")
                 }
                 ForEach(items, id: \.id) { account in
                     NavigationLink {
@@ -93,6 +93,9 @@ struct AccountsView: View {
                 }
             }
         }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .background(Theme.pageBackground)
         .ledgerTabBarClearance()
         .navigationTitle("账户")
         .toolbar {
@@ -148,26 +151,28 @@ struct AccountsView: View {
             AccountMarkView(account: account, size: 38)
             VStack(alignment: .leading, spacing: 2) {
                 Text(account.displayName)
+                    .font(Theme.Fonts.rowTitle)
                     .lineLimit(1)
                 // 名字和类型经常同名（「现金」「信用卡」），副标题只在两者不同时出现；
                 // 统一走 Account.typeSubtitle，避免各页面各写一遍判断。
                 if let subtitle = account.typeSubtitle {
                     Text(monthDelta == 0 ? subtitle : subtitle + " · 本月 " + signedDelta(monthDelta))
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .font(Theme.Fonts.small)
+                        .foregroundStyle(Theme.textSecondary)
                 } else {
                     // 副标题为空（账户名就是类型名）时也要显示一行「本月」，
                     // 否则同一张卡里有的行两行、有的行一行，滚动时右边金额会跳。
                     Text("本月 " + signedDelta(monthDelta))
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .font(Theme.Fonts.small)
+                        .foregroundStyle(Theme.textSecondary)
                 }
             }
             Spacer()
             // 余额一律显示内部符号：负债为负、资产为正，与净资产口径一致。
             Text(Money.format(balance))
+                .font(Theme.Fonts.amountM)
                 .monospacedDigit()
-                .foregroundStyle(balance < 0 ? Theme.danger : .primary)
+                .foregroundStyle(.primary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
         }

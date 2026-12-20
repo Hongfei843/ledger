@@ -94,7 +94,7 @@ struct VoiceCaptureSheet: View {
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
                     .frame(height: 52)
-                    .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+                    .background(Theme.accentSolid, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
             }
             .buttonStyle(PressableStyle())
 
@@ -113,19 +113,34 @@ struct VoiceCaptureSheet: View {
         }
     }
 
+    /// 点示例直接填入键盘输入框，省去照着抄一遍；与文本记账页示例行为一致。
     private func exampleRow(_ text: String) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "mic")
-                .font(.caption)
-                .foregroundStyle(Theme.accent)
-            Text("“\(text)”")
-                .font(Theme.Fonts.callout)
-                .foregroundStyle(.primary)
-            Spacer(minLength: 0)
+        Button {
+            voice.transcript = text
+            voice.showsConsent = false
+            voice.needsFallback = true
+            fallbackFocused = true
+            Haptics.selection()
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "mic")
+                    .font(.caption)
+                    .foregroundStyle(Theme.accent)
+                Text("“\(text)”")
+                    .font(Theme.Fonts.callout)
+                    .foregroundStyle(.primary)
+                Spacer(minLength: 0)
+                Image(systemName: "arrow.up.left")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(Theme.textTertiary)
+            }
+            .padding(.horizontal, Theme.Spacing.m)
+            .frame(minHeight: 44)
+            .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
         }
-        .padding(.horizontal, Theme.Spacing.m)
-        .frame(minHeight: 44)
-        .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+        .buttonStyle(.plain)
+        .accessibilityLabel("填入示例：\(text)")
     }
 
     // MARK: 录音中
@@ -173,7 +188,7 @@ struct VoiceCaptureSheet: View {
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
                     .frame(height: 52)
-                    .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+                    .background(Theme.accentSolid, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
             }
             .buttonStyle(PressableStyle())
         }
@@ -227,7 +242,7 @@ struct VoiceCaptureSheet: View {
                     .background(
                         voice.transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                             ? AnyShapeStyle(Color.secondary.opacity(0.4))
-                            : AnyShapeStyle(Theme.heroGradient),
+                            : AnyShapeStyle(Theme.accentSolid),
                         in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
                     )
             }
@@ -293,7 +308,7 @@ struct VoiceCaptureSheet: View {
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
                     .frame(height: 52)
-                    .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+                    .background(Theme.accentSolid, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
             }
             .buttonStyle(PressableStyle())
             .disabled(voice.transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -431,7 +446,7 @@ struct TextCaptureSheet: View {
                         .background(
                             text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                                 ? AnyShapeStyle(Color.secondary.opacity(0.4))
-                                : AnyShapeStyle(Theme.heroGradient),
+                                : AnyShapeStyle(Theme.accentSolid),
                             in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
                         )
                 }

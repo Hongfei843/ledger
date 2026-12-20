@@ -26,7 +26,7 @@ enum ModelContainerFactory {
         do {
             return try ModelContainer(for: schema, configurations: [configuration])
         } catch {
-            print("[Ledger] ModelContainer 初始化失败: \(error)")
+            PersistenceFailureCenter.shared.report(action: "启动时数据库", error: error)
             return nil
         }
     }

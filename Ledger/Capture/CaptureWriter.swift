@@ -349,14 +349,54 @@ enum TrashService {
 // MARK: - 导入批次（30 天内可整批撤销）
 
 struct ImportBatch: Codable, Equatable, Identifiable {
+    /// 导入瞬间的字段快照：整批撤销时逐笔比对，只软删没被手工改过的流水。
+    struct TxnSnapshot: Codable, Equatable {
+        var txnId: UUID
+        var amountMinor: Int64
+        var accountId: UUID
+        var categoryId: UUID?
+        var typeRaw: String
+        var occurredAt: Date
+        var payee: String?
+        var note: String?
+
+        init(txn: Txn) {
+            txnId = txn.id
+            amountMinor = txn.amountMinor
+            accountId = txn.accountId
+            categoryId = txn.categoryId
+            typeRaw = txn.typeRaw
+            occurredAt = txn.occurredAt
+            payee = txn.payee
+            note = txn.note
+        }
+
+        func matches(_ txn: Txn) -> Bool {
+            txn.amountMinor == amountMinor
+                && txn.accountId == accountId
+                && txn.categoryId == categoryId
+                && txn.typeRaw == typeRaw
+                && abs(txn.occurredAt.timeIntervalSince(occurredAt)) < 0.5
+                && (txn.payee ?? "") == (payee ?? "")
+                && (txn.note ?? "") == (note ?? "")
+        }
+    }
+
     var id: UUID = UUID()
     var createdAt: Date = Date()
     var sourceName: String
     var txnIds: [UUID]
     /// 整批撤销后保留批次记录（30 天内仍可查看），不再显示撤销按钮。
     var revokedAt: Date? = nil
+    /// 旧批次没有快照，撤销时回退到 updatedAt 时间窗口判断。
+    var snapshots: [TxnSnapshot]? = nil
     var count: Int { txnIds.count }
     var isRevoked: Bool { revokedAt != nil }
+}
+
+struct ImportBatchUndoOutcome: Equatable {
+    let revoked: Int
+    let skippedEdited: Int
 }
 
 enum ImportBatchStore {
@@ -397,27 +437,57 @@ enum ImportBatchStore {
         defaults: UserDefaults = .standard,
         now: Date = Date()
     ) -> Int {
+        undoDetailed(batchId: batchId, context: context, accounts: accounts, defaults: defaults, now: now).revoked
+    }
+
+    /// 带明细的整批撤销：除撤回条数外，还返回因手工编辑而被保留的条数。
+    @MainActor
+    static func undoDetailed(
+        batchId: UUID,
+        context: ModelContext,
+        accounts: [Account],
+        defaults: UserDefaults = .standard,
+        now: Date = Date()
+    ) -> ImportBatchUndoOutcome {
         var batches = load(defaults: defaults, now: now)
-        guard let index = batches.firstIndex(where: { $0.id == batchId }) else { return 0 }
+        guard let index = batches.firstIndex(where: { $0.id == batchId }) else {
+            return ImportBatchUndoOutcome(revoked: 0, skippedEdited: 0)
+        }
         let batch = batches[index]
-        guard batch.revokedAt == nil else { return 0 }
+        guard batch.revokedAt == nil else {
+            return ImportBatchUndoOutcome(revoked: 0, skippedEdited: 0)
+        }
         let ids = Set(batch.txnIds)
         let all = (try? context.fetch(FetchDescriptor<Txn>())) ?? []
-        // 只撤销导入后没有被手工编辑过的流水（编辑会把 updatedAt 推后），避免误删用户后续修改。
+        let snapshotById = Dictionary(uniqueKeysWithValues: (batch.snapshots ?? []).map { ($0.txnId, $0) })
+        // 旧批次没有字段快照，回退到 updatedAt 时间窗口；新批次逐字段比对，只撤未改动的流水。
         let editCutoff = batch.createdAt.addingTimeInterval(2)
         var count = 0
-        for txn in all where ids.contains(txn.id) && txn.deletedAt == nil && txn.updatedAt <= editCutoff {
-            txn.deletedAt = now
-            txn.updatedAt = now
-            count += 1
+        var skippedEdited = 0
+        for txn in all where ids.contains(txn.id) && txn.deletedAt == nil {
+            let unchanged: Bool
+            if let snapshot = snapshotById[txn.id] {
+                unchanged = snapshot.matches(txn)
+            } else {
+                unchanged = txn.updatedAt <= editCutoff
+            }
+            if unchanged {
+                txn.deletedAt = now
+                txn.updatedAt = now
+                count += 1
+            } else {
+                skippedEdited += 1
+            }
         }
         if count > 0 {
-            guard PersistenceGuard.save(context, "撤销本次导入") else { return 0 }
+            guard PersistenceGuard.save(context, "撤销本次导入") else {
+                return ImportBatchUndoOutcome(revoked: 0, skippedEdited: skippedEdited)
+            }
             CaptureWriter.refreshBalances(context: context, accounts: accounts)
+            // 保留下批次历史并标记已撤销，便于核对；随 30 天窗口自然过期。
+            batches[index].revokedAt = now
+            save(batches, defaults: defaults)
         }
-        // 保留批次历史并标记已撤销，便于核对；随 30 天窗口自然过期。
-        batches[index].revokedAt = now
-        save(batches, defaults: defaults)
-        return count
+        return ImportBatchUndoOutcome(revoked: count, skippedEdited: skippedEdited)
     }
 }

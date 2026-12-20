@@ -97,20 +97,10 @@ struct SettingsView: View {
                 .font(Theme.Fonts.pageTitle)
             Spacer()
             if showsCloseButton {
-                Button {
+                LedgerIconButton(systemName: "xmark", label: "关闭设置") {
                     Haptics.tap()
                     dismiss()
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(.primary)
-                        .frame(width: 44, height: 44)
-                        .background(Theme.cardBackground, in: Circle())
-                        .overlay(Circle().strokeBorder(Theme.divider.opacity(0.8), lineWidth: 0.5))
-                        .contentShape(Circle())
                 }
-                .buttonStyle(PressableStyle())
-                .accessibilityLabel("关闭设置")
             }
         }
         .frame(minHeight: 52)
@@ -123,7 +113,7 @@ struct SettingsView: View {
                 .font(.system(size: 19, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: 44, height: 44)
-                .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
+                .background(Theme.accentSolid, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 Text("轻账")
                     .font(.system(size: 20, weight: .bold))
@@ -137,7 +127,7 @@ struct SettingsView: View {
                 .foregroundStyle(Theme.accent)
                 .padding(.horizontal, 9)
                 .frame(minHeight: 28)
-                .background(Theme.accent.opacity(0.10), in: Capsule())
+                .background(Theme.accentSoft, in: Capsule())
         }
         .padding(.horizontal, Theme.Spacing.xs)
     }
@@ -175,7 +165,7 @@ struct SettingsView: View {
                     .font(.system(size: 17, weight: .medium))
                     .foregroundStyle(Theme.accent)
                     .frame(width: 40, height: 40)
-                    .background(Theme.accent.opacity(0.09), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .background(Theme.accentSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 Text(title)
                     .font(Theme.Fonts.small)
                     .foregroundStyle(.primary)
@@ -286,17 +276,21 @@ struct SettingsView: View {
 
                 Divider().padding(.leading, Theme.Spacing.l)
 
-                HStack {
+                VStack(alignment: .leading, spacing: 4) {
                     Text("主题色")
                         .font(Theme.Fonts.rowTitle)
-                    Spacer(minLength: Theme.Spacing.s)
-                    HStack(spacing: 2) {
-                        ForEach(Theme.presets) { preset in
+                    HStack(spacing: 4) {
+                        ForEach(Array(Theme.presets.prefix(4))) { preset in
+                            themeDot(preset)
+                        }
+                    }
+                    HStack(spacing: 4) {
+                        ForEach(Array(Theme.presets.dropFirst(4))) { preset in
                             themeDot(preset)
                         }
                     }
                 }
-                .frame(minHeight: 52)
+                .padding(.vertical, Theme.Spacing.s)
                 .padding(.horizontal, Theme.Spacing.l)
 
                 Divider().padding(.leading, Theme.Spacing.l)
@@ -446,12 +440,11 @@ struct SettingsView: View {
                 )
                 .overlay(
                     Image(systemName: "checkmark")
-                        .font(.system(size: 10, weight: .bold))
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(.white)
-                        .shadow(color: .black.opacity(0.28), radius: 1)
                         .opacity(selected ? 1 : 0)
                 )
-                .frame(width: 30, height: 44)
+                .frame(maxWidth: .infinity, minHeight: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

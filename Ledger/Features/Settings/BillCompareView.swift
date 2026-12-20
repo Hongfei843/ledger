@@ -135,7 +135,12 @@ struct BillCompareView: View {
                         Text("补录后分类为「其他」，可以在明细里再改。")
                     }
 
-                    ForEach(result.missing.prefix(30)) { item in
+                    if result.missing.count > 30 {
+                Text("仅显示前 30 条，共 \(result.missing.count) 条漏记")
+                    .font(Theme.Fonts.micro)
+                    .foregroundStyle(Theme.textSecondary)
+            }
+            ForEach(result.missing.prefix(30)) { item in
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(item.counterparty ?? item.subject ?? "未知")
@@ -156,7 +161,12 @@ struct BillCompareView: View {
 
                 if !result.extra.isEmpty {
                     Section {
-                        ForEach(result.extra.prefix(20), id: \.id) { txn in
+                        if result.extra.count > 20 {
+                Text("仅显示前 20 条，共 \(result.extra.count) 条多记")
+                    .font(Theme.Fonts.micro)
+                    .foregroundStyle(Theme.textSecondary)
+            }
+            ForEach(result.extra.prefix(20), id: \.id) { txn in
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(txn.note ?? txn.type.displayName)
@@ -187,6 +197,8 @@ struct BillCompareView: View {
                 }
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(Theme.pageBackground)
         .navigationTitle("账单比对")
         .navigationBarTitleDisplayMode(.inline)
         .contentMargins(.bottom, Theme.Layout.tabBarHeight + 12, for: .scrollContent)

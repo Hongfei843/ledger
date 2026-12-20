@@ -11,6 +11,8 @@ struct QuickTemplateListView: View {
 
     @State private var editing: QuickTemplate?
     @State private var showAdd = false
+    @State private var deleteTarget: QuickTemplate?
+    @State private var showDeleteConfirm = false
 
     private var live: [QuickTemplate] {
         templates
@@ -35,9 +37,8 @@ struct QuickTemplateListView: View {
                     .buttonStyle(.plain)
                     .swipeActions(edge: .trailing) {
                         Button(role: .destructive) {
-                            template.deletedAt = Date()
-                            template.updatedAt = Date()
-                            PersistenceGuard.save(context, "常用组合")
+                            deleteTarget = template
+                            showDeleteConfirm = true
                         } label: {
                             Text("删除")
                         }
@@ -48,6 +49,18 @@ struct QuickTemplateListView: View {
             }
         }
         .ledgerTabBarClearance()
+        .scrollContentBackground(.hidden)
+        .background(Theme.pageBackground)
+        .confirmationDialog(
+            "删除这个常用组合？",
+            isPresented: $showDeleteConfirm,
+            titleVisibility: .visible
+        ) {
+            Button("删除", role: .destructive) { confirmDelete() }
+            Button("取消", role: .cancel) { deleteTarget = nil }
+        } message: {
+            Text("删除后记一笔时不能再一键套用；已记的流水不受影响。")
+        }
         .navigationTitle("常用组合")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -65,6 +78,15 @@ struct QuickTemplateListView: View {
         .sheet(isPresented: $showAdd) {
             QuickTemplateEditView(template: nil)
         }
+    }
+
+    private func confirmDelete() {
+        guard let template = deleteTarget else { return }
+        deleteTarget = nil
+        template.deletedAt = Date()
+        template.updatedAt = Date()
+        guard PersistenceGuard.save(context, "常用组合") else { return }
+        Haptics.warning()
     }
 
     private func row(_ template: QuickTemplate) -> some View {

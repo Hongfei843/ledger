@@ -117,6 +117,8 @@ struct LoanDetailView: View {
                 .disabled(unpaidItems.isEmpty)
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(Theme.pageBackground)
         .ledgerTabBarClearance()
         .navigationTitle(loan.name)
         .navigationBarTitleDisplayMode(.inline)
@@ -304,6 +306,8 @@ struct LoanDetailView: View {
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Theme.pageBackground)
             .navigationTitle("提前还款")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

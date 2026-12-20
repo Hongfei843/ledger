@@ -30,12 +30,19 @@ struct SearchView: View {
         }
     }
 
+    /// 统一截断口径：列表、分组和汇总都只看前 200 笔，避免「列表 200、汇总全量」自相矛盾。
+    private static let displayLimit = 200
+
+    private var shownResults: [Txn] {
+        Array(results.prefix(Self.displayLimit))
+    }
+
     /// 搜索结果按日分组：同一天一笔一笔连读，比一长条平铺好扫。
     private var grouped: [SearchDayGroup] {
         let calendar = AppCalendar.gregorian
         var order: [Date] = []
         var buckets: [Date: [Txn]] = [:]
-        for txn in results.prefix(300) {
+        for txn in shownResults {
             let day = calendar.startOfDay(for: txn.occurredAt)
             if buckets[day] == nil {
                 buckets[day] = []
@@ -53,16 +60,16 @@ struct SearchView: View {
     }
 
     private var refundTotal: Int64 {
-        results.filter { RefundService.isRefund($0) }.reduce(Int64(0)) { $0 + $1.amountMinor }
+        shownResults.filter { RefundService.isRefund($0) }.reduce(Int64(0)) { $0 + $1.amountMinor }
     }
 
     private var expenseTotal: Int64 {
-        let gross = results.filter { $0.type == .expense && $0.source != .reimbursement }.reduce(Int64(0)) { $0 + $1.amountMinor }
+        let gross = shownResults.filter { $0.type == .expense && $0.source != .reimbursement }.reduce(Int64(0)) { $0 + $1.amountMinor }
         return RefundService.netExpense(expenseMinor: gross, refundMinor: refundTotal)
     }
 
     private var incomeTotal: Int64 {
-        results
+        shownResults
             .filter { $0.type == .income && !RefundService.isRefund($0) }
             .reduce(Int64(0)) { $0 + $1.amountMinor }
     }
@@ -93,7 +100,7 @@ struct SearchView: View {
 
             Section {
                 HStack {
-                    Text(results.count > 200 ? "显示前 200 / 共 \(results.count) 笔" : "\(results.count) 笔")
+                    Text(results.count > Self.displayLimit ? "仅显示前 \(Self.displayLimit) / 共 \(results.count) 笔（汇总按前 \(Self.displayLimit) 笔）" : "\(results.count) 笔")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Spacer()
@@ -140,6 +147,8 @@ struct SearchView: View {
                 }
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(Theme.pageBackground)
         .searchable(text: $criteria.keyword, placement: .navigationBarDrawer(displayMode: .always), prompt: "备注、商家、分类、账户或金额")
         .onSubmit(of: .search) {
             recentKeywords = SearchHistory.record(criteria.keyword)
@@ -203,12 +212,12 @@ struct SearchView: View {
                 ForEach(savedSearches) { search in
                     Button { applySaved(search) } label: {
                         HStack(spacing: 4) {
-                            Image(systemName: "bookmark.fill").font(.system(size: 9))
+                            Image(systemName: "bookmark.fill").font(.system(size: 10))
                             Text(search.name).font(.caption).lineLimit(1)
                         }
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
-                        .background(Theme.accent.opacity(0.12), in: Capsule())
+                        .background(Theme.accentSoft, in: Capsule())
                         .foregroundStyle(Theme.accent)
                     }
                     .buttonStyle(.plain)
@@ -384,7 +393,7 @@ struct SearchView: View {
             .font(.caption)
             .padding(.horizontal, Theme.Spacing.m)
             .padding(.vertical, 6)
-            .background(active ? Theme.accent.opacity(0.16) : Theme.subtleBackground, in: Capsule())
+            .background(active ? Theme.accentSoft : Theme.subtleBackground, in: Capsule())
             .overlay(Capsule().strokeBorder(active ? Theme.accent.opacity(0.45) : Theme.divider, lineWidth: 0.5))
             .foregroundStyle(active ? Theme.accent : .primary)
     }
@@ -403,7 +412,7 @@ struct SearchView: View {
                         .lineLimit(1)
                     if txn.isRefund {
                         Text("退款")
-                            .font(.system(size: 9, weight: .semibold))
+                            .font(Theme.Fonts.micro)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1)
                             .background(Theme.income.opacity(0.14), in: Capsule())

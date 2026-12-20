@@ -351,7 +351,7 @@ struct ImportView: View {
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                                 Image(systemName: "arrow.right")
-                                    .font(.system(size: 9))
+                                    .font(.system(size: 10))
                                     .foregroundStyle(.tertiary)
                                 Text(item.target)
                                     .font(.caption)
@@ -392,6 +392,8 @@ struct ImportView: View {
                 }
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(Theme.pageBackground)
         .navigationTitle("导入账单")
         .navigationBarTitleDisplayMode(.inline)
         .contentMargins(.bottom, Theme.Layout.tabBarHeight + 12, for: .scrollContent)
@@ -448,19 +450,29 @@ struct ImportView: View {
     /// 记录这一批新写入的流水 id，供「撤销这次导入」整批软删除。
     private func recordBatch(sourceName: String, before: Set<UUID>) {
         let after = (try? context.fetch(FetchDescriptor<Txn>())) ?? []
-        let newIds = after.filter { !before.contains($0.id) && $0.deletedAt == nil }.map(\.id)
+        let newTxns = after.filter { !before.contains($0.id) && $0.deletedAt == nil }
+        let newIds = newTxns.map(\.id)
         guard !newIds.isEmpty else { return }
-        ImportBatchStore.record(ImportBatch(sourceName: sourceName, txnIds: newIds))
+        ImportBatchStore.record(ImportBatch(
+            sourceName: sourceName,
+            txnIds: newIds,
+            snapshots: newTxns.map { ImportBatch.TxnSnapshot(txn: $0) }
+        ))
         batches = ImportBatchStore.load()
     }
 
     private func undoBatch(_ batch: ImportBatch) {
         let allAccounts = (try? context.fetch(FetchDescriptor<Account>())) ?? []
-        let count = ImportBatchStore.undo(batchId: batch.id, context: context, accounts: allAccounts)
+        let outcome = ImportBatchStore.undoDetailed(batchId: batch.id, context: context, accounts: allAccounts)
         batches = ImportBatchStore.load()
-        if count > 0 {
-            batchMessages[batch.id] = "已撤销 \(count) 条，流水已移入回收站，30 天内可恢复。"
+        if outcome.revoked > 0 {
+            let base = "已撤销 \(outcome.revoked) 条，流水已移入回收站，30 天内可恢复。"
+            batchMessages[batch.id] = outcome.skippedEdited > 0
+                ? base + "另有 \(outcome.skippedEdited) 条已手工编辑，已保留。"
+                : base
             Haptics.success()
+        } else if outcome.skippedEdited > 0 {
+            batchMessages[batch.id] = "这 \(outcome.skippedEdited) 条已手工编辑，未撤回；如需删除请到明细里逐笔处理。"
         } else {
             batchMessages[batch.id] = "这批流水已经不在或已撤销。"
         }

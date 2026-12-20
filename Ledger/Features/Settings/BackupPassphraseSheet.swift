@@ -123,6 +123,8 @@ struct BackupPassphraseSheet: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Theme.pageBackground)
             .navigationTitle(mode == .createBackup ? "设置备份口令" : "解锁备份")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

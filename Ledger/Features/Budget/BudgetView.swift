@@ -11,6 +11,8 @@ struct BudgetView: View {
 
     @State private var editing: Budget?
     @State private var showingNew = false
+    @State private var pendingDeleteIDs: [UUID] = []
+    @State private var showDeleteConfirm = false
 
     private var liveBudgets: [Budget] {
         budgets.filter { $0.deletedAt == nil && BookScope.matches($0.bookId, raw: currentBookRaw) }
@@ -32,43 +34,47 @@ struct BudgetView: View {
         BudgetService.progress(budgets: liveBudgets, txns: liveTxns, period: period)
     }
 
-    private var totalLimit: Int64 { rows.filter { $0.categoryId == nil }.reduce(0) { $0 + $1.limitMinor } }
     private var totalSpent: Int64 { BudgetService.spent(categoryId: nil, txns: liveTxns, period: period) }
 
     var body: some View {
-        NavigationStack {
+        let rows = self.rows
+        let categoriesById = Dictionary(uniqueKeysWithValues: expenseCategories.map { ($0.id, $0) })
+        let budgetsById = Dictionary(uniqueKeysWithValues: liveBudgets.map { ($0.id, $0) })
+        return NavigationStack {
             List {
-                if rows.isEmpty && totalLimit == 0 {
-                    // 没设过预算时只给一张引导卡：hero + 空态两张卡说的是同一句话，
-                    // 叠在一起既占屏又显得没做完。
+                if rows.isEmpty {
                     Section {
                         onboarding
                             .listRowBackground(Color.clear)
                     }
                 } else {
                     Section {
-                        overview
+                        overview(rows: rows)
                             .listRowBackground(Color.clear)
                     }
-                }
 
-                if rows.isEmpty {
-                    if totalLimit > 0 {
-                        Section {
-                            emptyHint
-                                .listRowBackground(Color.clear)
-                        }
-                    }
-                } else {
                     Section("本月预算") {
                         ForEach(rows) { row in
-                            budgetRow(row)
+                            budgetRow(row, categoriesById: categoriesById, budgetsById: budgetsById)
                         }
-                        .onDelete(perform: delete)
+                        .onDelete(perform: requestDelete)
                     }
                 }
             }
             .listStyle(.insetGrouped)
+            .scrollContentBackground(.hidden)
+            .background(Theme.pageBackground)
+            .listSectionSpacing(Theme.Layout.sectionSpacing)
+            .confirmationDialog(
+                "删除这条预算？",
+                isPresented: $showDeleteConfirm,
+                titleVisibility: .visible
+            ) {
+                Button("删除", role: .destructive) { confirmDelete() }
+                Button("取消", role: .cancel) { pendingDeleteIDs = [] }
+            } message: {
+                Text("删除后本月不再跟踪这项预算；已记的流水不会受影响。")
+            }
             .navigationTitle("预算")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -89,7 +95,8 @@ struct BudgetView: View {
         }
     }
 
-    private var overview: some View {
+    private func overview(rows: [BudgetProgress]) -> some View {
+        let totalLimit = rows.filter { $0.categoryId == nil }.reduce(0) { $0 + $1.limitMinor }
         let projected = BudgetService.projected(spent: totalSpent, period: period)
         let ratio = totalLimit > 0 ? min(1.0, Double(totalSpent) / Double(totalLimit)) : 0
         let overBudget = totalLimit > 0 && totalSpent > totalLimit
@@ -158,12 +165,12 @@ struct BudgetView: View {
             } label: {
                 Text("设置本月总预算")
                     .font(Theme.Fonts.bodyStrong)
-                    .foregroundStyle(Theme.accent)
+                    .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
                     .frame(height: 48)
             }
             .buttonStyle(.plain)
-            .background(Theme.accentSoft, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+            .background(Theme.accentSolid, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
 
             Text("也可以只给某几个分类设上限，比如餐饮、通勤。")
@@ -175,50 +182,38 @@ struct BudgetView: View {
         .ledgerSurface()
     }
 
-    private var emptyHint: some View {
-        VStack(spacing: Theme.Spacing.s) {
-            Image(systemName: "chart.pie")
-                .font(.system(size: 26, weight: .regular))
-                .foregroundStyle(Theme.accent)
-            Text("还没有设置预算")
-                .font(.subheadline.weight(.medium))
-            Text("设置一个总预算，或给某几个分类单独限额。超支和月底预计都会实时算出来。")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, Theme.Spacing.xl)
-    }
-
-    private func budgetRow(_ row: BudgetProgress) -> some View {
+    private func budgetRow(
+        _ row: BudgetProgress,
+        categoriesById: [UUID: Category],
+        budgetsById: [UUID: Budget]
+    ) -> some View {
         let title = row.categoryId == nil
             ? "全部支出"
-            : (categories.first(where: { $0.id == row.categoryId })?.name ?? "已删除分类")
+            : (row.categoryId.flatMap { categoriesById[$0]?.name } ?? "已删除分类")
 
         return Button {
-            editing = liveBudgets.first(where: { $0.id == row.budgetId })
+            editing = budgetsById[row.budgetId]
         } label: {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     Text(title)
-                        .font(.subheadline.weight(.medium))
+                        .font(Theme.Fonts.rowTitleStrong)
                     Spacer()
                     Text("\(Money.format(row.spentMinor)) / \(Money.format(row.limitMinor))")
-                        .font(.footnote)
+                        .font(Theme.Fonts.footnote)
                         .monospacedDigit()
-                        .foregroundStyle(row.isOverBudget ? Theme.warning : .secondary)
+                        .foregroundStyle(row.isOverBudget ? Theme.warning : Theme.textSecondary)
                 }
                 ProgressView(value: min(1, row.usedRatio))
                     .tint(row.isOverBudget ? Theme.warning : Theme.accent)
                 if row.isOverBudget {
                     Text("超支 \(Money.format(row.spentMinor - row.limitMinor))")
-                        .font(.caption2)
+                        .font(Theme.Fonts.small)
                         .foregroundStyle(Theme.warning)
                 } else {
                     Text("还剩 \(Money.format(row.remainingMinor))")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .font(Theme.Fonts.small)
+                        .foregroundStyle(Theme.textSecondary)
                 }
             }
             .padding(.vertical, 2)
@@ -226,16 +221,24 @@ struct BudgetView: View {
         .buttonStyle(.plain)
     }
 
-    private func delete(at offsets: IndexSet) {
-        for index in offsets {
-            guard index < rows.count else { continue }
-            let budgetId = rows[index].budgetId
-            guard let budget = liveBudgets.first(where: { $0.id == budgetId }) else { continue }
+    private func requestDelete(at offsets: IndexSet) {
+        pendingDeleteIDs = offsets.compactMap { index in
+            index < rows.count ? rows[index].budgetId : nil
+        }
+        guard !pendingDeleteIDs.isEmpty else { return }
+        showDeleteConfirm = true
+    }
+
+    private func confirmDelete() {
+        let ids = Set(pendingDeleteIDs)
+        pendingDeleteIDs = []
+        for budget in liveBudgets where ids.contains(budget.id) {
             budget.deletedAt = Date()
             budget.updatedAt = Date()
         }
-        PersistenceGuard.save(context, "删除预算")
+        guard PersistenceGuard.save(context, "删除预算") else { return }
         NotificationService.reschedule(context: context)
+        Haptics.warning()
     }
 }
 
@@ -243,6 +246,8 @@ struct BudgetView: View {
 struct BudgetEditSheet: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
+    @Query private var budgets: [Budget]
+    @Query private var books: [Book]
     @AppStorage(BookScope.key) private var currentBookRaw = ""
 
     let categories: [Category]
@@ -251,6 +256,7 @@ struct BudgetEditSheet: View {
 
     @State private var categoryId: UUID?
     @State private var amountText = ""
+    @State private var saveError: String?
 
     private var canSave: Bool {
         guard let amount = Money.parse(amountText) else { return false }
@@ -273,8 +279,21 @@ struct BudgetEditSheet: View {
                     Text("上限按月循环，不需要每月重设。")
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Theme.pageBackground)
             .navigationTitle(budget == nil ? "新增预算" : "编辑预算")
             .navigationBarTitleDisplayMode(.inline)
+            .alert(
+                "无法保存预算",
+                isPresented: Binding(
+                    get: { saveError != nil },
+                    set: { if !$0 { saveError = nil } }
+                )
+            ) {
+                Button("好", role: .cancel) {}
+            } message: {
+                Text(saveError ?? "")
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("取消") { dismiss() }
@@ -301,17 +320,45 @@ struct BudgetEditSheet: View {
             budget.categoryId = categoryId
             budget.limitMinor = amount
             budget.updatedAt = Date()
-            PersistenceGuard.save(context, "保存预算")
+            guard PersistenceGuard.save(context, "保存预算") else {
+                saveError = "保存失败，已恢复修改前的预算，请重试。"
+                return
+            }
             NotificationService.reschedule(context: context)
             onSaved(budget)
             dismiss()
             return
         }
 
-        guard let current = UUID(uuidString: currentBookRaw) else { return }
+        guard let current = BookScope.currentId
+            ?? books.first(where: { $0.deletedAt == nil && $0.isDefault })?.id
+            ?? books.first(where: { $0.deletedAt == nil })?.id
+            ?? UUID(uuidString: currentBookRaw) else {
+            saveError = "当前没有可用账本，请先到 设置 → 账本管理 新建账本。"
+            return
+        }
+        // 同一范围只保留一条预算：已存在就改上限，避免两条「全部支出」叠加。
+        if let existing = budgets.first(where: {
+            $0.deletedAt == nil && $0.bookId == current && $0.categoryId == categoryId
+        }) {
+            existing.limitMinor = amount
+            existing.updatedAt = Date()
+            guard PersistenceGuard.save(context, "保存预算") else {
+                saveError = "保存失败，已恢复修改前的预算，请重试。"
+                return
+            }
+            NotificationService.reschedule(context: context)
+            onSaved(existing)
+            Haptics.success()
+            dismiss()
+            return
+        }
         let created = Budget(bookId: current, categoryId: categoryId, limitMinor: amount)
         context.insert(created)
-        PersistenceGuard.save(context, "保存预算")
+        guard PersistenceGuard.save(context, "保存预算") else {
+            saveError = "保存失败，预算没有写入，请重试。"
+            return
+        }
         NotificationService.reschedule(context: context)
         onSaved(created)
         Haptics.success()

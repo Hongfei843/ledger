@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// 视觉 token：颜色、间距、圆角。所有视图只能引用这里的值。
+/// 视觉 token：颜色、间距、圆角、字号。新代码与改动页优先引用这里的值，避免再散写系统蓝 / 9pt / 临时圆角。
 enum Theme {
     /// 强调色存储键（UserDefaults / AppStorage 共用）
     static let accentHexKey = "ui.accentHex"
@@ -27,12 +27,22 @@ enum Theme {
         })
     }
 
-    /// 品牌浅底：Cookie 式薄荷/雾绿药丸底。浅色是极浅同色，深色是压暗同色，避免 `accent.opacity(0.12)` 在深色下与底图融成一片。
+    /// 品牌浅底：Cookie 式薄荷/雾绿药丸底。浅色向白提、深色向黑压，直到与强调色文字对比度 ≥4.5:1，
+/// 避免 `accent.opacity(0.12)` 在深色下与底图融成一片，也避免浅色主题预设（柠檬/樱粉）药丸看不清字。
     static var accentSoft: Color {
         let hex = accentHex
         return Color(uiColor: UIColor { traits in
             let base = UIColor(hexString: hex)
-            return traits.userInterfaceStyle == .dark ? base.darkened(by: 0.58) : base.lightened(by: 0.82)
+            let dark = traits.userInterfaceStyle == .dark
+            let card = UIColor(hex: dark ? 0x1A1D1C : 0xFFFFFF)
+            let foreground = base.adjustedForContrast(against: card, minimumRatio: 4.5, lighter: dark)
+            var amount: CGFloat = dark ? 0.56 : 0.82
+            while amount <= 1 {
+                let candidate = dark ? base.darkened(by: amount) : base.lightened(by: amount)
+                if foreground.contrastRatio(against: candidate) >= 4.5 { return candidate }
+                amount += 0.02
+            }
+            return dark ? .black : .white
         })
     }
 
@@ -55,21 +65,11 @@ enum Theme {
     static let textSecondary = Color(light: 0x646C66, dark: 0xB4BBB6)
     static let textTertiary = Color(light: 0x747C76, dark: 0x909792)
 
-    /// 主操作按钮 / 保存按钮的品牌深色渐变（白字对比始终达标）。
-    static var heroGradient: LinearGradient {
-        let base = UIColor(hexString: accentHex)
-        // 两端都比旧版更压暗：浅色预设（柠檬/樱粉/奶咖）下白字对比仍然足够，卡片不发灰
-        return LinearGradient(
-            colors: [Color(uiColor: base.darkened(by: 0.08)), Color(uiColor: base.darkened(by: 0.30))],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
-    }
-
     /// 实心品牌色（保存按钮 / FAB / 品牌徽标底）。
-    /// 刻意不用 `Theme.accent`：深色模式下 accent 会提亮，白字会糊；这里始终取原始色再压暗一点。
+    /// 始终与白字保持 ≥4.5:1；不直接使用 `Theme.accent`，避免深色模式下提亮后白字发糊。
     static var accentSolid: Color {
-        Color(uiColor: UIColor(hexString: accentHex).darkened(by: 0.12))
+        let base = UIColor(hexString: accentHex)
+        return Color(uiColor: base.adjustedForContrast(against: .white, minimumRatio: 4.5, lighter: false).darkened(by: 0.04))
     }
 
     /// 底部 Tab 栏底色：实底不透明，内容从栏下滚过时干净利落，不再透出半截图表/文字。
@@ -95,7 +95,7 @@ enum Theme {
         static let button: CGFloat = 16
         static let sheet: CGFloat = 28
         static let icon: CGFloat = 14
-        /// 四张主卡（明细/统计/报销/资产）统一圆角
+        /// 主卡（HeroCard：今天 / 统计 / 资产 / 月报 / 年度 / 报销 / 预算 / 账户详情等）统一圆角
         static let hero: CGFloat = 28
         /// 悬浮 Tab 栏容器
         static let tabBar: CGFloat = 26
@@ -234,10 +234,16 @@ enum Theme {
         let goldenAngle: CGFloat = 0.618
         return (0..<count).map { index in
             let newHue = (hue + CGFloat(index) * goldenAngle).truncatingRemainder(dividingBy: 1)
-            // 饱和度/亮度交替，进一步拉开明暗差
-            let newSaturation = index % 2 == 0 ? CGFloat(0.62) : CGFloat(0.45)
-            let newBrightness = index % 3 == 0 ? CGFloat(0.88) : CGFloat(0.72)
-            return Color(uiColor: UIColor(hue: newHue, saturation: newSaturation, brightness: newBrightness, alpha: 1))
+            // 色相旋转之外再让相邻两片亮度交替拉开（浅色 0.70/0.54，深色 0.94/0.72），
+            // 适配浅/深卡片底，避免靛蓝在深底发灰、相邻两片明度撞车。
+            let ui = UIColor { traits in
+                let dark = traits.userInterfaceStyle == .dark
+                let even = index % 2 == 0
+                let saturation: CGFloat = dark ? (even ? 0.56 : 0.72) : (even ? 0.62 : 0.44)
+                let brightness: CGFloat = dark ? (even ? 0.94 : 0.72) : (even ? 0.70 : 0.54)
+                return UIColor(hue: newHue, saturation: saturation, brightness: brightness, alpha: 1)
+            }
+            return Color(uiColor: ui)
         }
     }
 }
@@ -252,7 +258,8 @@ extension Color {
 
     init(hexString: String) {
         let cleaned = hexString.replacingOccurrences(of: "#", with: "")
-        let value = UInt32(cleaned, radix: 16) ?? 0x5B7C99
+        let fallback = UInt32(Theme.defaultAccentHex, radix: 16) ?? 0x2F4A40
+        let value = UInt32(cleaned, radix: 16) ?? fallback
         self.init(hex: value)
     }
 
@@ -275,7 +282,8 @@ extension UIColor {
 
     convenience init(hexString: String) {
         let cleaned = hexString.replacingOccurrences(of: "#", with: "")
-        self.init(hex: UInt32(cleaned, radix: 16) ?? 0x5B7C99)
+        let fallback = UInt32(Theme.defaultAccentHex, radix: 16) ?? 0x2F4A40
+        self.init(hex: UInt32(cleaned, radix: 16) ?? fallback)
     }
 
     /// 与白色混合，用于深色模式下提亮品牌色
@@ -544,7 +552,7 @@ struct HeroMetric: View {
                 .font(Theme.Fonts.smallStrong)
                 .foregroundStyle(Theme.textSecondary)
             Text(value)
-                .font(.system(size: 16, weight: .semibold))
+                .font(Theme.Fonts.amountM)
                 .monospacedDigit()
                 .foregroundStyle(valueColor ?? Color.primary)
                 .lineLimit(1)

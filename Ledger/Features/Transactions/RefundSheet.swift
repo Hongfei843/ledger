@@ -83,6 +83,8 @@ struct RefundSheet: View {
                     TextField("可选，如 部分退款", text: $note)
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Theme.pageBackground)
             .navigationTitle("记一笔退款")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

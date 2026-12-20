@@ -174,6 +174,8 @@ struct RootTabView: View {
     @State private var undoTimer: Task<Void, Never>?
     @State private var toast: String?
     @State private var toastTimer: Task<Void, Never>?
+    /// 手动记一笔保存后的短消息，作为撤销条文案的一部分。
+    @State private var entrySavedMessage = ""
 
     @State private var importHint: String?
 
@@ -319,7 +321,14 @@ struct RootTabView: View {
                 extendUndoWindow()
                 takePendingCaptureDrafts()
             }) {
-                EntrySheet()
+                EntrySheet(
+                    onSaved: { entrySavedMessage = $0 },
+                    onSavedTxn: { txn in
+                        // 手动记一笔同样享受 5 秒撤销，不再只有列表页入口有。
+                        let detail = entrySavedMessage.isEmpty ? "已记一笔" : "已记一笔 · \(entrySavedMessage)"
+                        handleCommitted(AutoCommitReceipt(txnId: txn.id, message: detail, createdAt: Date()))
+                    }
+                )
             }
     }
 
@@ -462,8 +471,7 @@ struct RootTabView: View {
                 .frame(minHeight: 52)
                 .background(.regularMaterial, in: Capsule())
                 .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
-                .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
-                .padding(.horizontal, Theme.Spacing.l)
+                    .padding(.horizontal, Theme.Spacing.l)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
                 .accessibilityElement(children: .combine)
             }
@@ -579,9 +587,15 @@ struct RootTabView: View {
             CaptureDraftStore.save(draft)
             return
         }
-        if autoCommitIfPossible && draft.canAutoCommit, let outcome = try? commitDraft(draft) {
-            showUndo(AutoCommitReceipt(txnId: outcome.txnId, message: outcome.message, createdAt: Date()))
-            return
+        if autoCommitIfPossible && draft.canAutoCommit {
+            do {
+                let outcome = try commitDraft(draft)
+                showUndo(AutoCommitReceipt(txnId: outcome.txnId, message: outcome.message, createdAt: Date()))
+                return
+            } catch {
+                // 写路径不吞错：告诉用户为什么没自动入账，并落回确认卡让他们核对后重试。
+                importHint = "自动入账没成功：\(error.localizedDescription) 请在确认卡核对后再点保存。"
+            }
         }
         confirmDraft = draft
     }
@@ -712,7 +726,8 @@ struct RootTabView: View {
             .opacity(selectedTab == tab ? 1 : 0)
             .animation(Theme.Motion.resolved(selectedTab == tab ? .easeInOut(duration: 0.12) : nil, reduceMotion: reduceMotion), value: selectedTab)
             .allowsHitTesting(selectedTab == tab)
-            .accessibilityHidden(selectedTab != tab)
+            // 不整层隐藏：切 Tab 后 VoiceOver 仍能进入当前页；不可见层由透明度与命中测试隔离。
+            .accessibilityElement(children: selectedTab == tab ? .contain : .ignore)
     }
 
     private func handleIncomingURL(_ url: URL) {

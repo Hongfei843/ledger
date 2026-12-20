@@ -64,6 +64,8 @@ struct DataHealthView: View {
                 issueRow(issue)
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(Theme.pageBackground)
         .ledgerTabBarClearance()
         .navigationTitle("数据健康")
         .navigationBarTitleDisplayMode(.inline)

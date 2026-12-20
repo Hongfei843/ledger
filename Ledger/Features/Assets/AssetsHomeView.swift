@@ -136,11 +136,11 @@ struct AssetsHomeView: View {
                 AccountsView()
             } label: {
                 Image(systemName: "slider.horizontal.3")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(Theme.accent)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(.primary)
                     .frame(width: 44, height: 44)
-                    .background(Theme.cardBackground, in: Circle())
-                    .overlay(Circle().strokeBorder(Theme.divider.opacity(0.8), lineWidth: 0.5))
+                    .background(Theme.controlBackground, in: Circle())
+                    .overlay(Circle().strokeBorder(Theme.divider.opacity(0.9), lineWidth: 0.5))
                     .contentShape(Circle())
             }
             .buttonStyle(PressableStyle())

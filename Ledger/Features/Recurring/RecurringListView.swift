@@ -6,6 +6,8 @@ struct RecurringListView: View {
     @Query private var rules: [RecurringRule]
     @State private var showNew = false
     @State private var editing: RecurringRule?
+    @State private var deleteTarget: RecurringRule?
+    @State private var showDeleteConfirm = false
 
     private var activeRules: [RecurringRule] {
         rules
@@ -69,7 +71,7 @@ struct RecurringListView: View {
 
             if activeRules.isEmpty {
                 Section {
-                    Text("还没有周期记账")
+                    Text("还没有周期记账，点右上角 + 添加房租、订阅等固定收支")
                         .foregroundStyle(.secondary)
                 } footer: {
                     Text(footnoteText)
@@ -92,7 +94,19 @@ struct RecurringListView: View {
                 }
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(Theme.pageBackground)
         .ledgerTabBarClearance()
+        .confirmationDialog(
+            "删除这条周期规则？",
+            isPresented: $showDeleteConfirm,
+            titleVisibility: .visible
+        ) {
+            Button("删除", role: .destructive) { confirmDelete() }
+            Button("取消", role: .cancel) { deleteTarget = nil }
+        } message: {
+            Text("删除后不再自动补记；已经生成的历史流水会保留。")
+        }
         .navigationTitle("周期记账")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -121,10 +135,8 @@ struct RecurringListView: View {
         .buttonStyle(.plain)
         .swipeActions(edge: .trailing) {
             Button(role: .destructive) {
-                rule.deletedAt = Date()
-                rule.updatedAt = Date()
-                PersistenceGuard.save(context, "周期记账")
-                NotificationService.reschedule(context: context)
+                deleteTarget = rule
+                showDeleteConfirm = true
             } label: {
                 Text("删除")
             }
@@ -138,6 +150,16 @@ struct RecurringListView: View {
             }
             .tint(Theme.warning)
         }
+    }
+
+    private func confirmDelete() {
+        guard let rule = deleteTarget else { return }
+        deleteTarget = nil
+        rule.deletedAt = Date()
+        rule.updatedAt = Date()
+        guard PersistenceGuard.save(context, "周期记账") else { return }
+        NotificationService.reschedule(context: context)
+        Haptics.warning()
     }
 
     /// 每月被周期规则锁死的钱：支出、收入、暂停条数。
@@ -272,6 +294,8 @@ struct RecurringEditView: View {
                     TextField("可选", text: $note)
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Theme.pageBackground)
             .navigationTitle(rule == nil ? "新建周期记账" : "编辑")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

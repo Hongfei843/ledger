@@ -351,6 +351,9 @@ struct EntrySheet: View {
         if selectedType == .transfer {
             return counterAccountId != nil && counterAccountId != accountId
         }
+        // 与 docs30 口径一致：金额 + 分类是支出的必填项；账户已自动带入首个可用账户。
+        guard let categoryId = selectedCategoryId,
+              filteredCategories.contains(where: { $0.id == categoryId }) else { return false }
         return true
     }
 
@@ -474,12 +477,11 @@ struct EntrySheet: View {
                         .font(.system(size: 14, weight: selected ? .semibold : .regular))
                         .foregroundStyle(selected ? Theme.accent : Theme.textSecondary)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 38)
+                        .frame(height: 44)
                         .background {
                             if selected {
                                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                                     .fill(Theme.cardBackground)
-                                    .shadow(color: .black.opacity(0.06), radius: 4, y: 1)
                             }
                         }
                         .contentShape(Rectangle())
@@ -550,10 +552,10 @@ struct EntrySheet: View {
                                 .foregroundStyle(Theme.textSecondary)
                                 .lineLimit(1)
                             Image(systemName: "chevron.down")
-                                .font(.system(size: 9, weight: .semibold))
+                                .font(.system(size: 10, weight: .semibold))
                                 .foregroundStyle(Theme.textTertiary)
                         }
-                        .frame(minHeight: 28)
+                        .frame(minHeight: 44)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -620,7 +622,7 @@ struct EntrySheet: View {
             .foregroundStyle(Theme.accent)
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
-            .background(Theme.accent.opacity(0.11), in: Capsule())
+            .background(Theme.accentSoft, in: Capsule())
             .frame(minWidth: 44, minHeight: 44)
             .contentShape(Rectangle())
             .buttonStyle(.plain)
@@ -727,7 +729,7 @@ struct EntrySheet: View {
                             .strokeBorder(selected ? Theme.accent : Color.clear, lineWidth: 2)
                     )
                 Text(category.name)
-                    .font(.system(size: 12, weight: selected ? .semibold : .regular))
+                    .font(selected ? Theme.Fonts.smallStrong : Theme.Fonts.small)
                     .foregroundStyle(selected ? Theme.accent : Theme.textSecondary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.82)
@@ -808,7 +810,7 @@ struct EntrySheet: View {
             quickDateChip("昨天", daysAgo: 1)
             quickDateChip("前天", daysAgo: 2)
             Spacer(minLength: 0)
-            DatePicker("日期", selection: $occurredAt, displayedComponents: .date)
+            DatePicker("日期", selection: $occurredAt, in: ...Date(), displayedComponents: .date)
                 .labelsHidden()
                 .datePickerStyle(.compact)
                 .frame(minHeight: 44)
@@ -1028,7 +1030,7 @@ struct EntrySheet: View {
                         }
                         .padding(.horizontal, Theme.Spacing.m)
                         .padding(.vertical, 6)
-                        .background(Theme.accent.opacity(0.10), in: Capsule())
+                        .background(Theme.accentSoft, in: Capsule())
                         .foregroundStyle(Theme.accent)
                         .frame(minHeight: 44)
                         .contentShape(Rectangle())

@@ -111,6 +111,9 @@ struct YearOverviewView: View {
         }
         .navigationTitle("年度视角")
         .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: year) { _, _ in
+            pickedMonth = nil
+        }
     }
 
     // MARK: - 头部
@@ -230,21 +233,28 @@ struct YearOverviewView: View {
                 }
                 .chartXScale(domain: 1...12)
                 .chartXAxis {
-                    AxisMarks(values: [1, 3, 5, 7, 9, 11]) { value in
+                    AxisMarks(values: Array(1...12)) { value in
                         AxisGridLine().foregroundStyle(.clear)
                         AxisValueLabel {
                             if let month = value.as(Int.self) {
-                                Text("\(month)月").font(.system(size: 11, weight: .regular))
+                                Text("\(month)月")
+                                    .font(Theme.Fonts.micro)
+                                    .foregroundStyle(Theme.textSecondary)
                             }
                         }
                     }
                 }
                 .chartYAxis {
-                    AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { _ in
+                    AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { value in
                         AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [2, 4]))
                             .foregroundStyle(Theme.divider)
-                        AxisValueLabel()
-                            .font(.system(size: 11, weight: .regular))
+                        AxisValueLabel {
+                            if let amount = value.as(Double.self) {
+                                Text(amount >= 1000 ? String(format: "¥%.1fk", amount / 1000) : String(format: "¥%.0f", amount))
+                                    .font(Theme.Fonts.micro)
+                                    .foregroundStyle(Theme.textSecondary)
+                            }
+                        }
                     }
                 }
                 .frame(height: 150)
@@ -289,18 +299,23 @@ struct YearOverviewView: View {
                 } label: {
                     Label("打开月报", systemImage: "doc.text")
                         .font(Theme.Fonts.smallStrong)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(Theme.accent.opacity(0.12), in: Capsule())
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 44)
+                        .background(Theme.accentSoft, in: Capsule())
                         .foregroundStyle(Theme.accent)
+                        .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
+                .accessibilityHint("打开这一月的月度报告")
                 Spacer()
                 Button("收起") {
                     withAnimation(Theme.Motion.resolved(Theme.Motion.quick, reduceMotion: reduceMotion)) { pickedMonth = nil }
                 }
                 .font(Theme.Fonts.small)
                 .foregroundStyle(Theme.textSecondary)
+                .padding(.horizontal, 8)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
                 .buttonStyle(.plain)
             }
         }
@@ -315,16 +330,24 @@ struct YearOverviewView: View {
             Text("全年花得最多")
                 .font(Theme.Fonts.sectionTitle)
             if topCategories.isEmpty {
-                Text("还没有可统计的分类")
+                Text("还没有可统计的分类 · 本年在首页记几笔支出后自动出现")
                     .font(Theme.Fonts.footnote)
                     .foregroundStyle(Theme.textSecondary)
                     .frame(maxWidth: .infinity, minHeight: 60)
             } else {
                 let peak = max(topCategories.first?.amountMinor ?? 1, 1)
                 ForEach(topCategories) { slice in
+                    NavigationLink {
+                        CategoryTxnListView(
+                            categoryId: slice.id,
+                            range: interval,
+                            title: slice.name,
+                            caliber: .cashFlow
+                        )
+                    } label: {
                     HStack(spacing: Theme.Spacing.m) {
                         RoundedRectangle(cornerRadius: 3)
-                            .fill(Color(hexString: slice.colorHex) ?? Theme.accent)
+                            .fill(Color(hexString: slice.colorHex))
                             .frame(width: 3, height: 26)
                         VStack(alignment: .leading, spacing: 4) {
                             HStack {
@@ -339,20 +362,23 @@ struct YearOverviewView: View {
                                 ZStack(alignment: .leading) {
                                     Capsule().fill(Theme.subtleBackground)
                                     Capsule()
-                                        .fill(Color(hexString: slice.colorHex) ?? Theme.accent)
+                                        .fill(Color(hexString: slice.colorHex))
                                         .frame(width: max(3, geo.size.width * CGFloat(slice.amountMinor) / CGFloat(peak)))
                                 }
                             }
                             .frame(height: 3)
                         }
                     }
+                    .contentShape(Rectangle())
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(slice.name)
+                    .accessibilityValue("\(Money.format(slice.amountMinor))，占全年最大分类 \(Int((Double(slice.amountMinor) / Double(peak) * 100).rounded()))%")
+                    }
+                    .buttonStyle(.plain)
                 }
             }
         }
         .padding(Theme.Spacing.l)
         .cardStyle()
     }
-
-    // MARK: - 工具
-
 }

@@ -109,7 +109,7 @@ struct TransactionListView: View {
             let current = AppCalendar.monthInterval(containing: period.anchor)
             if let previousStart = calendar.date(byAdding: .month, value: -1, to: current.start) {
                 previousMinor = TxnGrouping.totals(
-                    txns: live,
+                    txns: scoped,
                     interval: DateInterval(start: previousStart, end: current.start)
                 ).expenseMinor
             }
@@ -197,8 +197,11 @@ struct TransactionListView: View {
             )
         }
 
+        let activeLoansById = Dictionary(uniqueKeysWithValues: loans
+            .filter { $0.deletedAt == nil && $0.status == .active }
+            .map { ($0.id, $0) })
         for item in scheduleItems where item.deletedAt == nil && !item.isPaid {
-            guard let loan = loans.first(where: { $0.id == item.loanId && $0.deletedAt == nil && $0.status == .active }) else { continue }
+            guard let loan = activeLoansById[item.loanId] else { continue }
             let days = calendar.dateComponents([.day], from: today, to: calendar.startOfDay(for: item.dueDate)).day ?? 99
             guard days >= 0, days <= 7 else { continue }
             result.append(
@@ -219,8 +222,22 @@ struct TransactionListView: View {
     /// 父视图重排时不再重算分组与汇总：命中缓存就直接用。
     /// 缓存键是「期间 + 本账本 + 流水条数与最新写入时间」，任何一笔改动都会让它失效。
     private var snapshotKey: String {
-        let stamp = allTxns.reduce(0.0) { $0 + $1.updatedAt.timeIntervalSince1970 }
-        return "\(period.kind.rawValue)|\(Int(period.anchor.timeIntervalSince1970))|\(currentBookRaw)|\(allTxns.count)|\(stamp)|\(loans.count)|\(statements.count)|\(accountFilter?.uuidString ?? "all")"
+        func stamp<T>(_ items: [T], _ date: (T) -> Date) -> String {
+            let sum = items.reduce(0.0) { $0 + date($1).timeIntervalSince1970 }
+            return "\(items.count)-\(sum)"
+        }
+        return [
+            period.kind.rawValue,
+            "\(Int(period.anchor.timeIntervalSince1970))",
+            currentBookRaw,
+            stamp(allTxns) { $0.updatedAt },
+            stamp(accounts) { $0.updatedAt },
+            stamp(categories) { $0.updatedAt },
+            stamp(loans) { $0.updatedAt },
+            stamp(scheduleItems) { $0.updatedAt },
+            stamp(statements) { $0.updatedAt },
+            accountFilter?.uuidString ?? "all"
+        ].joined(separator: "|")
     }
 
     var body: some View {
@@ -267,8 +284,7 @@ struct TransactionListView: View {
                     .padding(.horizontal, 14)
                     .padding(.vertical, 10)
                     .background(.regularMaterial, in: Capsule())
-                    .shadow(color: .black.opacity(0.10), radius: 10, y: 3)
-                    .padding(.top, 6)
+                            .padding(.top, 6)
                     .transition(.move(edge: .top).combined(with: .opacity))
                 }
             }
@@ -281,8 +297,19 @@ struct TransactionListView: View {
                         isScreenshotBusy = false
                         screenshotItem = nil
                     }
-                    guard let data = try? await item.loadTransferable(type: Data.self),
-                          let draft = await ScreenshotImportService.makeDraft(fromImageData: data) else {
+                    let data: Data
+                    do {
+                        guard let loaded = try await item.loadTransferable(type: Data.self) else {
+                            showToast("这张图片读取失败，请换一张重试", duration: 3)
+                            return
+                        }
+                        data = loaded
+                    } catch {
+                        showToast("图片读取失败：\(error.localizedDescription)", duration: 3)
+                        return
+                    }
+                    guard let draft = await ScreenshotImportService.makeDraft(fromImageData: data) else {
+                        showToast("没识别到账单内容，换一张或直接手动记一笔", duration: 3.2)
                         return
                     }
                     ScreenshotImportStore.save(draft)
@@ -473,9 +500,8 @@ struct TransactionListView: View {
             .foregroundStyle(.white)
             .padding(.horizontal, 22)
             .frame(height: 56)
-            .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
-            .shadow(color: .black.opacity(0.12), radius: 12, y: 5)
-        }
+            .background(Theme.accentSolid, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+            }
         .buttonStyle(PressableStyle())
         // 与 Tab 栏外缘对齐，避免悬浮按钮比底栏更靠里、看起来没对齐。
         .padding(.trailing, Theme.Spacing.m)
@@ -521,14 +547,16 @@ struct TransactionListView: View {
                     withAnimation(Theme.Motion.resolved(Theme.Motion.quick, reduceMotion: reduceMotion)) { accountFilter = nil }
                 } label: {
                     Text("清除")
-                        .font(.footnote.weight(.semibold))
+                        .font(Theme.Fonts.footnoteStrong)
                         .foregroundStyle(Theme.accent)
+                        .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("清除账户筛选")
             }
             .padding(.horizontal, Theme.Spacing.m)
-            .padding(.vertical, Theme.Spacing.xs)
-            .background(Theme.accent.opacity(0.08))
+            .background(Theme.accentSoft)
             .transition(.move(edge: .top).combined(with: .opacity))
         }
     }
@@ -786,72 +814,15 @@ struct TransactionListView: View {
                             .foregroundStyle(Theme.accent)
                     }
                     .padding(.top, Theme.Spacing.m)
+                    .frame(minHeight: 44)
                     .overlay(alignment: .top) {
                         Rectangle().fill(Theme.divider).frame(height: 0.5)
                     }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityHint("切换到资产页查看账户与净资产")
             }
-        }
-    }
-
-    private func summaryTile(title: String, systemImage: String, amount: Int64, color: Color) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                Image(systemName: systemImage)
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(color)
-                    .frame(width: 22, height: 22)
-                    .background(color.opacity(0.1), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                Text(title)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Text(Money.format(amount))
-                .font(Theme.Fonts.amountL)
-                .monospacedDigit()
-                .foregroundStyle(color)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-                .contentTransition(.numericText())
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(Theme.Spacing.m)
-        .cardStyle(radius: 14)
-    }
-
-    private func metric(_ title: String, _ value: String) -> some View {
-        VStack(spacing: 2) {
-            Text(title)
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-            Text(value)
-                .font(Theme.Fonts.amountS)
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-        }
-        .frame(maxWidth: .infinity)
-    }
-
-    /// 仅按月视图时给出环比（上月支出已在 `makeSnapshot` 里算好，非月视图为 0 且不参与）
-    private func monthOverMonth(_ snap: Snapshot) -> Double? {
-        guard period.kind == .month else { return nil }
-        let previousExpense = snap.previousExpenseMinor
-        guard previousExpense > 0 else { return nil }
-        return (Double(snap.totals.expenseMinor) - Double(previousExpense)) / Double(previousExpense)
-    }
-
-    private func summaryItem(title: String, value: String, color: Color) -> some View {
-        VStack(alignment: .trailing, spacing: 2) {
-            Text(title).font(.caption2).foregroundStyle(.secondary)
-            Text(value)
-                .font(Theme.Fonts.amountS)
-                .monospacedDigit()
-                .foregroundStyle(color)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
         }
     }
 
@@ -983,10 +954,11 @@ struct TransactionListView: View {
     }
 
     /// 明细页删完回到列表时，用同一条 toast 接管撤销（K23）。
-    /// 被软删的流水仍在 `@Query` 结果里（查询未按 `deletedAt` 过滤），所以按 id 能直接找回对象。
+    /// 列表的 `allTxns` 查询只取 `deletedAt == nil`，被软删的流水必须绕过该谓词回捞。
     private func presentUndoEntry(_ entry: UndoCenter.Entry) {
         let ids = Set(entry.txnIds)
-        let targets = allTxns.filter { ids.contains($0.id) }
+        guard let fetched = try? context.fetch(FetchDescriptor<Txn>()) else { return }
+        let targets = fetched.filter { ids.contains($0.id) }
         guard !targets.isEmpty else { return }
         deletedBuffer = targets
         showToast(entry.message, actionTitle: "撤销", duration: 5) {
@@ -1016,8 +988,6 @@ struct TransactionListView: View {
         refreshBalances()
         Haptics.success()
     }
-
-    private func invalidateSnapshot() { cachedSnapshot = nil }
 
     private func refreshBalances() {
         let all: [Txn]
@@ -1081,7 +1051,7 @@ struct TxnRow: View {
                             .font(Theme.Fonts.micro)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1)
-                            .background(Theme.accent.opacity(0.12), in: Capsule())
+                            .background(Theme.accentSoft, in: Capsule())
                             .foregroundStyle(Theme.accent)
                     }
                     Text(subtitle)

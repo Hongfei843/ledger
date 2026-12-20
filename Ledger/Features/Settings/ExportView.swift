@@ -101,6 +101,8 @@ struct ExportView: View {
                 }
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(Theme.pageBackground)
         .ledgerTabBarClearance()
         .navigationTitle("导出分析包")
         .navigationBarTitleDisplayMode(.inline)

@@ -14,6 +14,8 @@ struct ClaimDetailView: View {
     @State private var receiveText = ""
     @State private var receiveAccountId: UUID?
     @State private var saveError: String?
+    @State private var showSubmitConfirm = false
+    @State private var showCloseConfirm = false
 
     private var items: [Txn] {
         allTxns.filter { $0.deletedAt == nil && $0.claimId == claim.id && $0.type == .expense && $0.isReimbursable }
@@ -92,32 +94,36 @@ struct ClaimDetailView: View {
                         Spacer()
                         Text(Money.format(item.amountMinor)).monospacedDigit()
                     }
-                    .font(.subheadline)
+                    .font(Theme.Fonts.body)
                 }
             }
 
             Section("条目") {
                 if items.isEmpty {
-                    LedgerEmptyRow(text: "还没有关联的支出", symbol: "tray")
+                    LedgerEmptyRow(text: "还没有关联的支出 · 从下方把垫付流水挂进来", symbol: "tray")
                 }
                 ForEach(items, id: \.id) { item in
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(item.note?.isEmpty == false ? (item.note ?? "") : (categories.first { $0.id == item.categoryId }?.name ?? "未分类"))
-                                .font(.subheadline)
-                            Text(DateFormatter.ledgerShort.string(from: item.occurredAt))
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
+                    NavigationLink {
+                        TxnDetailView(txn: item)
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(item.note?.isEmpty == false ? (item.note ?? "") : (categories.first { $0.id == item.categoryId }?.name ?? "未分类"))
+                                    .font(Theme.Fonts.rowTitle)
+                                Text(DateFormatter.ledgerShort.string(from: item.occurredAt))
+                                    .font(Theme.Fonts.small)
+                                    .foregroundStyle(Theme.textSecondary)
+                            }
+                            Spacer()
+                            Text(Money.format(item.amountMinor)).monospacedDigit()
                         }
-                        Spacer()
-                        Text(Money.format(item.amountMinor)).monospacedDigit()
                     }
                 }
             }
 
             Section {
                 if claim.status == .draft {
-                    Button("提交报销") { submit() }
+                    Button("提交报销") { showSubmitConfirm = true }
                 }
                 if claim.status == .submitted {
                     Button("登记到账") {
@@ -127,7 +133,7 @@ struct ClaimDetailView: View {
                     }
                 }
                 if claim.status == .draft || claim.status == .submitted {
-                    Button(role: .destructive) { close() } label: {
+                    Button(role: .destructive) { showCloseConfirm = true } label: {
                         Text("报不掉，关闭该报销单")
                     }
                 }
@@ -140,6 +146,28 @@ struct ClaimDetailView: View {
             }
         }
         .ledgerTabBarClearance()
+        .scrollContentBackground(.hidden)
+        .background(Theme.pageBackground)
+        .confirmationDialog(
+            "提交这张报销单？",
+            isPresented: $showSubmitConfirm,
+            titleVisibility: .visible
+        ) {
+            Button("提交报销") { submit() }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("提交后标记为等待到账，金额与条目仍可核对。")
+        }
+        .confirmationDialog(
+            "关闭这张报销单？",
+            isPresented: $showCloseConfirm,
+            titleVisibility: .visible
+        ) {
+            Button("关闭报销单", role: .destructive) { close() }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("关闭后不再计入待报销；垫付流水仍会保留。")
+        }
         .navigationTitle(claim.title)
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showReceive) {
@@ -172,6 +200,8 @@ struct ClaimDetailView: View {
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Theme.pageBackground)
             .navigationTitle("登记到账")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -190,14 +220,14 @@ struct ClaimDetailView: View {
         withAnimation(Theme.Motion.resolved(Theme.Motion.standard, reduceMotion: reduceMotion)) { claim.status = .submitted }
         claim.submittedAt = Date()
         claim.updatedAt = Date()
-        PersistenceGuard.save(context, "报销单操作")
+        guard PersistenceGuard.save(context, "报销单操作") else { return }
         Haptics.success()
     }
 
     private func close() {
         withAnimation(Theme.Motion.resolved(Theme.Motion.standard, reduceMotion: reduceMotion)) { claim.status = .closed }
         claim.updatedAt = Date()
-        PersistenceGuard.save(context, "报销单操作")
+        guard PersistenceGuard.save(context, "报销单操作") else { return }
         Haptics.warning()
     }
 

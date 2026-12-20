@@ -67,6 +67,8 @@ struct BookManageView: View {
                 Text("适合把日常、家庭、副业分开记；新建后会立即切换过去。")
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(Theme.pageBackground)
         .ledgerTabBarClearance()
         .navigationTitle("账本管理")
         .navigationBarTitleDisplayMode(.inline)
@@ -85,6 +87,8 @@ struct BookManageView: View {
                         TextField("账本名，如 家庭 / 副业", text: $newName)
                     }
                 }
+                .scrollContentBackground(.hidden)
+                .background(Theme.pageBackground)
                 .navigationTitle("新建账本")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {

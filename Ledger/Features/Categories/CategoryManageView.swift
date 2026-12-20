@@ -10,6 +10,8 @@ struct CategoryManageView: View {
 
     @State private var editing: Category?
     @State private var showNew = false
+    @State private var archiveTarget: Category?
+    @State private var showArchiveConfirm = false
 
     @State private var usageCache: [UUID: Int] = [:]
     @State private var monthAmountCache: [UUID: Int64] = [:]
@@ -81,9 +83,20 @@ struct CategoryManageView: View {
             usageCache = counts
             monthAmountCache = amounts
         }
+        .confirmationDialog(
+            "归档这个分类？",
+            isPresented: $showArchiveConfirm,
+            titleVisibility: .visible
+        ) {
+            Button("归档", role: .destructive) { confirmArchive() }
+            Button("取消", role: .cancel) { archiveTarget = nil }
+        } message: {
+            Text("归档后不再出现在记账分类里；历史流水和统计仍保留，可在「已归档」恢复。")
+        }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { showNew = true } label: { Image(systemName: "plus").toolbarCapsuleLabel() }
+                    .accessibilityLabel("新建分类")
             }
         }
         .sheet(isPresented: $showNew) {
@@ -158,15 +171,22 @@ struct CategoryManageView: View {
                 }
                 .swipeActions(edge: .trailing) {
                     Button(role: .destructive) {
-                        category.isArchived = true
-                        category.updatedAt = Date()
-                        PersistenceGuard.save(context, "分类管理")
+                        archiveTarget = category
+                        showArchiveConfirm = true
                     } label: {
                         Text("归档")
                     }
                 }
             }
         }
+    }
+private func confirmArchive() {
+        guard let category = archiveTarget else { return }
+        archiveTarget = nil
+        category.isArchived = true
+        category.updatedAt = Date()
+        PersistenceGuard.save(context, "分类管理")
+        Haptics.warning()
     }
 }
 
@@ -214,7 +234,7 @@ struct CategoryEditSheet: View {
                                     .font(.system(size: 20))
                                     .frame(width: 34, height: 34)
                                     .background(
-                                        emoji == item ? Theme.accent.opacity(0.16) : Color.clear,
+                                        emoji == item ? Theme.accentSoft : Color.clear,
                                         in: Circle()
                                     )
                             }

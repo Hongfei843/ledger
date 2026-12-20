@@ -11,6 +11,15 @@ struct ReconciliationView: View {
 
     @State private var inputs: [UUID: String] = [:]
     @State private var message: String?
+    @State private var undoSnapshot: ReconciliationUndo?
+    @State private var undoTimer: Task<Void, Never>?
+
+    private struct ReconciliationUndo {
+        let txnIds: [UUID]
+        let priorReconciled: [UUID: Date?]
+        let runId: UUID?
+        let message: String
+    }
 
     @Query(sort: \ReconciliationRun.createdAt, order: .reverse) private var runs: [ReconciliationRun]
 
@@ -118,15 +127,42 @@ struct ReconciliationView: View {
                 }
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(Theme.pageBackground)
         .ledgerTabBarClearance()
+        .safeAreaInset(edge: .bottom) {
+            if let undoSnapshot {
+                HStack(spacing: Theme.Spacing.m) {
+                    Text(undoSnapshot.message)
+                        .font(Theme.Fonts.smallStrong)
+                        .lineLimit(2)
+                    Spacer(minLength: Theme.Spacing.s)
+                    Button("撤销") { undoReconciliation() }
+                        .font(Theme.Fonts.smallStrong)
+                        .foregroundStyle(Theme.accent)
+                        .frame(minWidth: 52, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .padding(.horizontal, Theme.Spacing.l)
+                .padding(.vertical, Theme.Spacing.s)
+                .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                        .strokeBorder(Theme.divider, lineWidth: 0.5)
+                )
+                .padding(.horizontal, Theme.Spacing.l)
+                .padding(.bottom, Theme.Spacing.s)
+            }
+        }
         .navigationTitle("对账")
         .navigationBarTitleDisplayMode(.inline)
+        .onDisappear { undoTimer?.cancel() }
     }
 
     private func section(title: String, accounts: [Account]) -> some View {
         Section(title) {
             if accounts.isEmpty {
-                Text("暂无账户").foregroundStyle(.secondary)
+                Text("还没有可对账账户 · 先到资产页新建账户").font(Theme.Fonts.footnote).foregroundStyle(Theme.textSecondary)
             }
             ForEach(accounts, id: \.id) { account in
                 row(account)
@@ -194,6 +230,8 @@ struct ReconciliationView: View {
         var adjusted = 0
         var diffTotal: Int64 = 0
         var checkedCount = 0
+        var createdTxnIds: [UUID] = []
+        var priorReconciled: [UUID: Date?] = [:]
         let now = Date()
 
         for account in liveAccounts {
@@ -206,6 +244,7 @@ struct ReconciliationView: View {
                 openingBalanceMinor: account.openingBalanceMinor
             )
             let delta = actual - current
+            priorReconciled[account.id] = account.lastReconciledAt
             if delta != 0 {
                 let txn = Txn(
                     bookId: account.bookId,
@@ -215,6 +254,7 @@ struct ReconciliationView: View {
                     note: "对账校准"
                 )
                 context.insert(txn)
+                createdTxnIds.append(txn.id)
                 adjusted += 1
                 diffTotal += Money.absMinor(delta)
             }
@@ -222,6 +262,7 @@ struct ReconciliationView: View {
             account.updatedAt = now
         }
 
+        var runId: UUID?
         if checkedCount > 0 {
             let bookId = liveAccounts.first?.bookId ?? UUID()
             let run = ReconciliationRun(
@@ -231,17 +272,84 @@ struct ReconciliationView: View {
                 totalDiffMinor: diffTotal
             )
             context.insert(run)
+            runId = run.id
         }
 
-        PersistenceGuard.save(context, "保存对账结果")
+        guard PersistenceGuard.save(context, "保存对账结果") else {
+            message = "保存失败，已保留填写内容"
+            return
+        }
 
         guard let all = BalanceService.fetchAllTransactions(context),
-              let accounts = BalanceService.fetchAllAccounts(context) else { return }
+              let accounts = BalanceService.fetchAllAccounts(context) else {
+            message = "已保存，但刷新余额失败，请重新进入对账页"
+            return
+        }
         BalanceService.refreshAll(accounts: accounts, transactions: all)
-        PersistenceGuard.save(context, "保存对账结果")
+        guard PersistenceGuard.save(context, "刷新对账后余额") else {
+            message = "余额刷新失败，请重新进入对账页"
+            return
+        }
 
         inputs = [:]
-        message = adjusted == 0 ? "账面与实际全部一致，对账时间已更新" : "已校准 \(adjusted) 个账户"
+        let summary = adjusted == 0 ? "账面与实际全部一致，对账时间已更新" : "已校准 \(adjusted) 个账户"
+        message = summary
         Haptics.success()
+
+        if checkedCount > 0 {
+            undoSnapshot = ReconciliationUndo(
+                txnIds: createdTxnIds,
+                priorReconciled: priorReconciled,
+                runId: runId,
+                message: "\(summary)，5 秒内可撤销"
+            )
+            undoTimer?.cancel()
+            undoTimer = Task {
+                try? await Task.sleep(for: .seconds(5))
+                guard !Task.isCancelled else { return }
+                await MainActor.run { undoSnapshot = nil }
+            }
+        }
+    }
+
+    /// 5 秒内撤销本次对账：软删校准流水、恢复对账时间、移除本次历史记录。
+    private func undoReconciliation() {
+        guard let snapshot = undoSnapshot else { return }
+        undoTimer?.cancel()
+        let now = Date()
+
+        if !snapshot.txnIds.isEmpty,
+           let all = BalanceService.fetchAllTransactions(context) {
+            let ids = Set(snapshot.txnIds)
+            for txn in all where ids.contains(txn.id) {
+                txn.deletedAt = now
+                txn.updatedAt = now
+            }
+        }
+        for account in liveAccounts {
+            if let prior = snapshot.priorReconciled[account.id] {
+                account.lastReconciledAt = prior
+                account.updatedAt = now
+            }
+        }
+        if let runId = snapshot.runId, let allRuns = try? context.fetch(FetchDescriptor<ReconciliationRun>()) {
+            for run in allRuns where run.id == runId {
+                context.delete(run)
+            }
+        }
+        guard PersistenceGuard.save(context, "撤销对账校准") else {
+            undoSnapshot = nil
+            message = "撤销失败，校准结果仍然保留"
+            return
+        }
+        if let all = BalanceService.fetchAllTransactions(context),
+           let accounts = BalanceService.fetchAllAccounts(context) {
+            BalanceService.refreshAll(accounts: accounts, transactions: all)
+            _ = PersistenceGuard.save(context, "撤销对账后刷新余额")
+        }
+        undoSnapshot = nil
+        inputs = [:]
+        message = "已撤销本次对账校准"
+        Haptics.selection()
     }
 }

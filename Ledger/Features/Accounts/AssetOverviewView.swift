@@ -119,7 +119,7 @@ struct AssetOverviewView: View {
 
             Section("资产结构") {
                 if assetAccounts.isEmpty {
-                    Text("暂无资产账户").foregroundStyle(.secondary)
+                    Text("还没有资产账户 · 到「资产」页右上角 + 新建").font(Theme.Fonts.footnote).foregroundStyle(Theme.textSecondary)
                 }
                 ForEach(assetAccounts, id: \.id) { account in
                     row(account, ratioBase: totalAssets)
@@ -128,13 +128,15 @@ struct AssetOverviewView: View {
 
             Section("负债结构") {
                 if liabilityAccounts.isEmpty {
-                    Text("暂无负债").foregroundStyle(.secondary)
+                    Text("还没有负债账户 · 到「资产」页右上角 + 新建").font(Theme.Fonts.footnote).foregroundStyle(Theme.textSecondary)
                 }
                 ForEach(liabilityAccounts, id: \.id) { account in
                     row(account, ratioBase: totalLiabilities)
                 }
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(Theme.pageBackground)
         .ledgerTabBarClearance()
         .navigationTitle("资产总览")
         .navigationBarTitleDisplayMode(.inline)

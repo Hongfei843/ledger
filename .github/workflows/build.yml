@@ -198,7 +198,7 @@ jobs:
           # 顺手把 manifest 里的 WARN 行打印出来。发现重复不判红（截图本来就是尽力而为），
           # 但日志里能一眼看到，下载产物后也可以本地再跑一遍 scripts/check-screenshots.py。
           if [ -d preview-shots ]; then
-            python3 scripts/check-screenshots.py preview-shots --expect 41
+            python3 scripts/check-screenshots.py preview-shots --expect 54
             echo "check-screenshots exit=$?（0=无重复；1=发现重复；2=目录或数量异常）"
           else
             echo "preview-shots/ 不存在，跳过重复检查"

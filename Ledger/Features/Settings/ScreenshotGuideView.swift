@@ -48,6 +48,8 @@ struct ScreenshotGuideView: View {
                     .foregroundStyle(.secondary)
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(Theme.pageBackground)
         .ledgerTabBarClearance()
         .navigationTitle("截图记账")
         .navigationBarTitleDisplayMode(.inline)
@@ -64,7 +66,7 @@ struct ScreenshotGuideView: View {
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(Theme.accent)
                 .frame(width: 18, height: 18)
-                .background(Theme.accent.opacity(0.14), in: Circle())
+                .background(Theme.accentSoft, in: Circle())
             Text(text)
                 .font(.callout)
                 .fixedSize(horizontal: false, vertical: true)

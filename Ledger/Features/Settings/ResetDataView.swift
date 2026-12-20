@@ -57,6 +57,8 @@ struct ResetDataView: View {
                 Text("倒计时结束后还会再弹一次确认，不会直接删除。")
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(Theme.pageBackground)
         .ledgerTabBarClearance()
         .navigationTitle("初始化数据")
         .navigationBarTitleDisplayMode(.inline)

@@ -81,11 +81,11 @@ struct OnboardingView: View {
             LedgerIconBadge(systemImage: "sparkles", size: 72)
                 .padding(.top, Theme.Spacing.xl)
             Text("先把账，\n记得刚刚好。")
-                .font(.system(size: 34, weight: .bold, design: .rounded))
+                .font(.system(size: 34, weight: .bold))
                 .tracking(-0.5)
             Text("记账最难的不是记，是「账对不上」。先把账户和余额设对，后面才省心。")
-                .font(.body)
-                .foregroundStyle(.secondary)
+                .font(Theme.Fonts.body)
+                .foregroundStyle(Theme.textSecondary)
                 .lineSpacing(4)
 
             VStack(alignment: .leading, spacing: Theme.Spacing.m) {
@@ -97,8 +97,8 @@ struct OnboardingView: View {
             .cardStyle(radius: 20)
 
             Label("所有数据只存在这台手机上，随时可以导出备份。", systemImage: "lock.shield")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .font(Theme.Fonts.small)
+                .foregroundStyle(Theme.textSecondary)
         }
     }
 
@@ -107,8 +107,8 @@ struct OnboardingView: View {
             Text("你平时用哪些账户？")
                 .font(.title3.weight(.semibold))
             Text("勾选后自动创建，之后可以随时改名或删除。")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .font(Theme.Fonts.small)
+                .foregroundStyle(Theme.textSecondary)
 
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: Theme.Spacing.s) {
                 ForEach(presets) { preset in
@@ -123,8 +123,8 @@ struct OnboardingView: View {
             Text("补一下余额")
                 .font(.title3.weight(.semibold))
             Text("现在填好，之后记账余额才准。账户名也可以在这里改。")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .font(Theme.Fonts.small)
+                .foregroundStyle(Theme.textSecondary)
 
             ForEach(setupAccounts, id: \.id) { account in
                 VStack(spacing: 8) {
@@ -141,8 +141,8 @@ struct OnboardingView: View {
                     }
                     HStack {
                         Text(account.type.isLiability ? "当前欠款" : "期初余额")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .font(Theme.Fonts.small)
+                            .foregroundStyle(Theme.textSecondary)
                         TextField("0.00", text: balanceBinding(account))
                             .keyboardType(.numbersAndPunctuation)
                             .multilineTextAlignment(.trailing)
@@ -243,7 +243,7 @@ struct OnboardingView: View {
             Text(index)
                 .font(.caption2.weight(.bold))
                 .frame(width: 20, height: 20)
-                .background(Theme.accent.opacity(0.15), in: Circle())
+                .background(Theme.accentSoft, in: Circle())
                 .foregroundStyle(Theme.accent)
             Text(text).font(.subheadline)
         }

@@ -109,6 +109,12 @@ struct LedgerMonthSwitcher: View {
         (showsYear ? DateFormatter.ledgerMonthYear : DateFormatter.ledgerMonthOnly).string(from: monthAnchor)
     }
 
+    private var canGoNext: Bool {
+        let anchorStart = AppCalendar.monthInterval(containing: monthAnchor).start
+        let currentStart = AppCalendar.monthInterval(containing: Date()).start
+        return anchorStart < currentStart
+    }
+
     private var months: [Date] {
         let start = AppCalendar.monthInterval(containing: Date()).start
         return (0..<13).compactMap { offset in
@@ -140,14 +146,14 @@ struct LedgerMonthSwitcher: View {
                         .monospacedDigit()
                         .foregroundStyle(Theme.accent)
                     Image(systemName: "chevron.down")
-                        .font(.system(size: 9, weight: .bold))
+                        .font(.system(size: 10, weight: .bold))
                         .foregroundStyle(Theme.accent.opacity(0.7))
                 }
                 .padding(.horizontal, 12)
                 .frame(minWidth: 76, minHeight: 44)
                 .contentShape(Rectangle())
             }
-            arrow("chevron.right", disabled: false) {
+            arrow("chevron.right", disabled: onNext == nil && !canGoNext) {
                 if let onNext { onNext() } else { shift(1) }
             }
             Spacer(minLength: 0)

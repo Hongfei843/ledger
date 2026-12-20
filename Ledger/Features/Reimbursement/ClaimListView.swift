@@ -10,6 +10,7 @@ struct ClaimListView: View {
 
     @State private var showNew = false
     @State private var duplicateHint = false
+    @State private var createFailed = false
     /// 与明细页同款：父视图重排时不再重算单据聚合。
     @State private var cachedSnapshot: Snapshot?
 
@@ -31,7 +32,8 @@ struct ClaimListView: View {
 
         let openClaims: [Claim]
         let closedClaims: [Claim]
-        let monthPendingMinor: Int64
+        /// 全部进行中单据的「已垫付 − 已发生退款」净额，与主卡大数字（毛额）同口径相减。
+        let pendingNetMinor: Int64
         let draftMinor: Int64
         let submittedMinor: Int64
         let reimbursedMinor: Int64
@@ -60,15 +62,28 @@ struct ClaimListView: View {
                 }
         }
 
+        let openIds = Set(claims.filter { $0.status == .draft || $0.status == .submitted }.map(\.id))
+        let txnsById = Dictionary(txns.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var pendingGross: Int64 = 0
+        var pendingRefund: Int64 = 0
+        for txn in txns {
+            if txn.type == .expense, txn.isReimbursable,
+               let claimId = txn.claimId, openIds.contains(claimId) {
+                pendingGross += txn.amountMinor
+            }
+            if RefundService.isRefund(txn),
+               let originalId = txn.refundOfTxnId,
+               let original = txnsById[originalId],
+               original.type == .expense, original.isReimbursable,
+               let claimId = original.claimId, openIds.contains(claimId) {
+                pendingRefund += txn.amountMinor
+            }
+        }
+
         return Snapshot(
             openClaims: claims.filter { $0.status == .draft || $0.status == .submitted },
             closedClaims: claims.filter { $0.status == .reimbursed || $0.status == .closed },
-            monthPendingMinor: StatsEngine.summary(
-                range: AppCalendar.monthInterval(containing: Date()),
-                caliber: .personal,
-                txns: txns,
-                claims: claims
-            ).pendingMinor,
+            pendingNetMinor: max(0, pendingGross - pendingRefund),
             draftMinor: total([.draft]),
             submittedMinor: total([.submitted]),
             reimbursedMinor: total([.reimbursed]),
@@ -97,7 +112,9 @@ struct ClaimListView: View {
                         PremiumEmptyState(
                             systemImage: "doc.badge.plus",
                             title: "还没有进行中的报销单",
-                            message: "记一笔时勾选「可报销」，垫付就会自动挂到当月草稿单。"
+                            message: "记一笔时勾选「可报销」，垫付就会自动挂到当月草稿单。",
+                            actionTitle: "新建本月报销单",
+                            action: { createClaim() }
                         )
                     }
                     ForEach(snap.openClaims, id: \.id) { claim in
@@ -111,7 +128,7 @@ struct ClaimListView: View {
 
                 Section("已完成") {
                     if snap.closedClaims.isEmpty {
-                        LedgerEmptyRow(text: "还没有已完成的报销单", symbol: "checkmark.circle")
+                        LedgerEmptyRow(text: "还没有已完成的报销单 · 到账或关闭后会归档到这里", symbol: "checkmark.circle")
                     }
                     ForEach(snap.closedClaims, id: \.id) { claim in
                         NavigationLink {
@@ -134,17 +151,26 @@ struct ClaimListView: View {
             } message: {
                 Text("草稿单已存在，垫付条目都记在同一单里，无需重复新建。")
             }
+            .alert("无法新建报销单", isPresented: $createFailed) {
+                Button("好", role: .cancel) {}
+            } message: {
+                Text("当前没有可用账本，请先到 设置 → 账本管理 新建账本。")
+            }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     NavigationLink {
                         ClaimReportView()
                     } label: {
-                        Image(systemName: "doc.text.magnifyingglass").toolbarCapsuleLabel()
+                        Image(systemName: "doc.text.magnifyingglass")
+                            .toolbarCapsuleLabel()
+                            .accessibilityLabel("报销报表")
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { createClaim() } label: {
-                        Image(systemName: "plus").toolbarCapsuleLabel()
+                        Image(systemName: "plus")
+                            .toolbarCapsuleLabel()
+                            .accessibilityLabel("新建报销单")
                     }
                 }
             }
@@ -158,10 +184,9 @@ struct ClaimListView: View {
     private func summaryCard(_ snap: Snapshot) -> some View {
         HeroCard {
             VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-                HeroCardHeader(eyebrow: "本月待报销", trailing: "\(snap.openClaims.count) 单进行中")
+                HeroCardHeader(eyebrow: "待报销合计", trailing: "\(snap.openClaims.count) 单进行中")
 
-                // 大数字取「待提交 + 已提交」：这才是还没回来的钱，和下面三列同源。
-                // monthPendingMinor 是扣过退款的净额，两者口径不同，直接拿它当主数字会和分列对不上。
+                // 大数字取全部进行中单据的「待提交 + 已提交」，下面三列同源。
                 HeroAmountText(text: Money.format(snap.draftMinor + snap.submittedMinor))
 
                 HStack(alignment: .top, spacing: Theme.Spacing.l) {
@@ -170,8 +195,9 @@ struct ClaimListView: View {
                     HeroMetric(title: "已到账", value: Money.format(snap.reimbursedMinor))
                 }
 
-                if snap.monthPendingMinor < snap.draftMinor + snap.submittedMinor {
-                    Text("其中已扣退款 \(Money.format(snap.draftMinor + snap.submittedMinor - snap.monthPendingMinor))")
+                let grossPending = snap.draftMinor + snap.submittedMinor
+                if snap.pendingNetMinor < grossPending {
+                    Text("其中已扣退款 \(Money.format(grossPending - snap.pendingNetMinor))")
                         .font(Theme.Fonts.small)
                         .foregroundStyle(Theme.textSecondary)
                 }
@@ -239,7 +265,10 @@ struct ClaimListView: View {
     private func createClaim() {
         guard let bookId = BookScope.currentId
             ?? books.first(where: { $0.deletedAt == nil && $0.isDefault })?.id
-            ?? books.first(where: { $0.deletedAt == nil })?.id else { return }
+            ?? books.first(where: { $0.deletedAt == nil })?.id else {
+            createFailed = true
+            return
+        }
         let monthKey = AppCalendar.monthKey(Date())
         // 记账页「可报销」已经自动建过当月草稿；这里再建一张会把垫付拆散到两张单。
         if liveClaims.contains(where: { $0.status == .draft && $0.periodMonth == monthKey }) {

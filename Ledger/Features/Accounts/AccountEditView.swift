@@ -124,6 +124,8 @@ struct AccountEditView: View {
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Theme.pageBackground)
             .navigationTitle(isEditing ? "编辑账户" : "新建账户")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -289,6 +291,8 @@ struct BankPickerView: View {
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Theme.pageBackground)
             .searchable(text: $keyword, prompt: "搜索银行或平台")
             .navigationTitle("选择")
             .navigationBarTitleDisplayMode(.inline)
