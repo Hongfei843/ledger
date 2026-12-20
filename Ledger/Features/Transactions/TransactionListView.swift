@@ -759,6 +759,11 @@ struct TransactionListView: View {
         .background(Theme.pageBackground)
     }
 
+    private func monthOverMonth(_ snap: Snapshot) -> Double? {
+        guard snap.previousExpenseMinor > 0 else { return nil }
+        return Double(snap.totals.expenseMinor - snap.previousExpenseMinor) / Double(snap.previousExpenseMinor)
+    }
+
     private func monthSummaryCard(_ snap: Snapshot) -> some View {
         let netWorth = snap.netWorthMinor
         let changeText: String? = monthOverMonth(snap).map { change in
