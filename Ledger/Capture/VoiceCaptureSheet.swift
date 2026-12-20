@@ -34,19 +34,11 @@ struct VoiceCaptureSheet: View {
         .scrollDismissesKeyboard(.interactively)
         .background(Theme.pageBackground)
         .overlay(alignment: .topTrailing) {
-            Button {
+            LedgerIconButton(systemName: "xmark", label: "关闭") {
                 voice.finish()
                 dismiss()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 44, height: 44)
-                    .background(Theme.cardBackground, in: Circle())
             }
-            .buttonStyle(.plain)
             .padding(Theme.Spacing.m)
-            .accessibilityLabel("关闭")
         }
         .onDisappear {
             voice.finish()
@@ -59,7 +51,7 @@ struct VoiceCaptureSheet: View {
         VStack(alignment: .leading, spacing: Theme.Spacing.l) {
             ZStack {
                 Circle()
-                    .fill(Theme.accent.opacity(0.12))
+                    .fill(Theme.accentSoft)
                     .frame(width: 72, height: 72)
                 Image(systemName: "waveform")
                     .font(.system(size: 28, weight: .semibold))
@@ -69,10 +61,10 @@ struct VoiceCaptureSheet: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 Text("说一句，就记好了")
-                    .font(.system(size: 24, weight: .bold, design: .rounded))
+                    .font(Theme.Fonts.title)
                 Text("比如「午饭 32 块」「昨天打车 26 用招行」「工资到账 15000」。说完停一秒自动结束。")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .font(Theme.Fonts.footnote)
+                    .foregroundStyle(Theme.textSecondary)
                     .lineSpacing(3)
             }
 
@@ -87,7 +79,7 @@ struct VoiceCaptureSheet: View {
                     .foregroundStyle(Theme.accent)
                 Text("只用设备端语音识别，录音不保存、不上传、不联网。")
                     .font(Theme.Fonts.small)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
             }
             .padding(Theme.Spacing.m)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -98,7 +90,7 @@ struct VoiceCaptureSheet: View {
                 voice.requestAndStart()
             } label: {
                 Label("开始说话", systemImage: "mic.fill")
-                    .font(.system(size: 17, weight: .semibold, design: .rounded))
+                    .font(Theme.Fonts.cardTitle)
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
                     .frame(height: 52)
@@ -112,7 +104,7 @@ struct VoiceCaptureSheet: View {
                 fallbackFocused = true
             } label: {
                 Text("改用键盘输入（支持键盘听写）")
-                    .font(.system(size: 15, weight: .medium))
+                    .font(Theme.Fonts.bodyStrong)
                     .foregroundStyle(Theme.accent)
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: 44)
@@ -127,7 +119,7 @@ struct VoiceCaptureSheet: View {
                 .font(.caption)
                 .foregroundStyle(Theme.accent)
             Text("“\(text)”")
-                .font(.subheadline)
+                .font(Theme.Fonts.callout)
                 .foregroundStyle(.primary)
             Spacer(minLength: 0)
         }
@@ -143,7 +135,7 @@ struct VoiceCaptureSheet: View {
             HStack(spacing: 10) {
                 ZStack {
                     Circle()
-                        .fill(Theme.accent.opacity(0.14))
+                        .fill(Theme.accentSoft)
                         .frame(width: 56, height: 56)
                     Image(systemName: "waveform")
                         .font(.system(size: 22, weight: .semibold))
@@ -151,17 +143,17 @@ struct VoiceCaptureSheet: View {
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text("在听…")
-                        .font(.system(size: 20, weight: .bold, design: .rounded))
+                        .font(Theme.Fonts.sectionTitle)
                     Text("说完停 1 秒会自动结束")
                         .font(Theme.Fonts.small)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                 }
             }
             .padding(.top, Theme.Spacing.l)
 
             Text(voice.transcript.isEmpty ? "试试说「午饭 32 块」" : voice.transcript)
-                .font(.system(size: 22, weight: .medium, design: .rounded))
-                .foregroundStyle(voice.transcript.isEmpty ? Color.secondary : Color.primary)
+                .font(Theme.Fonts.amount(22, weight: .medium))
+                .foregroundStyle(voice.transcript.isEmpty ? Theme.textSecondary : Color.primary)
                 .frame(maxWidth: .infinity, minHeight: 120, alignment: .topLeading)
                 .padding(Theme.Spacing.l)
                 .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
@@ -177,7 +169,7 @@ struct VoiceCaptureSheet: View {
                 voice.finish()
             } label: {
                 Text("说完了")
-                    .font(.system(size: 17, weight: .semibold, design: .rounded))
+                    .font(Theme.Fonts.cardTitle)
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
                     .frame(height: 52)
@@ -193,12 +185,12 @@ struct VoiceCaptureSheet: View {
         VStack(alignment: .leading, spacing: Theme.Spacing.l) {
             VStack(alignment: .leading, spacing: 6) {
                 Text("用文字说也一样")
-                    .font(.system(size: 24, weight: .bold, design: .rounded))
+                    .font(Theme.Fonts.title)
                     .padding(.top, Theme.Spacing.l)
                 if let status = voice.statusMessage {
                     Text(status)
                         .font(Theme.Fonts.small)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                     Button {
                         if let url = URL(string: UIApplication.openSettingsURLString) {
                             UIApplication.shared.open(url)
@@ -213,13 +205,13 @@ struct VoiceCaptureSheet: View {
                 } else {
                     Text("在输入框里打字，或点键盘右下角的麦克风直接听写。")
                         .font(Theme.Fonts.small)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                 }
             }
 
             TextField("例如：昨天午饭 32 块用招行", text: $voice.transcript, axis: .vertical)
                 .lineLimit(3...5)
-                .font(.system(size: 18))
+                .font(Theme.Fonts.amount(18, weight: .regular))
                 .focused($fallbackFocused)
                 .padding(Theme.Spacing.m)
                 .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
@@ -228,7 +220,7 @@ struct VoiceCaptureSheet: View {
                 submitTranscript()
             } label: {
                 Text("识别并核对")
-                    .font(.system(size: 17, weight: .semibold, design: .rounded))
+                    .font(Theme.Fonts.cardTitle)
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
                     .frame(height: 52)
@@ -251,16 +243,16 @@ struct VoiceCaptureSheet: View {
         VStack(alignment: .leading, spacing: Theme.Spacing.l) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("听到了这些")
-                    .font(.system(size: 22, weight: .bold, design: .rounded))
+                    .font(Theme.Fonts.title)
                     .padding(.top, Theme.Spacing.l)
                 Text("核对文稿，不对就在下面改；字段要改，点「确认并记账」后在下一步修改。")
                     .font(Theme.Fonts.small)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
             }
 
             TextField("再说一次", text: $voice.transcript, axis: .vertical)
                 .lineLimit(2...4)
-                .font(.system(size: 18, weight: .medium, design: .rounded))
+                .font(Theme.Fonts.sectionTitle)
                 .padding(Theme.Spacing.m)
                 .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
 
@@ -287,7 +279,7 @@ struct VoiceCaptureSheet: View {
                                 .foregroundStyle(Theme.warning)
                             Text(warning)
                                 .font(Theme.Fonts.small)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Theme.textSecondary)
                         }
                     }
                 }
@@ -297,7 +289,7 @@ struct VoiceCaptureSheet: View {
                 submitTranscript()
             } label: {
                 Text("确认并记账")
-                    .font(.system(size: 17, weight: .semibold, design: .rounded))
+                    .font(Theme.Fonts.cardTitle)
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
                     .frame(height: 52)
@@ -311,7 +303,7 @@ struct VoiceCaptureSheet: View {
                 voice.showsConsent = true
             } label: {
                 Text("重说一次")
-                    .font(.system(size: 15, weight: .medium))
+                    .font(Theme.Fonts.bodyStrong)
                     .foregroundStyle(Theme.accent)
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: 44)
@@ -334,11 +326,11 @@ struct VoiceCaptureSheet: View {
         HStack {
             Text(label)
                 .font(Theme.Fonts.small)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.textSecondary)
             Spacer()
             Text(value)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(filled ? Color.primary : Color.secondary)
+                .font(filled ? Theme.Fonts.rowTitleStrong : Theme.Fonts.rowTitle)
+                .foregroundStyle(filled ? Color.primary : Theme.textSecondary)
         }
         .frame(minHeight: 44)
     }
@@ -375,22 +367,22 @@ struct TextCaptureSheet: View {
             VStack(alignment: .leading, spacing: Theme.Spacing.l) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("一句话记账")
-                        .font(.system(size: 24, weight: .bold, design: .rounded))
+                        .font(Theme.Fonts.title)
                         .padding(.top, Theme.Spacing.l)
                     Text("花了多少、做什么、哪天、用哪张卡，像发消息一样写下来。")
                         .font(Theme.Fonts.small)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                 }
 
                 TextField("例如：昨天午饭 32 块用招行", text: $text, axis: .vertical)
                     .lineLimit(2...5)
-                    .font(.system(size: 18))
+                    .font(Theme.Fonts.amount(18, weight: .regular))
                     .focused($focused)
                     .padding(Theme.Spacing.l)
                     .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                     .overlay(
                         RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
-                            .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
+                            .strokeBorder(Theme.divider, lineWidth: 0.5)
                     )
                     .onSubmit { submit() }
 
@@ -432,7 +424,7 @@ struct TextCaptureSheet: View {
 
                 Button(action: submit) {
                     Text("识别并核对")
-                        .font(.system(size: 17, weight: .semibold, design: .rounded))
+                        .font(Theme.Fonts.cardTitle)
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
                         .frame(height: 52)
@@ -452,7 +444,7 @@ struct TextCaptureSheet: View {
                         .foregroundStyle(.primary)
                     Text("对 Siri 说「用轻账记一笔 午饭 32」，或在「快捷指令」App 里添加「一句话记一笔」。高置信的支出会直接入账，回到轻账 5 秒内可撤销。")
                         .font(Theme.Fonts.small)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                         .lineSpacing(2)
                 }
                 .padding(Theme.Spacing.m)
@@ -465,18 +457,10 @@ struct TextCaptureSheet: View {
         .scrollDismissesKeyboard(.interactively)
         .background(Theme.pageBackground)
         .overlay(alignment: .topTrailing) {
-            Button {
+            LedgerIconButton(systemName: "xmark", label: "关闭") {
                 dismiss()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 44, height: 44)
-                    .background(Theme.cardBackground, in: Circle())
             }
-            .buttonStyle(.plain)
             .padding(Theme.Spacing.m)
-            .accessibilityLabel("关闭")
         }
         .onAppear {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { focused = true }

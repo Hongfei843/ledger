@@ -188,8 +188,8 @@ struct CaptureConfirmSheet: View {
                     } label: {
                         HStack {
                             Text(selectedAccountName ?? "选择账户")
-                                .font(.system(size: 16))
-                                .foregroundStyle(selectedAccountName == nil ? Color.secondary : Color.primary)
+                                .font(Theme.Fonts.rowTitle)
+                                .foregroundStyle(selectedAccountName == nil ? Theme.textSecondary : Color.primary)
                             Spacer()
                             Image(systemName: "chevron.up.chevron.down")
                                 .font(.caption)
@@ -211,7 +211,9 @@ struct CaptureConfirmSheet: View {
                                 Haptics.selection()
                             } label: {
                                 Text(item.title)
-                                    .font(.system(size: 13, weight: selected ? .semibold : .regular))
+                                    .font(Theme.Fonts.footnoteStrong)
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
                                     .foregroundStyle(selected ? Color.white : Color.primary)
                                     .padding(.horizontal, 12)
                                     .frame(minHeight: 44)
@@ -219,6 +221,7 @@ struct CaptureConfirmSheet: View {
                                         selected ? AnyShapeStyle(Theme.accentSolid) : AnyShapeStyle(Theme.cardBackground),
                                         in: Capsule()
                                     )
+                                    .contentShape(Capsule())
                             }
                             .buttonStyle(.plain)
                         }
@@ -233,7 +236,7 @@ struct CaptureConfirmSheet: View {
 
                 fieldBox(nil, label: "备注（选填）") {
                     TextField("比如：和同事午饭", text: $note)
-                        .font(.system(size: 15))
+                        .font(Theme.Fonts.rowTitle)
                         .frame(minHeight: 44)
                         .accessibilityLabel("备注")
                 }
@@ -286,7 +289,7 @@ struct CaptureConfirmSheet: View {
             VStack(spacing: 2) {
                 Button { save(continueAfter: false) } label: {
                     Text("确认入账")
-                        .font(.system(size: 17, weight: .semibold, design: .rounded))
+                        .font(Theme.Fonts.cardTitle)
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
                         .frame(height: 52)
@@ -303,7 +306,7 @@ struct CaptureConfirmSheet: View {
                         save(continueAfter: true)
                     } label: {
                         Text("保存，再记一笔")
-                            .font(.system(size: 15, weight: .medium, design: .rounded))
+                            .font(Theme.Fonts.bodyStrong)
                             .foregroundStyle(Theme.accent)
                             .frame(maxWidth: .infinity)
                             .frame(minHeight: 44)
@@ -349,7 +352,8 @@ struct CaptureConfirmSheet: View {
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("确认入账")
-                        .font(.system(size: 24, weight: .bold, design: .rounded))
+                        .font(Theme.Fonts.cardTitle)
+                        .foregroundStyle(.primary)
                     HStack(spacing: 6) {
                         LedgerBadge(text: draft.source.displayName, tint: Theme.accent)
                         Text(draft.source.privacyNote)
@@ -359,18 +363,10 @@ struct CaptureConfirmSheet: View {
                     }
                 }
                 Spacer()
-                Button {
+                LedgerIconButton(systemName: "xmark", label: "关闭") {
                     Haptics.tap()
                     dismiss()
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 44, height: 44)
-                        .background(Theme.cardBackground, in: Circle())
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("关闭")
             }
         }
         .padding(.bottom, 2)
@@ -393,8 +389,8 @@ struct CaptureConfirmSheet: View {
                     Text("请核对")
                         .font(Theme.Fonts.micro)
                         .foregroundStyle(Theme.warning)
-                } else if showsConfidence && level == .low && field != .account {
-                    Text("没认出")
+                } else if showsConfidence && level == .low {
+                    Text(field == .account && accountId != nil ? "请核对" : "没认出")
                         .font(Theme.Fonts.micro)
                         .foregroundStyle(Theme.danger)
                 }

@@ -99,23 +99,23 @@ struct BudgetView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("本月已花")
                             .font(Theme.Fonts.footnoteStrong)
-                            .tracking(0.6)
-                            .foregroundStyle(.white.opacity(0.76))
+                            .tracking(0.4)
+                            .foregroundStyle(Theme.textSecondary)
                         HeroAmountText(text: Money.format(totalSpent))
                     }
                     Spacer()
                     if totalLimit > 0 {
                         ZStack {
                             Circle()
-                                .stroke(.white.opacity(0.22), lineWidth: 7)
+                                .stroke(Theme.divider, lineWidth: 7)
                             Circle()
                                 .trim(from: 0, to: ratio)
-                                .stroke(overBudget ? Theme.danger : Color.white,
+                                .stroke(overBudget ? Theme.danger : Theme.accent,
                                         style: StrokeStyle(lineWidth: 7, lineCap: .round))
                                 .rotationEffect(.degrees(-90))
                             Text(String(format: "%.0f%%", ratio * 100))
                                 .font(Theme.Fonts.footnoteStrong)
-                                .foregroundStyle(.white)
+                                .foregroundStyle(.primary)
                         }
                         .frame(width: 62, height: 62)
                     }
@@ -131,7 +131,7 @@ struct BudgetView: View {
                 } else {
                     Text("还没有设置总预算，加一个就能看到节奏与预警。")
                         .font(Theme.Fonts.footnote)
-                        .foregroundStyle(.white.opacity(0.78))
+                        .foregroundStyle(Theme.textSecondary)
                 }
             }
         }
@@ -158,12 +158,13 @@ struct BudgetView: View {
             } label: {
                 Text("设置本月总预算")
                     .font(Theme.Fonts.bodyStrong)
+                    .foregroundStyle(Theme.accent)
                     .frame(maxWidth: .infinity)
                     .frame(height: 48)
             }
             .buttonStyle(.plain)
-            .foregroundStyle(Theme.accent)
-            .background(Theme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+            .background(Theme.accentSoft, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
 
             Text("也可以只给某几个分类设上限，比如餐饮、通勤。")
                 .font(Theme.Fonts.small)

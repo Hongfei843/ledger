@@ -12,6 +12,7 @@ struct LedgerApp: App {
             if let container {
                 RootTabView()
                     .modelContainer(container)
+                    .tint(Theme.accent)
             } else {
                 BootErrorView()
             }

@@ -59,6 +59,9 @@ struct CategoryManageView: View {
                 }
             }
         }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .background(Theme.pageBackground)
         .ledgerTabBarClearance()
         .navigationTitle("分类管理")
         .navigationBarTitleDisplayMode(.inline)
@@ -96,27 +99,38 @@ struct CategoryManageView: View {
     private func section(title: String, items: [Category]) -> some View {
         Section(title) {
             ForEach(items, id: \.id) { category in
-                HStack(spacing: Theme.Spacing.s) {
+                HStack(spacing: 4) {
                     Button {
                         editing = category
                     } label: {
-                        HStack(spacing: Theme.Spacing.s) {
-                            CategoryIconView(category: category, size: 30)
+                        HStack(spacing: Theme.Spacing.m) {
+                            CategoryIconView(category: category, size: 32)
                             Text(category.name)
+                                .font(Theme.Fonts.rowTitle)
                                 .foregroundStyle(.primary)
-                            Spacer()
+                                .lineLimit(1)
+                            Spacer(minLength: Theme.Spacing.s)
                             if let amount = monthAmountCache[category.id], amount > 0 {
-                                Text("本月 \(Money.format(amount))")
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                                    .monospacedDigit()
+                                VStack(alignment: .trailing, spacing: 1) {
+                                    Text(Money.format(amount))
+                                        .font(Theme.Fonts.footnoteStrong)
+                                        .monospacedDigit()
+                                        .foregroundStyle(.primary)
+                                    Text("本月")
+                                        .font(Theme.Fonts.micro)
+                                        .foregroundStyle(Theme.textSecondary)
+                                }
+                                .fixedSize()
                             } else if let count = usage[category.id], count > 0 {
-                                Text("\(count)")
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
+                                Text("\(count) 笔")
+                                    .font(Theme.Fonts.small)
                                     .monospacedDigit()
+                                    .foregroundStyle(Theme.textSecondary)
+                                    .fixedSize()
                             }
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
 
@@ -132,10 +146,12 @@ struct CategoryManageView: View {
                         )
                     } label: {
                         Image(systemName: "list.bullet")
-                            .font(Theme.Fonts.groupTitle)
+                            .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(Theme.accent)
-                            .frame(width: 26, height: 26)
-                            .background(Theme.accent.opacity(0.10), in: Circle())
+                            .frame(width: 32, height: 32)
+                            .background(Theme.accentSoft, in: Circle())
+                            .frame(width: 40, height: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("查看该分类的条目")

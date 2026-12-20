@@ -733,100 +733,67 @@ struct TransactionListView: View {
 
     private func monthSummaryCard(_ snap: Snapshot) -> some View {
         let netWorth = snap.netWorthMinor
-        return VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-            HStack {
-                Text(filterAccount.map { "\($0.displayName) · " } ?? "" + periodCardTitle)
-                    .font(Theme.Fonts.footnoteStrong)
-                    .tracking(0.6)
-                    .foregroundStyle(.white.opacity(0.76))
-                Spacer()
-                if let change = monthOverMonth(snap) {
-                    LedgerBadge(
-                        text: change >= 0 ? String(format: "较上期 +%.0f%%", change * 100) : String(format: "较上期 %.0f%%", change * 100),
-                        tint: .white
-                    )
+        let changeText: String? = monthOverMonth(snap).map { change in
+            change >= 0
+                ? String(format: "较上期 +%.0f%%", change * 100)
+                : String(format: "较上期 %.0f%%", change * 100)
+        }
+        return HeroCard {
+            VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+                HeroCardHeader(
+                    eyebrow: (filterAccount.map { "\($0.displayName) · " } ?? "") + periodCardTitle,
+                    trailing: changeText ?? ""
+                )
+
+                HeroAmountText(text: Money.format(snap.totals.expenseMinor))
+
+                // 卡片是「本期」，这条是「最近 7 天」，口径不同，所以要标出来，否则数字对不上会被当成 bug。
+                if snap.recentDaily.contains(where: { $0 > 0 }) {
+                    HStack(spacing: Theme.Spacing.s) {
+                        Text("近 7 天")
+                            .font(Theme.Fonts.small)
+                            .foregroundStyle(Theme.textSecondary)
+                        WeeklySpendStrip(values: snap.recentDaily)
+                            .frame(width: 108)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.bottom, Theme.Spacing.xs)
                 }
-            }
-            .foregroundStyle(.white.opacity(0.82))
 
-            Text(Money.format(snap.totals.expenseMinor))
-                .font(Theme.Fonts.amountXL)
-                .monospacedDigit()
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.58)
-                .contentTransition(.numericText())
-
-            // 卡片是「本期」，这条是「最近 7 天」，口径不同，所以要标出来，否则数字对不上会被当成 bug。
-            if snap.recentDaily.contains(where: { $0 > 0 }) {
-                HStack(spacing: Theme.Spacing.s) {
-                    Text("近 7 天")
-                        .font(Theme.Fonts.small)
-                        .foregroundStyle(.white.opacity(0.56))
-                    WeeklySpendStrip(values: snap.recentDaily)
-                        .frame(width: 108)
+                HStack(alignment: .top, spacing: Theme.Spacing.xl) {
+                    HeroMetric(title: "收入", value: Money.format(snap.totals.incomeMinor))
+                    HeroMetric(title: "结余", value: Money.format(snap.totals.incomeMinor - snap.totals.expenseMinor))
                     Spacer(minLength: 0)
+                    Text("昨日支出 \(Money.format(snap.yesterdayExpenseMinor))")
+                        .font(Theme.Fonts.small)
+                        .foregroundStyle(Theme.textSecondary)
                 }
-                .padding(.bottom, Theme.Spacing.xs)
-            }
 
-            HStack(alignment: .top, spacing: Theme.Spacing.xl) {
-                heroMetric(title: "收入", value: Money.format(snap.totals.incomeMinor))
-                heroMetric(title: "结余", value: Money.format(snap.totals.incomeMinor - snap.totals.expenseMinor))
-                Spacer(minLength: 0)
-                Text("昨日支出 \(Money.format(snap.yesterdayExpenseMinor))")
-                    .font(Theme.Fonts.small)
-                    .foregroundStyle(.white.opacity(0.62))
-            }
-
-            Button {
-                TabRouter.shared.request(.assets)
-            } label: {
-                HStack {
-                    Text("净资产")
-                        .font(Theme.Fonts.footnote)
-                    Spacer()
-                    Text(Money.format(netWorth))
-                        .font(Theme.Fonts.footnoteStrong)
-                        .monospacedDigit()
-                    Image(systemName: "arrow.right")
-                        .font(.caption.weight(.semibold))
+                Button {
+                    TabRouter.shared.request(.assets)
+                } label: {
+                    HStack {
+                        Text("净资产")
+                            .font(Theme.Fonts.footnote)
+                            .foregroundStyle(Theme.textSecondary)
+                        Spacer()
+                        Text(Money.format(netWorth))
+                            .font(Theme.Fonts.footnoteStrong)
+                            .monospacedDigit()
+                            .foregroundStyle(.primary)
+                        Image(systemName: "arrow.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Theme.accent)
+                    }
+                    .padding(.top, Theme.Spacing.m)
+                    .overlay(alignment: .top) {
+                        Rectangle().fill(Theme.divider).frame(height: 0.5)
+                    }
+                    .contentShape(Rectangle())
                 }
-                .foregroundStyle(.white)
-                .padding(.top, Theme.Spacing.m)
-                .overlay(alignment: .top) {
-                    Rectangle().fill(.white.opacity(0.18)).frame(height: 0.5)
-                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
         }
-        .padding(Theme.Spacing.xl)
-        .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
-        // 右上角圆弧是各页主卡的统一装饰（统计 / 报销 / 资产同款），保持同一形状与透明度。
-        .overlay(alignment: .topTrailing) {
-            Circle()
-                .fill(.white.opacity(0.07))
-                .frame(width: 150, height: 150)
-                .offset(x: 54, y: -64)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
-        // 明细卡片下面是大片留白，任何投影都会变成一条「灰带」；统计/资产/报销的卡片下面紧跟白卡，
-        // 投影被遮住才不显。这里保持卡片平贴页面底色，不再加阴影。
-    }
-
-    private func heroMetric(title: String, value: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title)
-                .font(Theme.Fonts.smallStrong)
-                .foregroundStyle(.white.opacity(0.66))
-            Text(value)
-                .font(Theme.Fonts.cardTitle)
-                .monospacedDigit()
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.65)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func summaryTile(title: String, systemImage: String, amount: Int64, color: Color) -> some View {
@@ -1178,7 +1145,7 @@ private struct WeeklySpendStrip: View {
             ForEach(Array(values.enumerated()), id: \.offset) { _, value in
                 let ratio = Double(value) / Double(peak)
                 Capsule()
-                    .fill(.white.opacity(value > 0 ? 0.34 + 0.5 * ratio : 0.14))
+                    .fill(Theme.accent.opacity(value > 0 ? 0.30 + 0.60 * ratio : 0.14))
                     .frame(height: max(3, 20 * ratio))
                     .frame(maxWidth: .infinity)
             }

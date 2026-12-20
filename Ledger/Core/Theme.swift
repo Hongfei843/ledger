@@ -16,8 +16,23 @@ enum Theme {
         let hex = accentHex
         return Color(uiColor: UIColor { traits in
             let base = UIColor(hexString: hex)
-            // 浅色下也提亮一点：墨绿 #2F4A40 在白色导航栏上会被看成「黑色按钮」。
-            return traits.userInterfaceStyle == .dark ? base.lightened(by: 0.28) : base.lightened(by: 0.12)
+            let dark = traits.userInterfaceStyle == .dark
+            // 不论主题色预设是深墨绿还是浅柠檬，都保证与卡片底对比度 ≥4.5:1：
+            // 浅色下对白底不足就压暗，深色下对卡片底不足就提亮。
+            return base.adjustedForContrast(
+                against: UIColor(hex: dark ? 0x1A1D1C : 0xFFFFFF),
+                minimumRatio: 4.5,
+                lighter: dark
+            )
+        })
+    }
+
+    /// 品牌浅底：Cookie 式薄荷/雾绿药丸底。浅色是极浅同色，深色是压暗同色，避免 `accent.opacity(0.12)` 在深色下与底图融成一片。
+    static var accentSoft: Color {
+        let hex = accentHex
+        return Color(uiColor: UIColor { traits in
+            let base = UIColor(hexString: hex)
+            return traits.userInterfaceStyle == .dark ? base.darkened(by: 0.58) : base.lightened(by: 0.82)
         })
     }
 
@@ -27,15 +42,20 @@ enum Theme {
     static let danger = Color(light: 0xDC2626, dark: 0xFF6B6B)
     static let transfer = Color.secondary
 
-    // 瓷器浅色 / 墨玉深色：低饱和背景让金额和图表成为视觉主角
-    static let pageBackground = Color(light: 0xF4F5F2, dark: 0x101312)
-    static let cardBackground = Color(light: 0xFFFFFF, dark: 0x1B1E1D)
-    static let subtleBackground = Color(light: 0xEBEEEA, dark: 0x252927)
-    static let divider = Color(light: 0xE2E6E0, dark: 0x303532)
+    // Cookie 式纸感配色：近白底 + 纯白卡片 + 极轻灰绿主卡，弱化容器、突出数字。
+    static let pageBackground = Color(light: 0xF6F6F3, dark: 0x0F1110)
+    static let cardBackground = Color(light: 0xFFFFFF, dark: 0x1A1D1C)
+    static let subtleBackground = Color(light: 0xEDEFEB, dark: 0x242826)
+    static let divider = Color(light: 0xE6E8E4, dark: 0x2C312E)
+    /// 顶部摘要卡（HeroCard）底色：不再用深绿大色块，改成 Cookie 式浅灰绿大卡片。
+    static let heroSurface = Color(light: 0xF0F1EE, dark: 0x222624)
+    /// 圆形工具按钮 / 输入框等独立控件底，和页面底拉开一层。
+    static let controlBackground = Color(light: 0xFFFFFF, dark: 0x1E2220)
     /// 正文之外的二级/三级文字：统一灰阶，不再到处写 `.secondary` / `.opacity(...)`。
-    static let textSecondary = Color(light: 0x66706A, dark: 0xB4BCB6)
-    static let textTertiary = Color(light: 0x8A938D, dark: 0x7E8882)
+    static let textSecondary = Color(light: 0x646C66, dark: 0xB4BBB6)
+    static let textTertiary = Color(light: 0x747C76, dark: 0x909792)
 
+    /// 主操作按钮 / 保存按钮的品牌深色渐变（白字对比始终达标）。
     static var heroGradient: LinearGradient {
         let base = UIColor(hexString: accentHex)
         // 两端都比旧版更压暗：浅色预设（柠檬/樱粉/奶咖）下白字对比仍然足够，卡片不发灰
@@ -47,7 +67,7 @@ enum Theme {
     }
 
     /// 实心品牌色（保存按钮 / FAB / 品牌徽标底）。
-    /// 刻意不用 `Theme.accent`：暗色模式下 accent 会提亮 0.28，白字会糊；这里始终取原始色再压暗一点。
+    /// 刻意不用 `Theme.accent`：深色模式下 accent 会提亮，白字会糊；这里始终取原始色再压暗一点。
     static var accentSolid: Color {
         Color(uiColor: UIColor(hexString: accentHex).darkened(by: 0.12))
     }
@@ -55,7 +75,7 @@ enum Theme {
     /// 底部 Tab 栏底色：实底不透明，内容从栏下滚过时干净利落，不再透出半截图表/文字。
     static var tabBarFill: Color {
         Color(uiColor: UIColor { traits in
-            UIColor(hex: traits.userInterfaceStyle == .dark ? 0x151816 : 0xFBFCFA)
+            UIColor(hex: traits.userInterfaceStyle == .dark ? 0x141716 : 0xFCFCFA)
         })
     }
 
@@ -283,6 +303,39 @@ extension UIColor {
         let t = min(max(amount, 0), 1)
         return UIColor(red: r * (1 - t), green: g * (1 - t), blue: b * (1 - t), alpha: a)
     }
+
+    /// WCAG 2.1 相对亮度（sRGB），用于品牌色与文字颜色的自动对比度校正。
+    func relativeLuminance() -> CGFloat {
+        var r: CGFloat = 0
+        var g: CGFloat = 0
+        var b: CGFloat = 0
+        var a: CGFloat = 0
+        guard getRed(&r, green: &g, blue: &b, alpha: &a) else { return 0 }
+        func channel(_ value: CGFloat) -> CGFloat {
+            value <= 0.03928 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+    }
+
+    func contrastRatio(against other: UIColor) -> CGFloat {
+        let a = relativeLuminance()
+        let b = other.relativeLuminance()
+        let lighter = max(a, b)
+        let darker = min(a, b)
+        return (lighter + 0.05) / (darker + 0.05)
+    }
+
+    /// 逐步向白（或黑）混合，直到与目标底色的对比度达到最低要求；原色已经达标则原样返回。
+    func adjustedForContrast(against background: UIColor, minimumRatio: CGFloat, lighter: Bool) -> UIColor {
+        if contrastRatio(against: background) >= minimumRatio { return self }
+        var step: CGFloat = 0.04
+        while step <= 1 {
+            let candidate = lighter ? lightened(by: step) : darkened(by: step)
+            if candidate.contrastRatio(against: background) >= minimumRatio { return candidate }
+            step += 0.04
+        }
+        return lighter ? .white : .black
+    }
 }
 
 // MARK: - 统一样式
@@ -311,9 +364,8 @@ extension View {
     }
 }
 
-/// 全 App 唯一的卡片容器：底色 + 0.5pt 描边 + 只在浅色下投影。
-/// 1.1 起 Theme.cardStyle 与 LedgerUI.ledgerSurface 共用这一份实现，
-/// 之前两套（描边一次走 primary 一次走 divider、一个裁切一个不裁）会在深浅色下露出两种边缘。
+/// 全 App 唯一的卡片容器：Cookie 式扁平卡片，浅色不描边不投影，仅靠底色与页面分层；
+/// 深色加 0.5pt 极轻描边保证边界清楚。
 private struct CardStyleModifier: ViewModifier {
     let radius: CGFloat
     let padding: CGFloat?
@@ -328,10 +380,11 @@ private struct CardStyleModifier: ViewModifier {
                 in: RoundedRectangle(cornerRadius: radius, style: .continuous)
             )
             .overlay {
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .strokeBorder(Theme.divider.opacity(scheme == .dark ? 0.7 : 1), lineWidth: 0.5)
+                if scheme == .dark {
+                    RoundedRectangle(cornerRadius: radius, style: .continuous)
+                        .strokeBorder(Theme.divider.opacity(0.55), lineWidth: 0.5)
+                }
             }
-            .shadow(color: .black.opacity(scheme == .dark ? 0 : 0.035), radius: 10, x: 0, y: 4)
     }
 }
 
@@ -340,7 +393,7 @@ private struct ToolbarCapsuleStyle: ViewModifier {
         content
             .padding(.horizontal, 4)
             .frame(height: Theme.Layout.toolbarControlHeight)
-            .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+            .background(Theme.controlBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
                     .strokeBorder(Theme.divider.opacity(0.8), lineWidth: 0.5)
@@ -402,7 +455,7 @@ struct LedgerPageHeader<Trailing: View>: View {
     }
 }
 
-/// 全 App 唯一的顶栏/角标圆形图标按钮：44×44、单层圆底、17pt semibold。
+/// 全 App 唯一的顶栏/角标圆形图标按钮：44×44、白底细描边、17pt semibold，图标用主文字色。
 struct LedgerIconButton: View {
     let systemName: String
     let label: String
@@ -412,10 +465,10 @@ struct LedgerIconButton: View {
         Button(action: action) {
             Image(systemName: systemName)
                 .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(Theme.accent)
+                .foregroundStyle(.primary)
                 .frame(width: 44, height: 44)
-                .background(Theme.cardBackground, in: Circle())
-                .overlay(Circle().strokeBorder(Theme.divider.opacity(0.8), lineWidth: 0.5))
+                .background(Theme.controlBackground, in: Circle())
+                .overlay(Circle().strokeBorder(Theme.divider.opacity(0.9), lineWidth: 0.5))
                 .contentShape(Circle())
         }
         .buttonStyle(PressableStyle())
@@ -423,8 +476,8 @@ struct LedgerIconButton: View {
     }
 }
 
-/// 三张主卡（今天 / 统计 / 资产）共用同一外壳：
-/// 同一渐变、同一 28pt 圆角、同一 20pt 内边距、同一右上角装饰圆。
+/// 主卡（今天 / 统计 / 资产 / 月报 / 年度 / 报销 / 预算 / 账户详情）共用同一外壳：
+/// Cookie 式浅灰绿平面大卡、28pt 圆角、20pt 内边距，去掉深色渐变换和右上角装饰圆。
 struct HeroCard<Content: View>: View {
     private let content: Content
 
@@ -436,34 +489,35 @@ struct HeroCard<Content: View>: View {
         content
             .padding(Theme.Spacing.xl)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
-            .overlay(alignment: .topTrailing) {
-                Circle()
-                    .fill(.white.opacity(0.06))
-                    .frame(width: 156, height: 156)
-                    .offset(x: 58, y: -70)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
+            .background(Theme.heroSurface, in: RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
     }
 }
 
-/// 主卡顶部一行：左标签、右说明，统一 13pt medium / 76% 白。
+/// 主卡顶部一行：左标签（二级灰）+ 右侧品牌浅底药丸（可操作/口径提示）。
 struct HeroCardHeader: View {
     let eyebrow: String
     let trailing: String
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
+        HStack(alignment: .center, spacing: Theme.Spacing.s) {
             Text(eyebrow)
+                .foregroundStyle(Theme.textSecondary)
+                .lineLimit(1)
             Spacer(minLength: Theme.Spacing.s)
-            Text(trailing)
+            if !trailing.isEmpty {
+                Text(trailing)
+                    .foregroundStyle(Theme.accent)
+                    .lineLimit(1)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
+                    .background(Theme.accentSoft, in: Capsule())
+            }
         }
         .font(Theme.Fonts.footnoteStrong)
-        .foregroundStyle(.white.opacity(0.76))
     }
 }
 
-/// 主卡大金额：38pt 粗体、等宽数字，三张主卡完全一致。
+/// 主卡大金额：38pt 粗体、等宽数字、主文字色（浅色黑 / 深色白），所有主卡完全一致。
 struct HeroAmountText: View {
     let text: String
 
@@ -471,27 +525,28 @@ struct HeroAmountText: View {
         Text(text)
             .font(Theme.Fonts.amountXL)
             .monospacedDigit()
-            .foregroundStyle(.white)
+            .foregroundStyle(.primary)
             .lineLimit(1)
             .minimumScaleFactor(0.52)
             .contentTransition(.numericText())
     }
 }
 
-/// 主卡底部指标：12pt 标题 + 16pt 数值，固定同一对比度。
+/// 主卡底部指标：12pt 二级灰标题 + 16pt 主文字色数值，固定同一对比度。
 struct HeroMetric: View {
     let title: String
     let value: String
+    var valueColor: Color? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
                 .font(Theme.Fonts.smallStrong)
-                .foregroundStyle(.white.opacity(0.66))
+                .foregroundStyle(Theme.textSecondary)
             Text(value)
                 .font(.system(size: 16, weight: .semibold))
                 .monospacedDigit()
-                .foregroundStyle(.white)
+                .foregroundStyle(valueColor ?? Color.primary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.56)
         }
@@ -526,22 +581,22 @@ struct PremiumEmptyState: View {
             LedgerIconBadge(systemImage: systemImage, tint: Theme.accent, size: 56)
             VStack(spacing: Theme.Spacing.s) {
                 Text(title)
-                    .font(.system(size: 18, weight: .semibold, design: .rounded))
+                    .font(Theme.Fonts.sectionTitle)
                     .foregroundStyle(.primary)
                 Text(message)
-                    .font(.system(size: 13, weight: .regular))
-                    .foregroundStyle(.secondary)
+                    .font(Theme.Fonts.footnote)
+                    .foregroundStyle(Theme.textSecondary)
                     .lineSpacing(4)
                     .multilineTextAlignment(.center)
             }
             if let actionTitle, let action {
                 Button(action: action) {
                     Text(actionTitle)
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(Theme.Fonts.bodyStrong)
                         .foregroundStyle(Theme.accent)
                         .padding(.horizontal, 18)
                         .frame(minHeight: 44)
-                        .background(Theme.accent.opacity(0.12), in: Capsule())
+                        .background(Theme.accentSoft, in: Capsule())
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

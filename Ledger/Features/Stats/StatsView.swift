@@ -355,7 +355,7 @@ struct StatsView: View {
             Text("\(String(year)) 年累计 \(Money.format(snap.yearSummary.expenseMinor))")
                 .font(Theme.Fonts.footnote)
                 .monospacedDigit()
-                .foregroundStyle(.white.opacity(0.68))
+                .foregroundStyle(Theme.textSecondary)
         }
     }
 

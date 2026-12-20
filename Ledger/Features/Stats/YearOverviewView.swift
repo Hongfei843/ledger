@@ -141,10 +141,10 @@ struct YearOverviewView: View {
     private var hero: some View {
         HeroCard {
             VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-                HStack(alignment: .firstTextBaseline) {
+                HStack(alignment: .center, spacing: Theme.Spacing.s) {
                     Text("全年支出")
                         .font(Theme.Fonts.footnoteStrong)
-                        .foregroundStyle(.white.opacity(0.76))
+                        .foregroundStyle(Theme.textSecondary)
                     Spacer(minLength: Theme.Spacing.s)
                     if let ratio = StatsEngine.yearOverYearRatio(
                         current: summary.expenseMinor,
@@ -152,10 +152,10 @@ struct YearOverviewView: View {
                     ) {
                         Text(String(format: "%+.0f%%", ratio * 100))
                             .font(Theme.Fonts.smallStrong)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(.white.opacity(0.14), in: Capsule())
-                            .foregroundStyle(.white)
+                            .foregroundStyle(ratio > 0 ? Theme.warning : Theme.income)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background(Theme.cardBackground, in: Capsule())
                     }
                 }
 
@@ -168,20 +168,20 @@ struct YearOverviewView: View {
                 }
 
                 Rectangle()
-                    .fill(.white.opacity(0.18))
+                    .fill(Theme.divider)
                     .frame(height: 0.5)
 
                 HStack(spacing: Theme.Spacing.s) {
                     Image(systemName: "calendar")
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.62))
+                        .foregroundStyle(Theme.textTertiary)
                     Text(busiestMonthText)
                         .font(Theme.Fonts.small)
-                        .foregroundStyle(.white.opacity(0.72))
+                        .foregroundStyle(Theme.textSecondary)
                     Spacer(minLength: Theme.Spacing.s)
                     Text(comparisonText)
                         .font(Theme.Fonts.small)
-                        .foregroundStyle(.white.opacity(0.62))
+                        .foregroundStyle(Theme.textTertiary)
                 }
             }
         }

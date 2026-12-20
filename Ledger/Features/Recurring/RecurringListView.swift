@@ -143,35 +143,17 @@ struct RecurringListView: View {
     /// 每月被周期规则锁死的钱：支出、收入、暂停条数。
     private var fixedSummary: some View {
         let fixed = monthlyFixed
-        return HStack(spacing: Theme.Spacing.l) {
-            summaryColumn("每月固定支出", fixed.expense, tint: .white)
-            Rectangle().fill(.white.opacity(0.16)).frame(width: 0.5, height: 26)
-            summaryColumn("每月固定收入", fixed.income, tint: .white)
-            if fixed.paused > 0 {
-                Spacer(minLength: 0)
-                Text("\(fixed.paused) 条已暂停")
-                    .font(.caption2)
-                    .foregroundStyle(.white.opacity(0.66))
+        return HeroCard {
+            HStack(alignment: .top, spacing: Theme.Spacing.l) {
+                HeroMetric(title: "每月固定支出", value: Money.format(fixed.expense))
+                HeroMetric(title: "每月固定收入", value: Money.format(fixed.income))
+                if fixed.paused > 0 {
+                    Text("\(fixed.paused) 条已暂停")
+                        .font(Theme.Fonts.small)
+                        .foregroundStyle(Theme.textSecondary)
+                        .padding(.top, 2)
+                }
             }
-        }
-        // 先把行撑满，再补内边距，最后铺背景：
-        // 反过来写的话背景只盖住内容宽度，hero 会比下面的卡片窄一截。
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(Theme.Spacing.l)
-        .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
-    }
-
-    private func summaryColumn(_ title: String, _ minor: Int64, tint: Color) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title)
-                .font(.caption2)
-                .foregroundStyle(.white.opacity(0.72))
-            Text(Money.format(minor))
-                .font(Theme.Fonts.amount(20, weight: .semibold))
-                .monospacedDigit()
-                .foregroundStyle(tint)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
         }
     }
 

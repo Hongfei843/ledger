@@ -127,27 +127,16 @@ struct MonthlyReportView: View {
                 HeroAmountText(text: Money.format(report.expenseMinor))
 
                 HStack(alignment: .top, spacing: Theme.Spacing.l) {
-                    heroColumn("收入", Money.format(report.incomeMinor), tint: .white.opacity(0.92))
-                    heroColumn("结余", Money.format(report.netMinor), tint: report.netMinor < 0 ? Color(hexString: "FFB4A2") : .white.opacity(0.92))
-                    heroColumn("储蓄率", report.savingsRatePercent.map { "\($0)%" } ?? "—", tint: .white.opacity(0.92))
+                    HeroMetric(title: "收入", value: Money.format(report.incomeMinor))
+                    HeroMetric(
+                        title: "结余",
+                        value: Money.format(report.netMinor),
+                        valueColor: report.netMinor < 0 ? Theme.danger : nil
+                    )
+                    HeroMetric(title: "储蓄率", value: report.savingsRatePercent.map { "\($0)%" } ?? "—")
                 }
             }
         }
-    }
-
-    private func heroColumn(_ title: String, _ value: String, tint: Color) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title)
-                .font(Theme.Fonts.smallStrong)
-                .foregroundStyle(.white.opacity(0.66))
-            Text(value)
-                .font(.system(size: 16, weight: .semibold))
-                .monospacedDigit()
-                .foregroundStyle(tint)
-                .lineLimit(1)
-                .minimumScaleFactor(0.56)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func compareStrip(_ report: MonthlyReport) -> some View {

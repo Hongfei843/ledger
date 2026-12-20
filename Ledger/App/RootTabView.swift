@@ -87,7 +87,7 @@ struct LedgerFloatingTabBar: View {
             .background {
                 if selected {
                     RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous)
-                        .fill(Theme.accent.opacity(0.10))
+                        .fill(Theme.accentSoft)
                         .matchedGeometryEffect(id: "tabPill", in: pill)
                         .animation(Theme.Motion.resolved(.spring(response: 0.24, dampingFraction: 0.9), reduceMotion: reduceMotion), value: selection)
                 }

@@ -888,7 +888,7 @@ struct EntrySheet: View {
                         .padding(.horizontal, 9)
                         .frame(height: 44)
                         .background(
-                            isReimbursable ? Theme.accent.opacity(0.14) : Theme.cardBackground,
+                            isReimbursable ? Theme.accentSoft : Theme.cardBackground,
                             in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous)
                         )
                         .overlay {

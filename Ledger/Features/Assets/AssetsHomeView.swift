@@ -168,9 +168,9 @@ struct AssetsHomeView: View {
                 VStack(spacing: 6) {
                     GeometryReader { proxy in
                         ZStack(alignment: .leading) {
-                            Capsule().fill(.white.opacity(0.16))
+                            Capsule().fill(Theme.divider)
                             Capsule()
-                                .fill(.white.opacity(0.86))
+                                .fill(Theme.accent)
                                 .frame(width: proxy.size.width * CGFloat(assetSharePercent) / 100)
                         }
                     }
@@ -181,14 +181,14 @@ struct AssetsHomeView: View {
                         Text("负债占比 \(100 - assetSharePercent)%")
                     }
                     .font(Theme.Fonts.small)
-                    .foregroundStyle(.white.opacity(0.68))
+                    .foregroundStyle(Theme.textSecondary)
                     .monospacedDigit()
                 }
 
                 if loanOutstandingMinor > 0 {
                     Label("贷款按计划单列 \(Money.format(loanOutstandingMinor))，不重复计入", systemImage: "info.circle")
                         .font(Theme.Fonts.small)
-                        .foregroundStyle(.white.opacity(0.68))
+                        .foregroundStyle(Theme.textSecondary)
                 }
             }
         }

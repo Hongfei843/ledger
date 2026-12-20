@@ -173,11 +173,11 @@ struct ClaimListView: View {
                 if snap.monthPendingMinor < snap.draftMinor + snap.submittedMinor {
                     Text("其中已扣退款 \(Money.format(snap.draftMinor + snap.submittedMinor - snap.monthPendingMinor))")
                         .font(Theme.Fonts.small)
-                        .foregroundStyle(.white.opacity(0.68))
+                        .foregroundStyle(Theme.textSecondary)
                 }
 
                 Rectangle()
-                    .fill(.white.opacity(0.16))
+                    .fill(Theme.divider)
                     .frame(height: 0.5)
                     .padding(.top, Theme.Spacing.xs)
 
@@ -187,7 +187,7 @@ struct ClaimListView: View {
                     Text("已完成 \(snap.closedClaims.count) 单")
                 }
                 .font(Theme.Fonts.small)
-                .foregroundStyle(.white.opacity(0.68))
+                .foregroundStyle(Theme.textSecondary)
             }
         }
     }

@@ -143,9 +143,9 @@ struct LedgerMonthSwitcher: View {
                         .font(.system(size: 9, weight: .bold))
                         .foregroundStyle(Theme.accent.opacity(0.7))
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .frame(minWidth: 74)
+                .padding(.horizontal, 12)
+                .frame(minWidth: 76, minHeight: 44)
+                .contentShape(Rectangle())
             }
             arrow("chevron.right", disabled: false) {
                 if let onNext { onNext() } else { shift(1) }
@@ -163,8 +163,10 @@ struct LedgerMonthSwitcher: View {
             Image(systemName: symbol)
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(disabled ? Color.secondary.opacity(0.35) : Theme.accent)
-                .frame(width: 30, height: 30)
+                .frame(width: 32, height: 32)
                 .background(Theme.subtleBackground, in: Circle())
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(disabled)
