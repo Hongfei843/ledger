@@ -232,6 +232,9 @@ struct YearOverviewView: View {
                     }
                 }
                 .chartXScale(domain: 0.2...12.8)
+                .chartPlotStyle { plotArea in
+                    plotArea.padding(.trailing, 12)
+                }
                 .chartXAxis {
                     AxisMarks(values: [1, 3, 5, 7, 9, 12]) { value in
                         AxisGridLine().foregroundStyle(.clear)
