@@ -231,7 +231,7 @@ struct YearOverviewView: View {
                             )
                     }
                 }
-                .chartXScale(domain: 1...12)
+                .chartXScale(domain: 0.5...12.5)
                 .chartXAxis {
                     AxisMarks(values: Array(1...12)) { value in
                         AxisGridLine().foregroundStyle(.clear)

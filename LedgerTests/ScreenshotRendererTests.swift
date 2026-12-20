@@ -236,6 +236,7 @@ final class ScreenshotRendererTests: XCTestCase {
         }
         .environment(\.colorScheme, scheme)
         .environment(\.locale, Locale(identifier: "zh_CN"))
+        .tint(Theme.accent)
 
         let hosting = UIHostingController(rootView: root)
         hosting.overrideUserInterfaceStyle = scheme == .dark ? .dark : .light
