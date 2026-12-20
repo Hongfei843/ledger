@@ -146,7 +146,8 @@ struct StatsView: View {
     private var snapshotKey: String {
         let txnStamp = liveTxns.reduce(0.0) { $0 + $1.updatedAt.timeIntervalSince1970 }
         let claimStamp = liveClaims.reduce(0.0) { $0 + $1.updatedAt.timeIntervalSince1970 }
-        return "\(monthAnchor.timeIntervalSince1970)|\(caliber)|\(trendMonths)|\(liveTxns.count)|\(txnStamp)|\(liveClaims.count)|\(claimStamp)"
+        let categoryStamp = scopedCategories.reduce(0.0) { $0 + $1.updatedAt.timeIntervalSince1970 }
+        return "\(monthAnchor.timeIntervalSince1970)|\(caliber)|\(trendMonths)|\(liveTxns.count)|\(txnStamp)|\(liveClaims.count)|\(claimStamp)|\(scopedCategories.count)|\(categoryStamp)"
     }
 
     var body: some View {
@@ -349,19 +350,6 @@ struct StatsView: View {
                 .monospacedDigit()
                 .foregroundStyle(Theme.textSecondary)
         }
-    }
-
-    private func metric(title: String, value: String, color: Color) -> some View {
-        VStack(spacing: 2) {
-            Text(title).font(.caption2).foregroundStyle(.secondary)
-            Text(value)
-                .font(Theme.Fonts.amountM)
-                .monospacedDigit()
-                .foregroundStyle(color)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-        }
-        .frame(maxWidth: .infinity)
     }
 
     private func insightSection(_ snap: Snapshot) -> some View {

@@ -243,6 +243,8 @@ struct CategoryEditSheet: View {
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Theme.pageBackground)
             .navigationTitle(category == nil ? "新建分类" : "编辑分类")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

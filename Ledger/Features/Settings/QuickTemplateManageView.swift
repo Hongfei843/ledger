@@ -219,6 +219,8 @@ struct QuickTemplateEditView: View {
                     TextField("备注", text: $note)
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Theme.pageBackground)
             .navigationTitle(template == nil ? "新建常用组合" : "编辑常用组合")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

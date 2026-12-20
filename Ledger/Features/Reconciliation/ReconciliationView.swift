@@ -93,7 +93,7 @@ struct ReconciliationView: View {
                 }
                 .disabled(pendingCount == 0)
                 .foregroundStyle(pendingCount == 0 ? Color.secondary : .white)
-                .listRowBackground(pendingCount == 0 ? Theme.subtleBackground : Theme.accent)
+                .listRowBackground(pendingCount == 0 ? Theme.subtleBackground : Theme.accentSolid)
 
                 if let message {
                     Text(message)
@@ -194,8 +194,15 @@ struct ReconciliationView: View {
             HStack(spacing: Theme.Spacing.s) {
                 TextField(account.type.isLiability ? "实际欠款" : "实际余额", text: binding(for: account.id))
                     .keyboardType(.numbersAndPunctuation)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.plain)
                     .font(.subheadline)
+                    .padding(.horizontal, 10)
+                    .frame(minHeight: 44)
+                    .background(Theme.controlBackground, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(Theme.divider, lineWidth: 0.5)
+                    )
 
                 if let delta {
                     Text(delta == 0 ? "一致" : Money.format(delta, showSign: true))

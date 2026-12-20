@@ -100,7 +100,7 @@ struct ClaimDetailView: View {
 
             Section("条目") {
                 if items.isEmpty {
-                    LedgerEmptyRow(text: "还没有关联的支出 · 从下方把垫付流水挂进来", symbol: "tray")
+                    LedgerEmptyRow(text: "还没有关联的支出 · 记一笔时勾选「可报销」，会自动挂到当月草稿单", symbol: "tray")
                 }
                 ForEach(items, id: \.id) { item in
                     NavigationLink {

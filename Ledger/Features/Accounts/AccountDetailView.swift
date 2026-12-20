@@ -340,6 +340,8 @@ struct CreditCardSettingsSheet: View {    let account: Account
                     Stepper("还款日：每月 \(dueDay) 日", value: $dueDay, in: 1...28)
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Theme.pageBackground)
             .navigationTitle("账单设置")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -410,6 +412,8 @@ struct StatementEntrySheet: View {
                     Text("填银行 App 里显示的「本期应还」。App 自己算的金额仅供参考，两者不一致时以银行为准。")
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Theme.pageBackground)
             .navigationTitle("登记本期账单")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -502,6 +506,8 @@ struct StatementRepaySheet: View {
                     Text("会生成一笔「转账」：付款账户 → 信用卡。信用卡还款不算支出，不会影响你的消费统计。")
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Theme.pageBackground)
             .navigationTitle("记还款")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

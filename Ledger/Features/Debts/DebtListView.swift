@@ -262,6 +262,8 @@ struct DebtEditView: View {
                     TextField("可选", text: $note)
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Theme.pageBackground)
             .navigationTitle(debt == nil ? "记一笔借贷" : "编辑借贷")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

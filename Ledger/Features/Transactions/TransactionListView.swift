@@ -725,6 +725,8 @@ struct TransactionListView: View {
                 DatePicker("开始", selection: $customStart, displayedComponents: .date)
                 DatePicker("结束", selection: $customEnd, in: customStart..., displayedComponents: .date)
             }
+            .scrollContentBackground(.hidden)
+            .background(Theme.pageBackground)
             .navigationTitle("自定义区间")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
