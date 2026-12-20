@@ -231,9 +231,9 @@ struct YearOverviewView: View {
                             )
                     }
                 }
-                .chartXScale(domain: 0.5...12.5)
+                .chartXScale(domain: 0.2...12.8)
                 .chartXAxis {
-                    AxisMarks(values: Array(1...12)) { value in
+                    AxisMarks(values: [1, 3, 5, 7, 9, 12]) { value in
                         AxisGridLine().foregroundStyle(.clear)
                         AxisValueLabel {
                             if let month = value.as(Int.self) {
