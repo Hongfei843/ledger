@@ -468,7 +468,7 @@ struct TransactionListView: View {
                 Image(systemName: "plus")
                     .font(.system(size: 17, weight: .bold))
                 Text("记一笔")
-                    .font(.system(size: 16, weight: .semibold, design: .rounded))
+                    .font(Theme.Fonts.cardTitle)
             }
             .foregroundStyle(.white)
             .padding(.horizontal, 22)
@@ -498,7 +498,7 @@ struct TransactionListView: View {
             // 自定义区间时左侧胶囊会变宽，居中的「明细」会和它叠在一起，这种状态只保留区间标题。
             if period.kind != .custom {
                 Text("明细")
-                    .font(.system(size: 17, weight: .semibold, design: .rounded))
+                    .font(Theme.Fonts.cardTitle)
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                     .allowsHitTesting(false)
@@ -676,7 +676,7 @@ struct TransactionListView: View {
         } label: {
             HStack(spacing: 5) {
                 Text(period.compactTitle)
-                    .font(.system(size: 17, weight: .semibold, design: .rounded))
+                    .font(Theme.Fonts.cardTitle)
                     .lineLimit(1)
                     .minimumScaleFactor(0.78)
                     .foregroundStyle(Theme.accent)
@@ -736,9 +736,9 @@ struct TransactionListView: View {
         return VStack(alignment: .leading, spacing: Theme.Spacing.m) {
             HStack {
                 Text(filterAccount.map { "\($0.displayName) · " } ?? "" + periodCardTitle)
-                    .font(.caption.weight(.semibold))
-                    .tracking(1.2)
-                    .foregroundStyle(.white.opacity(0.62))
+                    .font(Theme.Fonts.footnoteStrong)
+                    .tracking(0.6)
+                    .foregroundStyle(.white.opacity(0.76))
                 Spacer()
                 if let change = monthOverMonth(snap) {
                     LedgerBadge(
@@ -761,8 +761,8 @@ struct TransactionListView: View {
             if snap.recentDaily.contains(where: { $0 > 0 }) {
                 HStack(spacing: Theme.Spacing.s) {
                     Text("近 7 天")
-                        .font(.caption2)
-                        .foregroundStyle(.white.opacity(0.5))
+                        .font(Theme.Fonts.small)
+                        .foregroundStyle(.white.opacity(0.56))
                     WeeklySpendStrip(values: snap.recentDaily)
                         .frame(width: 108)
                     Spacer(minLength: 0)
@@ -775,8 +775,8 @@ struct TransactionListView: View {
                 heroMetric(title: "结余", value: Money.format(snap.totals.incomeMinor - snap.totals.expenseMinor))
                 Spacer(minLength: 0)
                 Text("昨日支出 \(Money.format(snap.yesterdayExpenseMinor))")
-                    .font(.caption2)
-                    .foregroundStyle(.white.opacity(0.6))
+                    .font(Theme.Fonts.small)
+                    .foregroundStyle(.white.opacity(0.62))
             }
 
             Button {
@@ -784,10 +784,10 @@ struct TransactionListView: View {
             } label: {
                 HStack {
                     Text("净资产")
-                        .font(.caption)
+                        .font(Theme.Fonts.footnote)
                     Spacer()
                     Text(Money.format(netWorth))
-                        .font(Theme.Fonts.amountS)
+                        .font(Theme.Fonts.footnoteStrong)
                         .monospacedDigit()
                     Image(systemName: "arrow.right")
                         .font(.caption.weight(.semibold))
@@ -817,10 +817,10 @@ struct TransactionListView: View {
     private func heroMetric(title: String, value: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
-                .font(.caption2)
-                .foregroundStyle(.white.opacity(0.68))
+                .font(Theme.Fonts.smallStrong)
+                .foregroundStyle(.white.opacity(0.66))
             Text(value)
-                .font(Theme.Fonts.amountS)
+                .font(Theme.Fonts.cardTitle)
                 .monospacedDigit()
                 .foregroundStyle(.white)
                 .lineLimit(1)
@@ -894,12 +894,12 @@ struct TransactionListView: View {
                 .font(.system(size: 14))
                 .foregroundStyle(item.days <= 1 ? Theme.danger : Theme.warning)
             VStack(alignment: .leading, spacing: 2) {
-                Text(item.title).font(.subheadline)
-                Text(item.detail).font(.caption2).foregroundStyle(.secondary)
+                Text(item.title).font(Theme.Fonts.rowTitle)
+                Text(item.detail).font(Theme.Fonts.small).foregroundStyle(Theme.textSecondary)
             }
             Spacer()
             Text(item.days == 0 ? "今天" : "\(item.days) 天后")
-                .font(.caption.weight(.medium))
+                .font(Theme.Fonts.smallStrong)
                 .foregroundStyle(item.days <= 1 ? Theme.danger : Theme.warning)
         }
     }
@@ -1097,7 +1097,7 @@ struct TxnRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 5) {
                     Text(primaryTitle)
-                        .font(.system(size: 15, weight: .medium))
+                        .font(Theme.Fonts.rowTitleStrong)
                         .lineLimit(1)
                     if txn.isRefund {
                         Text("退款")
@@ -1111,15 +1111,15 @@ struct TxnRow: View {
                 HStack(spacing: 5) {
                     if let tag = subcategoryTag {
                         Text(tag)
-                            .font(.system(size: 9.5, weight: .semibold))
+                            .font(Theme.Fonts.micro)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1)
                             .background(Theme.accent.opacity(0.12), in: Capsule())
                             .foregroundStyle(Theme.accent)
                     }
                     Text(subtitle)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(Theme.Fonts.small)
+                        .foregroundStyle(Theme.textSecondary)
                         .lineSpacing(1)
                         .lineLimit(1)
                 }
@@ -1128,7 +1128,7 @@ struct TxnRow: View {
             Spacer()
 
             Text(amountPrefix + Money.format(Money.absMinor(txn.amountMinor)))
-                .font(.system(size: 17, weight: .semibold, design: .rounded))
+                .font(Theme.Fonts.amountM)
                 .monospacedDigit()
                 .foregroundStyle(amountColor)
                 .lineLimit(1)

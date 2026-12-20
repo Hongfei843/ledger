@@ -117,104 +117,73 @@ struct YearOverviewView: View {
 
     private var yearSwitcher: some View {
         HStack(spacing: Theme.Spacing.m) {
-            Button {
+            LedgerIconButton(systemName: "chevron.left", label: "上一年") {
                 withAnimation(Theme.Motion.resolved(Theme.Motion.quick, reduceMotion: reduceMotion)) { year -= 1 }
-            } label: {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 13, weight: .semibold))
-                    .frame(width: 30, height: 30)
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(Theme.accent)
-            .accessibilityLabel("上一年")
+
+            Spacer(minLength: Theme.Spacing.s)
 
             Text("\(String(year)) 年")
-                .font(.system(size: 15, weight: .semibold, design: .rounded))
+                .font(Theme.Fonts.cardTitle)
                 .monospacedDigit()
 
-            Button {
+            Spacer(minLength: Theme.Spacing.s)
+
+            LedgerIconButton(systemName: "chevron.right", label: "下一年") {
                 withAnimation(Theme.Motion.resolved(Theme.Motion.quick, reduceMotion: reduceMotion)) { year += 1 }
-            } label: {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
-                    .frame(width: 30, height: 30)
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(Theme.accent)
             .disabled(year >= Calendar.current.component(.year, from: Date()))
-            .accessibilityLabel("下一年")
+            .opacity(year >= Calendar.current.component(.year, from: Date()) ? 0.4 : 1)
         }
-        .padding(.vertical, Theme.Spacing.xs)
+        .padding(.top, Theme.Spacing.xs)
     }
 
     private var hero: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 2) {
+        HeroCard {
+            VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+                HStack(alignment: .firstTextBaseline) {
                     Text("全年支出")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.72))
-                    Text(Money.format(summary.expenseMinor))
-                        .font(Theme.Fonts.amountL)
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
+                        .font(Theme.Fonts.footnoteStrong)
+                        .foregroundStyle(.white.opacity(0.76))
+                    Spacer(minLength: Theme.Spacing.s)
+                    if let ratio = StatsEngine.yearOverYearRatio(
+                        current: summary.expenseMinor,
+                        previous: lastYearSummary.expenseMinor
+                    ) {
+                        Text(String(format: "%+.0f%%", ratio * 100))
+                            .font(Theme.Fonts.smallStrong)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(.white.opacity(0.14), in: Capsule())
+                            .foregroundStyle(.white)
+                    }
                 }
-                Spacer()
-                if let ratio = StatsEngine.yearOverYearRatio(
-                    current: summary.expenseMinor,
-                    previous: lastYearSummary.expenseMinor
-                ) {
-                    Text(String(format: "%+.0f%%", ratio * 100))
+
+                HeroAmountText(text: Money.format(summary.expenseMinor))
+
+                HStack(alignment: .top, spacing: Theme.Spacing.l) {
+                    HeroMetric(title: "收入", value: Money.format(summary.incomeMinor))
+                    HeroMetric(title: "结余", value: Money.format(summary.balanceMinor))
+                    HeroMetric(title: "待报销", value: Money.format(summary.pendingMinor))
+                }
+
+                Rectangle()
+                    .fill(.white.opacity(0.18))
+                    .frame(height: 0.5)
+
+                HStack(spacing: Theme.Spacing.s) {
+                    Image(systemName: "calendar")
                         .font(.system(size: 11, weight: .semibold))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(.white.opacity(0.14), in: Capsule())
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.white.opacity(0.62))
+                    Text(busiestMonthText)
+                        .font(Theme.Fonts.small)
+                        .foregroundStyle(.white.opacity(0.72))
+                    Spacer(minLength: Theme.Spacing.s)
+                    Text(comparisonText)
+                        .font(Theme.Fonts.small)
+                        .foregroundStyle(.white.opacity(0.62))
                 }
             }
-
-            HStack(spacing: Theme.Spacing.l) {
-                heroColumn("收入", summary.incomeMinor)
-                heroColumn("结余", summary.balanceMinor)
-                heroColumn("待报销", summary.pendingMinor)
-            }
-
-            Rectangle()
-                .fill(.white.opacity(0.18))
-                .frame(height: 0.5)
-
-            HStack {
-                Image(systemName: "calendar")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.6))
-                Text(busiestMonthText)
-                    .font(.caption2)
-                    .foregroundStyle(.white.opacity(0.72))
-                Spacer()
-                Text(comparisonText)
-                    .font(.caption2)
-                    .foregroundStyle(.white.opacity(0.6))
-            }
-        }
-        .padding(Theme.Spacing.l)
-        .background(
-            RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous)
-                .fill(Theme.heroGradient)
-        )
-    }
-
-    private func heroColumn(_ title: String, _ minor: Int64) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-                .font(.system(size: 11))
-                .foregroundStyle(.white.opacity(0.66))
-            Text(Money.format(minor))
-                .font(.system(size: 14, weight: .semibold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
         }
     }
 
@@ -228,7 +197,8 @@ struct YearOverviewView: View {
 
     private var monthChart: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-            LedgerSectionLabel(title: "按月分布")
+            Text("按月分布")
+                .font(Theme.Fonts.sectionTitle)
             if monthly.contains(where: { $0.expenseMinor > 0 }) {
                 Chart(monthly) { bucket in
                     let month = AppCalendar.gregorian.component(.month, from: bucket.monthStart)
@@ -264,7 +234,7 @@ struct YearOverviewView: View {
                         AxisGridLine().foregroundStyle(.clear)
                         AxisValueLabel {
                             if let month = value.as(Int.self) {
-                                Text("\(month)月").font(.system(size: 9))
+                                Text("\(month)月").font(.system(size: 11, weight: .regular))
                             }
                         }
                     }
@@ -274,7 +244,7 @@ struct YearOverviewView: View {
                         AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [2, 4]))
                             .foregroundStyle(Theme.divider)
                         AxisValueLabel()
-                            .font(.system(size: 9))
+                            .font(.system(size: 11, weight: .regular))
                     }
                 }
                 .frame(height: 150)
@@ -285,14 +255,13 @@ struct YearOverviewView: View {
                 }
             } else {
                 Text("这一年还没有支出记录")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(Theme.Fonts.footnote)
+                    .foregroundStyle(Theme.textSecondary)
                     .frame(maxWidth: .infinity, minHeight: 80)
             }
         }
         .padding(Theme.Spacing.l)
-        .background(Theme.cardBackground)
-        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+        .cardStyle()
     }
 
     // MARK: - 选中的月份
@@ -301,15 +270,15 @@ struct YearOverviewView: View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s) {
             HStack(spacing: Theme.Spacing.xs) {
                 Text("\(year) 年 \(month) 月")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(Theme.Fonts.footnoteStrong)
                 Spacer()
                 Text("支出 \(Money.format(bucket.expenseMinor))")
-                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .font(Theme.Fonts.footnoteStrong)
                     .monospacedDigit()
                 if bucket.incomeMinor > 0 {
                     Text("收入 \(Money.format(bucket.incomeMinor))")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
+                        .font(Theme.Fonts.small)
+                        .foregroundStyle(Theme.textSecondary)
                         .monospacedDigit()
                 }
             }
@@ -319,7 +288,7 @@ struct YearOverviewView: View {
                     Haptics.selection()
                 } label: {
                     Label("打开月报", systemImage: "doc.text")
-                        .font(.system(size: 12, weight: .medium))
+                        .font(Theme.Fonts.smallStrong)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
                         .background(Theme.accent.opacity(0.12), in: Capsule())
@@ -330,8 +299,8 @@ struct YearOverviewView: View {
                 Button("收起") {
                     withAnimation(Theme.Motion.resolved(Theme.Motion.quick, reduceMotion: reduceMotion)) { pickedMonth = nil }
                 }
-                .font(.caption2)
-                .foregroundStyle(.secondary)
+                .font(Theme.Fonts.small)
+                .foregroundStyle(Theme.textSecondary)
                 .buttonStyle(.plain)
             }
         }
@@ -343,11 +312,12 @@ struct YearOverviewView: View {
 
     private var categorySection: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-            LedgerSectionLabel(title: "全年花得最多")
+            Text("全年花得最多")
+                .font(Theme.Fonts.sectionTitle)
             if topCategories.isEmpty {
                 Text("还没有可统计的分类")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(Theme.Fonts.footnote)
+                    .foregroundStyle(Theme.textSecondary)
                     .frame(maxWidth: .infinity, minHeight: 60)
             } else {
                 let peak = max(topCategories.first?.amountMinor ?? 1, 1)
@@ -359,10 +329,10 @@ struct YearOverviewView: View {
                         VStack(alignment: .leading, spacing: 4) {
                             HStack {
                                 Text(slice.name)
-                                    .font(.system(size: 13, weight: .medium))
+                                    .font(Theme.Fonts.rowTitle)
                                 Spacer()
                                 Text(Money.format(slice.amountMinor))
-                                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                                    .font(Theme.Fonts.amountM)
                                     .monospacedDigit()
                             }
                             GeometryReader { geo in
@@ -380,8 +350,7 @@ struct YearOverviewView: View {
             }
         }
         .padding(Theme.Spacing.l)
-        .background(Theme.cardBackground)
-        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+        .cardStyle()
     }
 
     // MARK: - 工具

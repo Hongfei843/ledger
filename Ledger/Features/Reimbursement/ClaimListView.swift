@@ -156,74 +156,40 @@ struct ClaimListView: View {
     }
 
     private func summaryCard(_ snap: Snapshot) -> some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-            HStack {
-                Text("本月待报销")
-                    .font(.caption.weight(.semibold))
-                    .tracking(1.2)
-                Spacer()
-                LedgerBadge(text: "\(snap.openClaims.count) 单进行中", tint: .white)
+        HeroCard {
+            VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+                HeroCardHeader(eyebrow: "本月待报销", trailing: "\(snap.openClaims.count) 单进行中")
+
+                // 大数字取「待提交 + 已提交」：这才是还没回来的钱，和下面三列同源。
+                // monthPendingMinor 是扣过退款的净额，两者口径不同，直接拿它当主数字会和分列对不上。
+                HeroAmountText(text: Money.format(snap.draftMinor + snap.submittedMinor))
+
+                HStack(alignment: .top, spacing: Theme.Spacing.l) {
+                    HeroMetric(title: "待提交", value: Money.format(snap.draftMinor))
+                    HeroMetric(title: "已提交", value: Money.format(snap.submittedMinor))
+                    HeroMetric(title: "已到账", value: Money.format(snap.reimbursedMinor))
+                }
+
+                if snap.monthPendingMinor < snap.draftMinor + snap.submittedMinor {
+                    Text("其中已扣退款 \(Money.format(snap.draftMinor + snap.submittedMinor - snap.monthPendingMinor))")
+                        .font(Theme.Fonts.small)
+                        .foregroundStyle(.white.opacity(0.68))
+                }
+
+                Rectangle()
+                    .fill(.white.opacity(0.16))
+                    .frame(height: 0.5)
+                    .padding(.top, Theme.Spacing.xs)
+
+                HStack(spacing: Theme.Spacing.s) {
+                    Label("垫付清晰，到账可查", systemImage: "checkmark.seal")
+                    Spacer(minLength: Theme.Spacing.s)
+                    Text("已完成 \(snap.closedClaims.count) 单")
+                }
+                .font(Theme.Fonts.small)
+                .foregroundStyle(.white.opacity(0.68))
             }
-            .foregroundStyle(.white.opacity(0.80))
-
-            // 大数字取「待提交 + 已提交」：这才是还没回来的钱，和下面三列同源。
-            // monthPendingMinor 是扣过退款的净额，两者口径不同，直接拿它当主数字会和分列对不上。
-            Text(Money.format(snap.draftMinor + snap.submittedMinor))
-                .font(Theme.Fonts.amountXL)
-                .monospacedDigit()
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.58)
-
-            HStack(spacing: Theme.Spacing.l) {
-                heroColumn("待提交", snap.draftMinor)
-                heroColumn("已提交", snap.submittedMinor)
-                heroColumn("已到账", snap.reimbursedMinor)
-            }
-
-            if snap.monthPendingMinor < snap.draftMinor + snap.submittedMinor {
-                Text("其中已扣退款 \(Money.format(snap.draftMinor + snap.submittedMinor - snap.monthPendingMinor))")
-                    .font(.caption2)
-                    .foregroundStyle(.white.opacity(0.66))
-            }
-
-            Rectangle()
-                .fill(.white.opacity(0.16))
-                .frame(height: 0.5)
-                .padding(.top, Theme.Spacing.xs)
-
-            HStack(spacing: Theme.Spacing.s) {
-                Label("垫付清晰，到账可查", systemImage: "checkmark.seal")
-                Spacer(minLength: Theme.Spacing.s)
-                Text("已完成 \(snap.closedClaims.count) 单")
-            }
-            .font(.caption2)
-            .foregroundStyle(.white.opacity(0.66))
         }
-        .padding(Theme.Spacing.xl)
-        .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
-        .overlay(alignment: .topTrailing) {
-            Circle()
-                .fill(.white.opacity(0.07))
-                .frame(width: 150, height: 150)
-                .offset(x: 54, y: -64)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
-    }
-
-    private func heroColumn(_ title: String, _ minor: Int64) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-                .font(.caption2)
-                .foregroundStyle(.white.opacity(0.70))
-            Text(Money.format(minor))
-                .font(.system(size: 15, weight: .semibold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func claimRow(_ claim: Claim, _ snap: Snapshot) -> some View {

@@ -120,55 +120,32 @@ struct MonthlyReportView: View {
     }
 
     private func summaryCard(_ report: MonthlyReport) -> some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("本月支出")
-                    .font(.caption.weight(.semibold))
-                    .tracking(1.2)
-                    .foregroundStyle(.white.opacity(0.72))
-                Spacer(minLength: 0)
-                Text("\(report.txnsCount) 笔流水")
-                    .font(.caption2)
-                    .foregroundStyle(.white.opacity(0.6))
-            }
+        HeroCard {
+            VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+                HeroCardHeader(eyebrow: "本月支出", trailing: "\(report.txnsCount) 笔流水")
 
-            Text(Money.format(report.expenseMinor))
-                .font(Font.system(size: 38, weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
+                HeroAmountText(text: Money.format(report.expenseMinor))
 
-            HStack(alignment: .top, spacing: Theme.Spacing.l) {
-                heroColumn("收入", Money.format(report.incomeMinor), tint: .white.opacity(0.92))
-                heroColumn("结余", Money.format(report.netMinor), tint: report.netMinor < 0 ? Color(hexString: "FFB4A2") : .white.opacity(0.92))
-                heroColumn("储蓄率", report.savingsRatePercent.map { "\($0)%" } ?? "—", tint: .white.opacity(0.92))
+                HStack(alignment: .top, spacing: Theme.Spacing.l) {
+                    heroColumn("收入", Money.format(report.incomeMinor), tint: .white.opacity(0.92))
+                    heroColumn("结余", Money.format(report.netMinor), tint: report.netMinor < 0 ? Color(hexString: "FFB4A2") : .white.opacity(0.92))
+                    heroColumn("储蓄率", report.savingsRatePercent.map { "\($0)%" } ?? "—", tint: .white.opacity(0.92))
+                }
             }
-        }
-        .padding(Theme.Spacing.l)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
-        .overlay(alignment: .topTrailing) {
-            Circle()
-                .fill(.white.opacity(0.07))
-                .overlay(Circle().strokeBorder(.white.opacity(0.10), lineWidth: 1))
-                .frame(width: 150, height: 150)
-                .offset(x: 52, y: -58)
-                .allowsHitTesting(false)
         }
     }
 
     private func heroColumn(_ title: String, _ value: String, tint: Color) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 4) {
             Text(title)
-                .font(.caption2)
-                .foregroundStyle(.white.opacity(0.6))
+                .font(Theme.Fonts.smallStrong)
+                .foregroundStyle(.white.opacity(0.66))
             Text(value)
-                .font(Font.system(size: 15, weight: .semibold, design: .rounded))
+                .font(.system(size: 16, weight: .semibold))
                 .monospacedDigit()
                 .foregroundStyle(tint)
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .minimumScaleFactor(0.56)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -179,8 +156,8 @@ struct MonthlyReportView: View {
             compareItem("收入", report.incomeChangePercent, report.previousHasData)
             Spacer(minLength: 0)
             Text("对比上月")
-                .font(.caption2)
-                .foregroundStyle(.tertiary)
+                .font(Theme.Fonts.small)
+                .foregroundStyle(Theme.textTertiary)
         }
         .padding(.horizontal, Theme.Spacing.xs)
     }
@@ -188,20 +165,20 @@ struct MonthlyReportView: View {
     private func compareItem(_ title: String, _ change: Int?, _ hasPrevious: Bool) -> some View {
         HStack(spacing: 4) {
             Text(title)
-                .font(.caption2)
-                .foregroundStyle(.secondary)
+                .font(Theme.Fonts.small)
+                .foregroundStyle(Theme.textSecondary)
             if let change {
                 Image(systemName: change >= 0 ? "arrow.up.right" : "arrow.down.right")
                     .font(.system(size: 9, weight: .bold))
                     .foregroundStyle(change >= 0 ? Theme.income : Theme.danger)
                 Text("\(abs(change))%")
-                    .font(.caption2.weight(.medium))
+                    .font(Theme.Fonts.smallStrong)
                     .monospacedDigit()
                     .foregroundStyle(change >= 0 ? Theme.income : Theme.danger)
             } else {
                 Text(hasPrevious ? "无同类" : "无数据")
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
+                    .font(Theme.Fonts.small)
+                    .foregroundStyle(Theme.textTertiary)
             }
         }
     }
@@ -209,12 +186,12 @@ struct MonthlyReportView: View {
     private func sectionCard<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s) {
             Text(title)
-                .font(.subheadline.weight(.semibold))
+                .font(Theme.Fonts.cardTitle)
                 .foregroundStyle(.primary)
             content()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .cardStyle(padding: Theme.Spacing.m)
+        .cardStyle(padding: Theme.Spacing.l)
     }
 
     private func savingsCard(_ report: MonthlyReport) -> some View {
@@ -224,17 +201,17 @@ struct MonthlyReportView: View {
                 .frame(width: 3)
             VStack(alignment: .leading, spacing: 5) {
                 Text("一句话总结")
-                    .font(.caption2.weight(.semibold))
-                    .tracking(1.0)
-                    .foregroundStyle(.secondary)
+                    .font(Theme.Fonts.smallStrong)
+                    .tracking(0.6)
+                    .foregroundStyle(Theme.textSecondary)
                 Text(summaryLine(report))
-                    .font(Font.system(size: 15, weight: .regular, design: .default))
+                    .font(Theme.Fonts.rowTitle)
                     .lineSpacing(3)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .cardStyle(padding: Theme.Spacing.m)
+        .cardStyle(padding: Theme.Spacing.l)
     }
 
     private func categorySection(_ report: MonthlyReport) -> some View {
@@ -247,14 +224,14 @@ struct MonthlyReportView: View {
                         .background(Color(hexString: category.colorHex).opacity(0.14), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
-                            Text(category.name).font(.subheadline)
+                            Text(category.name).font(Theme.Fonts.rowTitle)
                             Spacer()
                             Text(Money.format(category.amountMinor))
-                                .font(.subheadline)
+                                .font(Theme.Fonts.amountM)
                                 .monospacedDigit()
                             Text("\(Int((category.share * 100).rounded()))%")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
+                                .font(Theme.Fonts.small)
+                                .foregroundStyle(Theme.textSecondary)
                                 .frame(width: 34, alignment: .trailing)
                         }
                         GeometryReader { proxy in
@@ -272,8 +249,8 @@ struct MonthlyReportView: View {
             }
             if report.refundOffsetMinor < 0 {
                 Text("另有退款冲减 \(Money.format(-report.refundOffsetMinor)) 未分摊到分类，支出已按净额计算")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .font(Theme.Fonts.small)
+                    .foregroundStyle(Theme.textSecondary)
                     .padding(.top, 2)
             }
         }
@@ -299,8 +276,8 @@ struct MonthlyReportView: View {
                         .foregroundStyle(Color.secondary.opacity(0.6))
                         .annotation(position: .top, alignment: .trailing) {
                             Text(String(format: "日均 ¥%.0f", dailyAverage(report)))
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
+                                .font(Theme.Fonts.micro)
+                                .foregroundStyle(Theme.textSecondary)
                         }
                 }
             }
@@ -329,15 +306,15 @@ struct MonthlyReportView: View {
                 HStack(spacing: Theme.Spacing.s) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.payee)
-                            .font(.subheadline)
+                            .font(Theme.Fonts.rowTitle)
                             .lineLimit(1)
                         Text("\(item.categoryName) · \(DateFormatter.ledgerShort.string(from: item.occurredAt))")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .font(Theme.Fonts.small)
+                            .foregroundStyle(Theme.textSecondary)
                     }
                     Spacer()
                     Text(Money.format(item.amountMinor))
-                        .font(.subheadline)
+                        .font(Theme.Fonts.amountM)
                         .monospacedDigit()
                 }
                 .padding(.vertical, 3)
@@ -351,10 +328,10 @@ struct MonthlyReportView: View {
                 .font(.system(size: 28, weight: .light))
                 .foregroundStyle(.secondary)
             Text("这个月还没有流水")
-                .font(.subheadline)
+                .font(Theme.Fonts.cardTitle)
             Text("记几笔之后，这里会自动生成报告")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
+                .font(Theme.Fonts.footnote)
+                .foregroundStyle(Theme.textSecondary)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, Theme.Spacing.xl)

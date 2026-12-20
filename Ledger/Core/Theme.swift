@@ -338,14 +338,13 @@ private struct CardStyleModifier: ViewModifier {
 private struct ToolbarCapsuleStyle: ViewModifier {
     func body(content: Content) -> some View {
         content
-            .padding(.horizontal, 6)
+            .padding(.horizontal, 4)
             .frame(height: Theme.Layout.toolbarControlHeight)
-            .background(Theme.cardBackground.opacity(0.92), in: Capsule())
+            .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
             .overlay(
-                Capsule()
-                    .strokeBorder(Color.primary.opacity(0.09), lineWidth: 0.5)
+                RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                    .strokeBorder(Theme.divider.opacity(0.8), lineWidth: 0.5)
             )
-            .shadow(color: .black.opacity(0.04), radius: 6, y: 2)
     }
 }
 
@@ -594,10 +593,10 @@ struct LedgerBadge: View {
 
 private struct ToolbarCapsuleLabel: ViewModifier {
     func body(content: Content) -> some View {
+        // iOS 26/27 系统工具栏本身会给按钮一个原生玻璃底；这里只保证 44pt 触控热区，
+        // 不再自绘第二层胶囊，避免「双层按钮」和大小不一。
         content
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background(Theme.cardBackground, in: Capsule())
-            .overlay(Capsule().strokeBorder(Color.primary.opacity(0.05), lineWidth: 0.5))
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
     }
 }
