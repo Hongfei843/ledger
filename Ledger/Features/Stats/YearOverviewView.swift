@@ -231,10 +231,9 @@ struct YearOverviewView: View {
                             )
                     }
                 }
-                .chartXScale(domain: 0.2...12.8)
-                .chartPlotStyle { plotArea in
-                    plotArea.padding(.trailing, 12)
-                }
+                // 右侧留出约一个多月的宽度：末月「12月」是一半在柱子外侧的标签，
+                // 否则 Swift Charts 会把贴边的标签压缩成省略号。
+                .chartXScale(domain: 0.0...13.2)
                 .chartXAxis {
                     AxisMarks(values: [1, 3, 5, 7, 9, 12]) { value in
                         AxisGridLine().foregroundStyle(.clear)
@@ -243,6 +242,8 @@ struct YearOverviewView: View {
                                 Text("\(month)月")
                                     .font(Theme.Fonts.micro)
                                     .foregroundStyle(Theme.textSecondary)
+                                    // 自定义轴标签默认会被按刻度宽度压缩，数字月名必须固定自然宽度。
+                                    .fixedSize()
                             }
                         }
                     }
