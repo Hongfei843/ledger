@@ -452,11 +452,7 @@ struct EntrySheet: View {
     }
 
     private func typeTitle(_ type: TxnType) -> String {
-        switch type {
-        case .expense: return "支出"
-        case .income: return "收入"
-        case .transfer: return "转账"
-        }
+        type.displayName
     }
 
     private func selectType(_ type: TxnType) {
