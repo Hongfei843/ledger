@@ -18,10 +18,11 @@ enum Theme {
         return Color(uiColor: UIColor { traits in
             let base = UIColor(hexString: hex)
             let dark = traits.userInterfaceStyle == .dark
-            // 不论主题色预设是深墨绿还是浅柠檬，都保证与卡片底对比度 ≥4.5:1：
-            // 浅色下对白底不足就压暗，深色下对卡片底不足就提亮。
+            // 不论主题色预设是深墨绿还是浅柠檬，都保证与卡片/主卡底对比度 ≥4.5:1：
+            // 浅色按主卡底（0xF0F1EE）校正，比纯白略严格，让强调色放到淡色药丸底上也仍然清楚；
+            // 深色下对卡片底不足就提亮。
             return base.adjustedForContrast(
-                against: UIColor(hex: dark ? 0x1A1D1C : 0xFFFFFF),
+                against: UIColor(hex: dark ? 0x1A1D1C : 0xF0F1EE),
                 minimumRatio: 4.5,
                 lighter: dark
             )
@@ -38,7 +39,7 @@ enum Theme {
             let dark = traits.userInterfaceStyle == .dark
             let card = UIColor(hex: dark ? 0x1A1D1C : 0xFFFFFF)
             let foreground = base.adjustedForContrast(against: card, minimumRatio: 4.5, lighter: dark)
-            var amount: CGFloat = dark ? 0.78 : 0.88
+            var amount: CGFloat = dark ? 0.78 : 0.90
             while amount <= 1 {
                 let candidate = dark ? base.darkened(by: amount) : base.lightened(by: amount)
                 if foreground.contrastRatio(against: candidate) >= 4.5 { return candidate }
