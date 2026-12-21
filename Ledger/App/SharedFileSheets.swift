@@ -79,6 +79,7 @@ struct IncomingFileBanner: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
+            .accessibilityLabel("关闭")
             .padding(.vertical, -10)
             .padding(.trailing, -8)
         }

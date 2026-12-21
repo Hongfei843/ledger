@@ -29,11 +29,23 @@ struct ClaimReportView: View {
         List {
             Section {
                 HStack {
-                    Button { shift(-1) } label: { Image(systemName: "chevron.left") }
+                    Button { shift(-1) } label: {
+                        Image(systemName: "chevron.left")
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("上个月")
                     Spacer()
                     Text(monthTitle).font(.headline)
                     Spacer()
-                    Button { shift(1) } label: { Image(systemName: "chevron.right") }
+                    Button { shift(1) } label: {
+                        Image(systemName: "chevron.right")
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("下个月")
                 }
                 .buttonStyle(.plain)
             }

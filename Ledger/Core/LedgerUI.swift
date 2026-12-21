@@ -176,6 +176,7 @@ struct LedgerMonthSwitcher: View {
         }
         .buttonStyle(.plain)
         .disabled(disabled)
+        .accessibilityLabel(symbol == "chevron.left" ? "上个月" : "下个月")
     }
 
     private func shift(_ delta: Int) {
