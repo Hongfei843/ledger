@@ -21,7 +21,7 @@ struct ImportFieldMappingList: View {
                         .foregroundStyle(.secondary)
                         .frame(minWidth: 72, alignment: .leading)
                     Image(systemName: "arrow.right")
-                        .font(.system(size: 10, weight: .semibold))
+                        .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(.tertiary)
                     Text(item.target)
                         .font(.caption.weight(.medium))

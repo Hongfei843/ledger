@@ -25,18 +25,24 @@ enum AccountUsageService {
         }
     }
 
-    /// 账户当前余额（资产正、负债负）
-    static func balanceMap(accounts: [Account], txns: [Txn]) -> [UUID: Int64] {
-        let live = txns.filter { $0.deletedAt == nil }
-        var map: [UUID: Int64] = [:]
-        for account in accounts where account.deletedAt == nil {
-            map[account.id] = BalanceService.balance(
-                of: account,
-                transactions: live,
-                openingBalanceMinor: account.openingBalanceMinor
-            )
+    /// 账户弹层搜索：空关键词返回全部；否则按账户显示名或类型显示名忽略大小写匹配。
+    static func filterAccounts(_ accounts: [Account], keyword: String) -> [Account] {
+        let trimmed = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return accounts }
+        return accounts.filter {
+            $0.displayName.localizedCaseInsensitiveContains(trimmed)
+                || $0.type.displayName.localizedCaseInsensitiveContains(trimmed)
         }
-        return map
+    }
+
+    /// 账户弹层分组：资产与现金在前、信用与负债在后；空组不展示，组内顺序沿用传入顺序（使用频率）。
+    static func pickerGroups(_ accounts: [Account]) -> [(title: String, accounts: [Account])] {
+        let assets = accounts.filter { !$0.type.isLiability }
+        let liabilities = accounts.filter { $0.type.isLiability }
+        var groups: [(title: String, accounts: [Account])] = []
+        if !assets.isEmpty { groups.append(("资产与现金", assets)) }
+        if !liabilities.isEmpty { groups.append(("信用与负债", liabilities)) }
+        return groups
     }
 
     /// 账户 chip 的副标题：信用卡显示可用额度，负债显示欠款，资产显示余额

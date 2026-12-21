@@ -41,6 +41,11 @@ final class DesignSystemTests: XCTestCase {
                         "\(preset.name)（\(mode)）强调色在卡片底上对比度不足"
                     )
                     XCTAssertGreaterThanOrEqual(
+                        contrast(Theme.accent, Theme.heroSurface, style: style),
+                        4.5,
+                        "\(preset.name)（\(mode)）强调色在主卡底上对比度不足"
+                    )
+                    XCTAssertGreaterThanOrEqual(
                         contrast(Theme.accent, Theme.accentSoft, style: style),
                         4.5,
                         "\(preset.name)（\(mode)）品牌药丸文字对比度不足"
@@ -76,6 +81,15 @@ final class DesignSystemTests: XCTestCase {
                 )
             }
         }
+    }
+
+    func testLightTertiaryTextKeepsMarginOnHeroSurface() {
+        // 2026-12-21 复审 P2-05：浅色三级文字在主卡底上不能只贴 4.50 压线，留出肉眼可见余量。
+        XCTAssertGreaterThanOrEqual(
+            contrast(Theme.textTertiary, Theme.heroSurface, style: .light),
+            4.6,
+            "浅色三级文字在主卡底上的对比度余量不足"
+        )
     }
 
     func testSemanticColorsStayReadableOnAllSurfaces() {

@@ -192,6 +192,7 @@ struct StatsView: View {
                 }
             }
             .background(Theme.pageBackground.ignoresSafeArea())
+            .revealsLedgerTabBarOnRoot()
             .toolbar(.hidden, for: .navigationBar)
         }
         .task(id: snapshotTaskID) {
@@ -271,7 +272,7 @@ struct StatsView: View {
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
                     Image(systemName: "chevron.down")
-                        .font(.system(size: 10, weight: .semibold))
+                        .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(Theme.textTertiary)
                 }
                 .frame(minHeight: 44)
@@ -759,7 +760,7 @@ struct StatsView: View {
                     HStack(spacing: 2) {
                         Text(trendMonths == 6 ? "6 个月" : "12 个月")
                         Image(systemName: "chevron.down")
-                            .font(.system(size: 10, weight: .semibold))
+                            .font(.system(size: 11, weight: .semibold))
                     }
                     .font(Theme.Fonts.smallStrong)
                     .foregroundStyle(Theme.accent)

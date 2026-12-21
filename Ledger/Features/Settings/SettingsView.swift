@@ -84,6 +84,7 @@ struct SettingsView: View {
                 }
             }
             .background { Theme.pageBackground.ignoresSafeArea() }
+            .revealsLedgerTabBarOnRoot()
             .navigationTitle("设置")
             .toolbar(.hidden, for: .navigationBar)
         }
@@ -258,7 +259,7 @@ struct SettingsView: View {
                             Text(iconStyleDisplayName)
                                 .font(Theme.Fonts.footnote)
                             Image(systemName: "chevron.up.chevron.down")
-                                .font(.system(size: 10, weight: .semibold))
+                                .font(.system(size: 11, weight: .semibold))
                         }
                         .foregroundStyle(Theme.textSecondary)
                         .frame(minHeight: 44)

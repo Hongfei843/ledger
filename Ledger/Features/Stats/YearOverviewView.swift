@@ -22,6 +22,18 @@ struct YearOverviewView: View {
         _year = State(initialValue: year)
     }
 
+    /// 月轴刻度：默认偶数月；只有 1 月有支出时把 1 月补进刻度，避免「有柱无标签」。
+    static func monthAxisValues(hasJanuaryExpense: Bool) -> [Int] {
+        hasJanuaryExpense ? [1, 4, 6, 8, 10, 12] : [2, 4, 6, 8, 10, 12]
+    }
+
+    private var monthAxisValues: [Int] {
+        let hasJanuary = monthly.contains {
+            AppCalendar.gregorian.component(.month, from: $0.monthStart) == 1 && $0.expenseMinor > 0
+        }
+        return Self.monthAxisValues(hasJanuaryExpense: hasJanuary)
+    }
+
     private func bookMatches(_ id: UUID) -> Bool { BookScope.matches(id, raw: currentBookRaw) }
 
     private var liveTxns: [Txn] { allTxns.filter { $0.deletedAt == nil && bookMatches($0.bookId) } }
@@ -285,7 +297,7 @@ struct YearOverviewView: View {
                 // 否则 Swift Charts 会把贴边的标签压缩成省略号。
                 .chartXScale(domain: 0.0...13.2)
                 .chartXAxis {
-                    AxisMarks(values: [2, 4, 6, 8, 10, 12]) { value in
+                    AxisMarks(values: monthAxisValues) { value in
                         AxisGridLine().foregroundStyle(.clear)
                         AxisValueLabel {
                             if let month = value.as(Int.self) {

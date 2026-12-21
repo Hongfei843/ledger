@@ -76,4 +76,22 @@ final class LedgerTabBarStateTests: XCTestCase {
         XCTAssertFalse(state.hiddenTabs.contains(.today))
         XCTAssertTrue(state.hiddenTabs.contains(.assets), "切到别的 Tab 不应影响仍在二级页的 Tab")
     }
+
+    func testRevealIfAtRootSkipsPendingDelayWhenStackEmpty() {
+        let state = LedgerTabBarState(showDelay: 0.05)
+        let token = UUID()
+        state.enter(.today, token: token)
+        state.leave(.today, token: token)
+        state.revealIfAtRoot(.today)
+        // 不 spin 也应已恢复：根页出现时立即取消延迟，避免返回后底栏晚一拍。
+        XCTAssertFalse(state.hiddenTabs.contains(.today))
+    }
+
+    func testRevealIfAtRootKeepsHiddenWhileChildStillPresent() {
+        let state = LedgerTabBarState(showDelay: 0.01)
+        state.enter(.today, token: UUID())
+        state.revealIfAtRoot(.today)
+        spin()
+        XCTAssertTrue(state.hiddenTabs.contains(.today), "栈里仍有二级页时根页回调不能提前恢复底栏")
+    }
 }

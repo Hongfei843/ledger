@@ -212,7 +212,7 @@ struct SearchView: View {
                 ForEach(savedSearches) { search in
                     Button { applySaved(search) } label: {
                         HStack(spacing: 4) {
-                            Image(systemName: "bookmark.fill").font(.system(size: 10))
+                            Image(systemName: "bookmark.fill").font(.system(size: 11))
                             Text(search.name).font(.caption).lineLimit(1)
                         }
                         .padding(.horizontal, 10)

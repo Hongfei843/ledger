@@ -14,6 +14,7 @@ struct TodayHomeView: View {
 
     @Environment(\.modelContext) private var context
     @Environment(\.ledgerIsActiveTab) private var isActiveTab
+    @Environment(\.ledgerTabBarState) private var tabBarState
     @Query(sort: \Txn.occurredAt, order: .reverse) private var allTxns: [Txn]
     @Query private var accounts: [Account]
     @Query private var categories: [Category]
@@ -162,6 +163,7 @@ struct TodayHomeView: View {
 
                 entryFAB
             }
+            .revealsLedgerTabBarOnRoot()
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: TodayRoute.self) { route in
                 destination(for: route)
@@ -173,6 +175,9 @@ struct TodayHomeView: View {
             guard cachedDash == nil || cachedKey != key else { return }
             cachedDash = makeDashboard()
             cachedKey = key
+        }
+        .onChange(of: path.isEmpty) { _, isEmpty in
+            if isEmpty { tabBarState?.revealIfAtRoot(.today) }
         }
     }
 

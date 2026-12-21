@@ -297,23 +297,13 @@ struct EntrySheet: View {
 
     /// 账户弹层里按关键词过滤后的结果；空搜索返回全部（仍按使用频率排序）。
     private var pickerAccounts: [Account] {
-        let keyword = accountSearch.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !keyword.isEmpty else { return filteredAccounts }
-        return filteredAccounts.filter {
-            $0.displayName.localizedCaseInsensitiveContains(keyword)
-                || $0.type.displayName.localizedCaseInsensitiveContains(keyword)
-        }
+        AccountUsageService.filterAccounts(filteredAccounts, keyword: accountSearch)
     }
 
     /// 账户弹层按「资产与现金 / 信用与负债」分组，组内保持使用频率顺序；
     /// 账户多了以后找信用卡、贷款不用在全表里翻。
     private var pickerAccountGroups: [(title: String, accounts: [Account])] {
-        let assets = pickerAccounts.filter { !$0.type.isLiability }
-        let liabilities = pickerAccounts.filter { $0.type.isLiability }
-        var groups: [(title: String, accounts: [Account])] = []
-        if !assets.isEmpty { groups.append(("资产与现金", assets)) }
-        if !liabilities.isEmpty { groups.append(("信用与负债", liabilities)) }
-        return groups
+        AccountUsageService.pickerGroups(pickerAccounts)
     }
 
     /// 账户选择面板：大高度一次看全，按使用频率排序（最常用的排最前），支持搜索，点一下即选。
@@ -325,6 +315,7 @@ struct EntrySheet: View {
                         .font(Theme.Fonts.sectionTitle)
                     Spacer()
                     LedgerIconButton(systemName: "xmark", label: "关闭账户选择") {
+                        accountSearch = ""
                         showAccountPicker = false
                     }
                 }
@@ -396,6 +387,7 @@ struct EntrySheet: View {
                                         ForEach(Array(group.accounts.enumerated()), id: \.element.id) { index, account in
                                             Button {
                                                 selectedAccountId = account.id
+                                                accountSearch = ""
                                                 showAccountPicker = false
                                                 Haptics.selection()
                                             } label: {
@@ -409,6 +401,7 @@ struct EntrySheet: View {
                                             }
                                         }
                                     }
+                                    .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                                     .cardStyle()
                                 }
                             }
@@ -814,6 +807,7 @@ struct EntrySheet: View {
                 if filteredAccounts.count > quickAccounts.count {
                     Button {
                         Haptics.selection()
+                        accountSearch = ""
                         showAccountPicker = true
                     } label: {
                         HStack(spacing: 4) {
@@ -1140,12 +1134,7 @@ struct EntrySheet: View {
     }
 
     private var extraFieldsSummary: String {
-        var parts: [String] = []
-        if !payee.isEmpty { parts.append(payee) }
-        if !note.isEmpty { parts.append(note) }
-        if let sub = selectedSubcategoryHint, !note.contains(sub) { parts.append(sub) }
-        if parts.isEmpty { return "备注 / 商家 / 标签 / 报销" }
-        return parts.joined(separator: " · ")
+        EntryFormSummary.text(payee: payee, note: note, subcategory: selectedSubcategoryHint)
     }
 
     private var inputRow: some View {

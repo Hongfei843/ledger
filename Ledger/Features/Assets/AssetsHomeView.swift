@@ -159,6 +159,7 @@ struct AssetsHomeView: View {
                 }
             }
             .background(Theme.pageBackground.ignoresSafeArea())
+            .revealsLedgerTabBarOnRoot()
             .task(id: totalsTaskID) {
                 guard isActiveTab else { return }
                 let key = snapshotKey

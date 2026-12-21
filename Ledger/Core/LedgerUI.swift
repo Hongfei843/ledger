@@ -146,7 +146,7 @@ struct LedgerMonthSwitcher: View {
                         .monospacedDigit()
                         .foregroundStyle(Theme.accent)
                     Image(systemName: "chevron.down")
-                        .font(.system(size: 10, weight: .bold))
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(Theme.accent.opacity(0.7))
                 }
                 .padding(.horizontal, 12)

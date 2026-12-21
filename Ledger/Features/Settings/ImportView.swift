@@ -351,7 +351,7 @@ struct ImportView: View {
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                                 Image(systemName: "arrow.right")
-                                    .font(.system(size: 10))
+                                    .font(.system(size: 11))
                                     .foregroundStyle(.tertiary)
                                 Text(item.target)
                                     .font(.caption)

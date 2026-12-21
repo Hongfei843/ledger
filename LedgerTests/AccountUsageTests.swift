@@ -34,15 +34,6 @@ final class AccountUsageTests: XCTestCase {
         XCTAssertEqual(ordered.map { $0.name }, ["常用", "少用", "A卡", "B卡"])
     }
 
-    func testBalanceMapMatchesBalanceService() {
-        let cash = makeAccount("现金")
-        cash.openingBalanceMinor = 100_000
-        let expense = Txn(bookId: bookId, type: .expense, amountMinor: 20_000, accountId: cash.id)
-
-        let map = AccountUsageService.balanceMap(accounts: [cash], txns: [expense])
-        XCTAssertEqual(map[cash.id], 80_000)
-    }
-
     func testSubtitleForCreditLiabilityAndAsset() {
         let debit = makeAccount("储蓄卡")
         XCTAssertEqual(AccountUsageService.subtitle(account: debit, balanceMinor: 123_400), "余额 ¥1,234.00")

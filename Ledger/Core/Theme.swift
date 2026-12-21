@@ -31,7 +31,7 @@ enum Theme {
 
     /// 品牌浅底：Cookie 式薄荷/雾绿药丸底。
     /// 旧实现从 82% 向白提，深色主题色在浅底上很快就达标，结果药丸底被校正成近白、看不出选中。
-    /// 现在先保留 12%（深色 22%）品牌色做可见的淡底，再按需逐级向白/黑微调，直到文字对比度 ≥4.5:1。
+    /// 现在先保留 10%（深色 22%）品牌色做可见的淡底，再按需逐级向白/黑微调，直到文字对比度 ≥4.5:1。
     static var accentSoft: Color {
         let hex = accentHex
         return Color(uiColor: UIColor { traits in
@@ -51,7 +51,8 @@ enum Theme {
     }
 
     // 语义色：明暗各一套，避免深色下过暗看不清。
-    // 浅色收入绿 / 危险红在纸感主卡底（0xF0F1EE）上也必须 ≥4.5:1，已按 WCAG 实测压深。
+    // 浅色收入绿 / 危险红在纸感主卡底（0xF0F1EE）上也必须 ≥4.5:1，已按 WCAG 实测压深；
+    // textTertiary 额外留出余量（主卡底 4.64:1），不再贴着 4.50 压线。
     static let income = Color(light: 0x197A50, dark: 0x4CD38C)
     static let warning = Color(light: 0xC2410C, dark: 0xFF9E64)
     static let danger = Color(light: 0xD41F1F, dark: 0xFF6B6B)
@@ -67,8 +68,8 @@ enum Theme {
     /// 圆形工具按钮 / 输入框等独立控件底，和页面底拉开一层。
     static let controlBackground = Color(light: 0xFFFFFF, dark: 0x1E2220)
     /// 正文之外的二级/三级文字：统一灰阶，不再到处写 `.secondary` / `.opacity(...)`。
-    static let textSecondary = Color(light: 0x646C66, dark: 0xB4BBB6)
-    static let textTertiary = Color(light: 0x68706A, dark: 0x909792)
+    static let textSecondary = Color(light: 0x5E6660, dark: 0xB4BBB6)
+    static let textTertiary = Color(light: 0x666E68, dark: 0x909792)
 
     /// 实心品牌色（保存按钮 / FAB / 品牌徽标底）。
     /// 始终与白字保持 ≥4.5:1；不直接使用 `Theme.accent`，避免深色模式下提亮后白字发糊。
@@ -688,10 +689,11 @@ final class LedgerTabBarState: ObservableObject {
     /// 每个二级页一个 token，而不是简单计数：同一视图重复 onAppear 不会把深度加高导致底栏永久消失。
     private var tokens: [LedgerTab: Set<UUID>] = [:]
     private var pendingShow: [LedgerTab: DispatchWorkItem] = [:]
-    /// 恢复底栏前的确认窗口；默认 0.2s 覆盖嵌套 push 的 onDisappear/onAppear 先后差，测试可缩短。
+    /// 恢复底栏前的确认窗口；默认 0.15s 覆盖嵌套 push 的 onDisappear/onAppear 先后差，
+    /// 根页 onAppear 时会走 revealIfAtRoot 立即恢复；测试可缩短。
     private let showDelay: TimeInterval
 
-    init(showDelay: TimeInterval = 0.2) {
+    init(showDelay: TimeInterval = 0.15) {
         self.showDelay = showDelay
     }
 
@@ -701,8 +703,17 @@ final class LedgerTabBarState: ObservableObject {
         var set = tokens[tab] ?? []
         set.insert(token)
         tokens[tab] = set
-        if !hiddenTabs.contains(tab), pendingShow[tab] == nil {
+        if !hiddenTabs.contains(tab) {
             hiddenTabs.insert(tab)
+        }
+    }
+
+    /// 根页重新出现时调用：栈已空就立刻取消延迟恢复，避免返回根页后底栏晚一拍出现。
+    func revealIfAtRoot(_ tab: LedgerTab) {
+        pendingShow[tab]?.cancel()
+        pendingShow[tab] = nil
+        if tokens[tab]?.isEmpty ?? true {
+            hiddenTabs.remove(tab)
         }
     }
 
@@ -710,7 +721,7 @@ final class LedgerTabBarState: ObservableObject {
         tokens[tab]?.remove(token)
         guard (tokens[tab]?.isEmpty ?? true) else { return }
         // 嵌套 push 转场瞬间可能先收到上一页的 onDisappear、再收到新页的 onAppear；
-        // 延迟 0.2s 确认没有新页接棒再恢复底栏，避免底栏在推入动画中闪回并跳动 60pt。
+        // 延迟 0.15s 确认没有新页接棒再恢复底栏，避免底栏在推入动画中闪回并跳动 60pt。
         pendingShow[tab]?.cancel()
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
@@ -768,9 +779,23 @@ private struct LedgerTabBarHider: ViewModifier {
     }
 }
 
+private struct LedgerTabBarRootRevealer: ViewModifier {
+    @Environment(\.ledgerTabBarState) private var state
+    @Environment(\.ledgerOwnerTab) private var owner
+
+    func body(content: Content) -> some View {
+        content.onAppear { state?.revealIfAtRoot(owner) }
+    }
+}
+
 extension View {
     /// 贴在 push 进入的二级页根视图上：页面显示期间收起根 Tab 栏，返回后恢复。
     func hidesLedgerTabBarOnPush() -> some View {
         modifier(LedgerTabBarHider())
+    }
+
+    /// 贴在常驻 Tab 根页内容上：返回根页时若栈已空立即恢复底栏，不必等 0.15s 延迟。
+    func revealsLedgerTabBarOnRoot() -> some View {
+        modifier(LedgerTabBarRootRevealer())
     }
 }
