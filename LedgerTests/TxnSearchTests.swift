@@ -95,4 +95,21 @@ final class TxnSearchTests: XCTestCase {
         XCTAssertTrue(TxnSearchCriteria(dateScope: .thisYear).isActive)
         XCTAssertTrue(TxnSearchCriteria(minAmountMinor: 1000).isActive)
     }
+
+    func testSearchResultsUseDeterministicOrderForSameOccurredAt() {
+        let base = Date(timeIntervalSince1970: 1_800_000_000)
+        let a = makeTxn(amount: 100, occurredAt: base)
+        let b = makeTxn(amount: 200, occurredAt: base)
+        let c = makeTxn(amount: 300, occurredAt: base)
+        a.id = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
+        b.id = UUID(uuidString: "00000000-0000-0000-0000-000000000002")!
+        c.id = UUID(uuidString: "00000000-0000-0000-0000-000000000003")!
+        a.createdAt = base.addingTimeInterval(10)
+        b.createdAt = base.addingTimeInterval(20)
+        c.createdAt = base.addingTimeInterval(20)
+        let ordered = SearchView.stableOrdered([a, b, c])
+        XCTAssertEqual(ordered.map(\.amountMinor), [200, 300, 100])
+        // 输入顺序打乱也得到相同结果
+        XCTAssertEqual(SearchView.stableOrdered([c, a, b]).map(\.amountMinor), [200, 300, 100])
+    }
 }

@@ -118,7 +118,7 @@ enum Theme {
         static let fabBottomOffset: CGFloat = tabBarHeight + Theme.Spacing.l
         /// 列表底部留白：按钮底边 + 按钮 56 + 28 呼吸，保证最后一笔流水不被按钮压住。
         static let fabClearance: CGFloat = fabBottomOffset + 84
-        /// 页面底部避让：Tab 栏高度 + 12pt 呼吸。
+        /// 页面底部避让：Tab 栏下方 8pt 呼吸（高度由系统安全区与 safeAreaInset 承担）。
         ///
         /// `safeAreaInset` 只压缩滚动安全区，页面本身仍铺到屏幕底部，列表最后一行会贴在玻璃栏下沿，
         /// 看起来就是「被 Tab 栏挡住」。所有列表页统一补这段，不要在单页里各写一个数字。
@@ -177,11 +177,7 @@ enum Theme {
         static let amountInput = Font.system(size: 48, weight: .bold)
         /// 数字键盘按键
         static let keypad = Font.system(size: 22, weight: .medium)
-        /// 页面/卡片标题
-        static let title = Font.system(size: 28, weight: .bold)
-        /// 分组小标题
-        static let groupTitle = Font.system(size: 13, weight: .semibold)
-        /// 页内小分组标签（记一笔的「常用 / 全部」）
+        /// 页内小分组标签（记一笔的「常用 / 全部」）；分区小标题统一复用它
         static let sectionLabel = Font.system(size: 13, weight: .semibold)
         /// 正文
         static let body = Font.system(size: 15)
@@ -307,7 +303,7 @@ extension UIColor {
             alpha: a
         )
     }
-    /// 与黑色混合，用于金额主卡渐变末端，保持白字对比度。
+    /// 与黑色混合，用于需要压暗并保持白字对比度的颜色。
     func darkened(by amount: CGFloat) -> UIColor {
         var r: CGFloat = 0
         var g: CGFloat = 0
@@ -659,7 +655,7 @@ struct LedgerBadge: View {
 
     var body: some View {
         Text(text)
-            .font(.caption2.weight(.medium))
+            .font(Theme.Fonts.micro)
             .foregroundStyle(tint)
             .padding(.horizontal, 7)
             .padding(.vertical, 3)

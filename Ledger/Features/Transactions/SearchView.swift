@@ -20,13 +20,24 @@ struct SearchView: View {
     private var results: [Txn] {
         let categoryMap = Dictionary(uniqueKeysWithValues: categories.map { ($0.id, $0.name) })
         let accountMap = Dictionary(uniqueKeysWithValues: accounts.map { ($0.id, $0.displayName) })
-        return allTxns.filter { txn in
+        let matched = allTxns.filter { txn in
             guard BookScope.matches(txn.bookId, raw: currentBookRaw) else { return false }
             return criteria.matches(
                 txn,
                 categoryName: txn.categoryId.flatMap { categoryMap[$0] },
                 accountName: accountMap[txn.accountId]
             )
+        }
+        return Self.stableOrdered(matched)
+    }
+
+    /// 搜索结果确定性排序：发生时间倒序；同一时刻按创建时间倒序，最后用 id 兜底，
+    /// 避免 SwiftData 对同时间条目返回顺序不稳定导致列表与截图抖动。
+    static func stableOrdered(_ txns: [Txn]) -> [Txn] {
+        txns.sorted { lhs, rhs in
+            if lhs.occurredAt != rhs.occurredAt { return lhs.occurredAt > rhs.occurredAt }
+            if lhs.createdAt != rhs.createdAt { return lhs.createdAt > rhs.createdAt }
+            return lhs.id.uuidString < rhs.id.uuidString
         }
     }
 

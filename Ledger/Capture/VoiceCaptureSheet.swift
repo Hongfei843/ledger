@@ -61,7 +61,7 @@ struct VoiceCaptureSheet: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 Text("说一句，就记好了")
-                    .font(Theme.Fonts.title)
+                    .font(Theme.Fonts.pageTitle)
                 Text("比如「午饭 32 块」「昨天打车 26 用招行」「工资到账 15000」。说完停一秒自动结束。")
                     .font(Theme.Fonts.footnote)
                     .foregroundStyle(Theme.textSecondary)
@@ -200,7 +200,7 @@ struct VoiceCaptureSheet: View {
         VStack(alignment: .leading, spacing: Theme.Spacing.l) {
             VStack(alignment: .leading, spacing: 6) {
                 Text("用文字说也一样")
-                    .font(Theme.Fonts.title)
+                    .font(Theme.Fonts.pageTitle)
                     .padding(.top, Theme.Spacing.l)
                 if let status = voice.statusMessage {
                     Text(status)
@@ -258,7 +258,7 @@ struct VoiceCaptureSheet: View {
         VStack(alignment: .leading, spacing: Theme.Spacing.l) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("听到了这些")
-                    .font(Theme.Fonts.title)
+                    .font(Theme.Fonts.pageTitle)
                     .padding(.top, Theme.Spacing.l)
                 Text("核对文稿，不对就在下面改；字段要改，点「确认并记账」后在下一步修改。")
                     .font(Theme.Fonts.small)
@@ -382,7 +382,7 @@ struct TextCaptureSheet: View {
             VStack(alignment: .leading, spacing: Theme.Spacing.l) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("一句话记账")
-                        .font(Theme.Fonts.title)
+                        .font(Theme.Fonts.pageTitle)
                         .padding(.top, Theme.Spacing.l)
                     Text("花了多少、做什么、哪天、用哪张卡，像发消息一样写下来。")
                         .font(Theme.Fonts.small)

@@ -24,11 +24,11 @@ struct MonthlyReportShareCard: View {
             if let rate = report.savingsRatePercent {
                 HStack(spacing: 14) {
                     Text("储蓄率 \(rate)%")
-                        .font(Theme.Fonts.groupTitle)
+                        .font(Theme.Fonts.sectionLabel)
                         .foregroundStyle(.secondary)
                     if let change = report.expenseChangePercent {
                         Text(change >= 0 ? "支出比上月多 \(change)%" : "支出比上月少 \(abs(change))%")
-                            .font(Theme.Fonts.groupTitle)
+                            .font(Theme.Fonts.sectionLabel)
                             .foregroundStyle(change >= 0 ? Color.orange : Color.green)
                     }
                 }

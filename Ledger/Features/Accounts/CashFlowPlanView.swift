@@ -125,7 +125,7 @@ struct CashFlowPlanView: View {
     private func row(_ event: CashFlowEvent) -> some View {
         HStack(spacing: Theme.Spacing.m) {
             Image(systemName: event.kind.symbolName)
-                .font(Theme.Fonts.groupTitle)
+                .font(Theme.Fonts.sectionLabel)
                 .foregroundStyle(event.amountMinor >= 0 ? Theme.income : Theme.warning)
                 .frame(width: 26, height: 26)
                 .background(
