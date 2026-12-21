@@ -37,8 +37,9 @@ enum Theme {
         return Color(uiColor: UIColor { traits in
             let base = UIColor(hexString: hex)
             let dark = traits.userInterfaceStyle == .dark
-            let card = UIColor(hex: dark ? 0x1A1D1C : 0xFFFFFF)
-            let foreground = base.adjustedForContrast(against: card, minimumRatio: 4.5, lighter: dark)
+            // 与 Theme.accent 使用同一校正基准，否则中明度预设（雾蓝/樱粉/柠檬）的药丸底会被迫推到近白。
+            let reference = UIColor(hex: dark ? 0x1A1D1C : 0xF0F1EE)
+            let foreground = base.adjustedForContrast(against: reference, minimumRatio: 4.5, lighter: dark)
             var amount: CGFloat = dark ? 0.78 : 0.90
             while amount <= 1 {
                 let candidate = dark ? base.darkened(by: amount) : base.lightened(by: amount)
