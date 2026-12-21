@@ -526,6 +526,8 @@ struct RootTabView: View {
     private func showUndo(_ receipt: AutoCommitReceipt) {
         Haptics.success()
         toast = nil
+        // 最新的保存动作优先：如果 5 秒内还挂着上一笔编辑/软删的撤销条，先让位给新保存。
+        undoCenter.clearAction()
         undoReceipt = receipt
         undoTimer?.cancel()
         undoTimer = Task {

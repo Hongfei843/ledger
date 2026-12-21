@@ -124,12 +124,14 @@ struct MonthlyReportView: View {
         let data = await Task.detached(priority: .userInitiated) {
             MonthlyReportPDF.make(report, monthTitle: title)
         }.value
+        guard !Task.isCancelled else { return }
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("轻账月报-\(title).pdf")
         do {
             try await Task.detached(priority: .utility) {
                 try data.write(to: url, options: .atomic)
             }.value
+            guard !Task.isCancelled else { return }
             pdfURL = url
         } catch {
             pdfURL = nil
@@ -138,6 +140,7 @@ struct MonthlyReportView: View {
 
         let renderer = ImageRenderer(content: MonthlyReportShareCard(report: report, monthTitle: title))
         renderer.scale = 2
+        guard !Task.isCancelled else { return }
         shareImage = renderer.uiImage
     }
 
