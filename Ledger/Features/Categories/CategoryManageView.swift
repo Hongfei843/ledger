@@ -123,7 +123,6 @@ struct CategoryManageView: View {
                                 .foregroundStyle(.primary)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.85)
-                                .layoutPriority(1)
                             Spacer(minLength: Theme.Spacing.s)
                             let monthAmount = monthAmountCache[category.id] ?? 0
                             let usageCount = usage[category.id] ?? 0
@@ -148,6 +147,7 @@ struct CategoryManageView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .frame(maxWidth: .infinity, alignment: .leading)
 
                     NavigationLink {
                         CategoryTxnListView(
@@ -169,6 +169,7 @@ struct CategoryManageView: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .fixedSize()
                     .accessibilityLabel("查看该分类的条目")
                 }
                 .swipeActions(edge: .trailing) {
