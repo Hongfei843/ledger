@@ -19,10 +19,10 @@ enum Theme {
             let base = UIColor(hexString: hex)
             let dark = traits.userInterfaceStyle == .dark
             // 不论主题色预设是深墨绿还是浅柠檬，都保证与卡片/主卡底对比度 ≥4.5:1：
-            // 浅色按主卡底（0xF0F1EE）校正，比纯白略严格，让强调色放到淡色药丸底上也仍然清楚；
-            // 深色下对卡片底不足就提亮。
+            // 明暗都按主卡底（浅 0xF0F1EE / 深 0x222624）校正，比卡片底更严格——深色主卡比卡片更亮，
+            // 按它提亮后放到卡片和页面底上余量只会更大。
             return base.adjustedForContrast(
-                against: UIColor(hex: dark ? 0x1A1D1C : 0xF0F1EE),
+                against: UIColor(hex: dark ? 0x222624 : 0xF0F1EE),
                 minimumRatio: 4.5,
                 lighter: dark
             )
@@ -37,8 +37,8 @@ enum Theme {
         return Color(uiColor: UIColor { traits in
             let base = UIColor(hexString: hex)
             let dark = traits.userInterfaceStyle == .dark
-            // 与 Theme.accent 使用同一校正基准，否则中明度预设（雾蓝/樱粉/柠檬）的药丸底会被迫推到近白。
-            let reference = UIColor(hex: dark ? 0x1A1D1C : 0xF0F1EE)
+            // 与 Theme.accent 使用同一校正基准（明暗均为主卡底），否则中明度预设（雾蓝/樱粉/柠檬）的药丸底会被迫推到近白。
+            let reference = UIColor(hex: dark ? 0x222624 : 0xF0F1EE)
             let foreground = base.adjustedForContrast(against: reference, minimumRatio: 4.5, lighter: dark)
             var amount: CGFloat = dark ? 0.78 : 0.90
             while amount <= 1 {
