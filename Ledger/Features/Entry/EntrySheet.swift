@@ -239,7 +239,7 @@ struct EntrySheet: View {
     /// 计入未结算的加减：100 + 20 还没按「=」时，保存应当存 120。
     private var effectiveAmountMinor: Int64 {
         if let acc = accumMinor, let op = pendingOp {
-            return applyOperation(op, acc: acc, value: amountMinor)
+            return EntryInputRules.applyOperation(op, acc: acc, value: amountMinor)
         }
         return amountMinor
     }
@@ -1417,7 +1417,7 @@ struct EntrySheet: View {
         let value = amountMinor
         let acc: Int64
         if let existing = accumMinor, let pending = pendingOp {
-            acc = applyOperation(pending, acc: existing, value: value)
+            acc = EntryInputRules.applyOperation(pending, acc: existing, value: value)
         } else {
             acc = value
         }
