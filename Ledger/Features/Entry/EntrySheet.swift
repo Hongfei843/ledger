@@ -3,45 +3,6 @@ import SwiftData
 import PhotosUI
 import UIKit
 
-/// 外部（截图识别 / 快捷指令 / 相册）带进来的预填值
-struct EntrySheetPrefill {
-    var amountMinor: Int64? = nil
-    var payee: String? = nil
-    var note: String? = nil
-    var occurredAt: Date? = nil
-    var accountId: UUID? = nil
-    var hint: String? = nil
-    var detectedBankId: String? = nil
-    var detectedBankName: String? = nil
-    var detectedCardTail: String? = nil
-    var detectedAccountTypeRaw: String? = nil
-}
-
-extension EntrySheetPrefill {
-    init(draft: ScreenshotImportDraft) {
-        let hint: String
-        if draft.amountMinor == nil {
-            hint = "没识别出金额，请手动输入"
-        } else if draft.confidence < 0.6 {
-            hint = "截图识别置信度较低，请核对金额"
-        } else {
-            hint = "已从截图识别，请核对"
-        }
-        self.init(
-            amountMinor: draft.amountMinor,
-            payee: draft.payee,
-            note: nil,
-            occurredAt: nil,
-            accountId: nil,
-            hint: hint,
-            detectedBankId: draft.bankId,
-            detectedBankName: draft.bankName,
-            detectedCardTail: draft.cardTail,
-            detectedAccountTypeRaw: draft.paymentAccountTypeRaw
-        )
-    }
-}
-
 struct EntrySheet: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
@@ -1219,32 +1180,15 @@ struct EntrySheet: View {
     }
 
     static func applyingSubcategory(_ next: String, to raw: String, previous: String?) -> String {
-        // 优先按「本次会话选过的标签」摘：上一版只按名字表摘，
-        // 名字表里没有的（比如从旧数据带过来的）就摘不掉，会一路叠上去。
-        var text = raw
-        if let previous {
-            // 备注里正好只剩这个标签本身时，剥掉就是空字符串。
-            text = text == previous ? "" : removingSubcategory(previous, from: text)
-        } else {
-            text = removingKnownSubcategoryPrefixes(from: text)
-        }
-        if previous == next { return text }
-        return text.isEmpty ? next : "\(next) · \(text)"
+        EntryInputRules.applyingSubcategory(next, to: raw, previous: previous)
     }
 
     static func removingSubcategory(_ name: String, from raw: String) -> String {
-        let prefix = name + " · "
-        return raw.hasPrefix(prefix) ? String(raw.dropFirst(prefix.count)) : raw
+        EntryInputRules.removingSubcategory(name, from: raw)
     }
 
     static func removingKnownSubcategoryPrefixes(from raw: String) -> String {
-        let names = Set(SeedData.subcategoryHints.values.flatMap { $0.map(\.name) })
-        var text = raw
-        while let separator = text.range(of: " · "),
-              names.contains(String(text[text.startIndex..<separator.lowerBound])) {
-            text = String(text[separator.upperBound...])
-        }
-        return text
+        EntryInputRules.removingKnownSubcategoryPrefixes(from: raw)
     }
     /// 快捷日期：今天 / 昨天 / 前天
     private func quickDateChip(_ title: String, daysAgo: Int) -> some View {
@@ -1490,26 +1434,12 @@ struct EntrySheet: View {
             expressionHint = ""
             return
         }
-        let total = applyOperation(op, acc: acc, value: amountMinor)
+        let total = EntryInputRules.applyOperation(op, acc: acc, value: amountMinor)
         accumMinor = nil
         pendingOp = nil
         amountText = Money.rawText(total)
         expressionHint = ""
         Haptics.success()
-    }
-
-    /// 加减运算：溢出时饱和到 Int64 极值，不做 trap。
-    private func applyOperation(_ op: String, acc: Int64, value: Int64) -> Int64 {
-        switch op {
-        case "+":
-            let (sum, overflow) = acc.addingReportingOverflow(value)
-            return overflow ? Int64.max : sum
-        case "-":
-            let (diff, overflow) = acc.subtractingReportingOverflow(value)
-            return overflow ? Int64.min : diff
-        default:
-            return value
-        }
     }
 
     private func save() {
@@ -1695,62 +1625,5 @@ struct EntrySheet: View {
             ocrHint = "已识别：\(Money.format(parsed.amountMinor ?? 0))"
             Haptics.success()
         }
-    }
-}
-
-/// 记账键盘：左侧 3 列数字（含小数点与退格），右侧一列「清空 / + / − / =」。
-/// 加减是为了「午饭 28 + 咖啡 32」这种一次记多笔的日常场景，不必退出去再记一条。
-struct EntryKeypad: View {
-    let onDigit: (String) -> Void
-    let onDot: () -> Void
-    let onBackspace: () -> Void
-    let onClear: () -> Void
-    let onOperator: (String) -> Void
-    let onEquals: () -> Void
-
-    private let digitRows: [[String]] = [
-        ["1", "2", "3"],
-        ["4", "5", "6"],
-        ["7", "8", "9"]
-    ]
-
-    var body: some View {
-        HStack(spacing: Theme.Spacing.s) {
-            VStack(spacing: Theme.Spacing.s) {
-                ForEach(digitRows, id: \.self) { row in
-                    HStack(spacing: Theme.Spacing.s) {
-                        ForEach(row, id: \.self) { key in
-                            keyButton(key) { onDigit(key) }
-                        }
-                    }
-                }
-                HStack(spacing: Theme.Spacing.s) {
-                    keyButton(".") { onDot() }
-                    keyButton("0") { onDigit("0") }
-                    keyButton("⌫") { onBackspace() }
-                }
-            }
-
-            VStack(spacing: Theme.Spacing.s) {
-                keyButton("C", tint: Color.secondary) { onClear() }
-                keyButton("+", tint: Theme.accent) { onOperator("+") }
-                keyButton("−", tint: Theme.accent) { onOperator("-") }
-                keyButton("=", tint: Theme.accent) { onEquals() }
-            }
-            .frame(width: 54)
-        }
-        .padding(.horizontal, Theme.Spacing.l)
-    }
-
-    private func keyButton(_ title: String, tint: Color? = nil, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(Theme.Fonts.keypad)
-                .foregroundStyle(tint ?? .primary)
-                .frame(maxWidth: .infinity)
-                .frame(height: 44)
-                .background(Theme.subtleBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
-        }
-        .buttonStyle(PressableStyle())
     }
 }
