@@ -335,7 +335,7 @@ struct SettingsView: View {
             }
             .cardStyle()
 
-            Text("提醒包含：贷款与信用卡到期、账单日次日登记、每月 1 号对账、每周日备份；全部为本地通知。开启「面容 ID / 密码锁」后，每次从后台回来都需要验证。")
+            Text("提醒包含：贷款与信用卡到期、账单日次日登记、每月 1 号对账、每周日备份，以及报销单里手动设置的「3 天后跟进」；全部为本地通知。开启「面容 ID / 密码锁」后，每次从后台回来都需要验证。")
                 .font(Theme.Fonts.small)
                 .foregroundStyle(Theme.textTertiary)
                 .lineSpacing(2)
