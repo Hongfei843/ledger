@@ -686,7 +686,6 @@ struct EntrySheet: View {
                         .font(Theme.Fonts.footnote)
                         .foregroundStyle(Theme.textSecondary)
                         .lineLimit(1)
-                        .frame(minHeight: 44, alignment: .leading)
                 }
             }
 
