@@ -1,10 +1,10 @@
 import SwiftUI
 import SwiftData
 
-/// 首页「今天」：顶部财务大脑卡（本月结余 + 一句话洞察）+ 四路快速记账 + 待处理（≤3 卡）+ 今日流水。
-/// 右上角齿轮进设置；底部中间 + 打开键盘记账，长按 + 直接语音。
+/// 首页「今天」：财务大脑卡 + 待处理（≤3 卡）+ 今日流水。
+/// 记一笔入口是右下角悬浮按钮：轻点打开记账面板，长按弹出「说一句 / 写一句」菜单；
+/// 截图记账与导入账单收进右上角菜单，占掉原来四个大图标那一行。
 struct TodayHomeView: View {
-    var onOpenSettings: () -> Void
     var onQuickEntry: () -> Void = {}
     var onVoice: () -> Void
     var onText: () -> Void
@@ -13,6 +13,7 @@ struct TodayHomeView: View {
     var onSwitchTab: (LedgerTab) -> Void
 
     @Environment(\.modelContext) private var context
+    @Environment(\.ledgerIsActiveTab) private var isActiveTab
     @Query(sort: \Txn.occurredAt, order: .reverse) private var allTxns: [Txn]
     @Query private var accounts: [Account]
     @Query private var categories: [Category]
@@ -28,6 +29,9 @@ struct TodayHomeView: View {
     @State private var path: [TodayRoute] = []
     /// 忽略某张卡片后 +1，触发重新计算
     @State private var ignoreRevision = 0
+    /// 首页派生数据快照：切 Tab 回来时不重跑 BrainCardEngine / InsightEngine / StatsEngine。
+    @State private var cachedDash: DashboardSnapshot?
+    @State private var cachedKey = ""
 
     private enum TodayRoute: Hashable {
         case transactions, budget, claims, recurring, trash
@@ -50,37 +54,45 @@ struct TodayHomeView: View {
         claims.filter { $0.deletedAt == nil && bookMatches($0.bookId) }
     }
 
-    private var categoriesById: [UUID: Category] {
-        Dictionary(categories.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    /// 首页一次刷新所需的全部派生数据。切 Tab 回来若数据未变，直接读缓存，不重跑引擎。
+    private struct DashboardSnapshot {
+        let cards: [BrainCard]
+        let summary: StatsSummary
+        let insight: Insight?
+        let todayList: [Txn]
+        let monthTxnCount: Int
+        let hasAnyTxn: Bool
+        let trashedCount: Int
+        let categoriesById: [UUID: Category]
     }
 
-    private var accountsById: [UUID: Account] {
-        Dictionary(accounts.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    /// 缓存失效键：任一数据源条数 / updatedAt 戳、账本或忽略操作变化都重算。
+    private var dashboardKey: String {
+        func stamp(_ items: [(UUID, Date)]) -> Double {
+            items.reduce(0.0) { $0 + $1.1.timeIntervalSince1970 }
+        }
+        let txnStamp = stamp(allTxns.map { ($0.id, $0.updatedAt) })
+        let claimStamp = stamp(claims.map { ($0.id, $0.updatedAt) })
+        let accountStamp = stamp(accounts.map { ($0.id, $0.updatedAt) })
+        let categoryStamp = stamp(categories.map { ($0.id, $0.updatedAt) })
+        return "\(currentBookRaw)|\(ignoreRevision)|\(allTxns.count)|\(txnStamp)|\(claims.count)|\(claimStamp)|\(accounts.count)|\(accountStamp)|\(categories.count)|\(categoryStamp)|\(statements.count)|\(loans.count)|\(budgets.count)|\(recurringRules.count)|\(scheduleItems.count)"
     }
 
-    private var monthSummary: StatsSummary {
-        StatsEngine.summary(
-            range: AppCalendar.monthInterval(containing: Date()),
-            caliber: .cashFlow,
-            txns: liveTxns,
-            claims: liveClaims
-        )
-    }
-
-    private var topInsight: Insight? {
-        let scopedCategories = categories.filter { bookMatches($0.bookId) }
-        return InsightEngine.generate(
-            monthAnchor: Date(),
-            txns: liveTxns,
-            categories: scopedCategories,
-            claims: liveClaims,
+    private func makeDashboard() -> DashboardSnapshot {
+        let now = Date()
+        let monthRange = AppCalendar.monthInterval(containing: now)
+        let txns = liveTxns
+        let liveClaimList = liveClaims
+        let scopedCats = categories.filter { bookMatches($0.bookId) }
+        let summary = StatsEngine.summary(range: monthRange, caliber: .cashFlow, txns: txns, claims: liveClaimList)
+        let insight = InsightEngine.generate(
+            monthAnchor: now,
+            txns: txns,
+            categories: scopedCats,
+            claims: liveClaimList,
             limit: 1
         ).first
-    }
-
-    private var brainCards: [BrainCard] {
-        _ = ignoreRevision
-        return BrainCardEngine.make(
+        let cards = BrainCardEngine.make(
             txns: allTxns,
             accounts: accounts,
             categories: categories,
@@ -94,40 +106,66 @@ struct TodayHomeView: View {
             ignored: BrainCardIgnoreStore.ignoredKeys(),
             limit: 3
         )
+        let calendar = AppCalendar.gregorian
+        let today = txns.filter { calendar.isDateInToday($0.occurredAt) }
+        let monthCount = txns.filter { monthRange.contains($0.occurredAt) }.count
+        let trashed = allTxns.filter { $0.deletedAt != nil && bookMatches($0.bookId) }.count
+        return DashboardSnapshot(
+            cards: cards,
+            summary: summary,
+            insight: insight,
+            todayList: today,
+            monthTxnCount: monthCount,
+            hasAnyTxn: !txns.isEmpty,
+            trashedCount: trashed,
+            categoriesById: Dictionary(categories.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        )
     }
 
-    private var todayTxns: [Txn] {
-        let calendar = AppCalendar.gregorian
-        return liveTxns.filter { calendar.isDateInToday($0.occurredAt) }
+    private var dashboardTaskID: String {
+        isActiveTab ? "active|\(dashboardKey)" : "hidden"
     }
 
     var body: some View {
-        // 每次刷新只算一遍：大脑卡与今日流水在子视图里会被多处引用，
-        // 若直接读计算属性会在同一次 body 求值里重复扫描全量流水。
-        let cards = brainCards
-        let todayList = todayTxns
+        let dash = cachedDash ?? makeDashboard()
         return NavigationStack(path: $path) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: Theme.Spacing.l) {
-                    topBar(greeting: greetingSubtitle(todayCount: todayList.count))
-                    heroCard
-                    quickGrid
-                    if !cards.isEmpty {
-                        pendingSection(cards)
+            ZStack(alignment: .bottomTrailing) {
+                VStack(spacing: 0) {
+                    // 顶栏固定在状态栏下方，滚动内容不会再钻到时间和电池图标下面。
+                    topBar(greeting: greetingSubtitle(todayCount: dash.todayList.count))
+                        .padding(.horizontal, Theme.Spacing.l)
+                        .padding(.top, Theme.Spacing.xs)
+                        .padding(.bottom, Theme.Spacing.xs)
+
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: Theme.Spacing.l) {
+                            heroCard(dash)
+                            if !dash.cards.isEmpty {
+                                pendingSection(dash.cards)
+                            }
+                            todaySection(dash.todayList, dash: dash)
+                            historyLinks(trashedCount: dash.trashedCount)
+                        }
+                        .padding(.horizontal, Theme.Spacing.l)
+                        .padding(.top, Theme.Spacing.xs)
+                        .padding(.bottom, 96)
                     }
-                    todaySection(todayList)
-                    historyLinks
                 }
-                .padding(.horizontal, Theme.Spacing.l)
-                .padding(.top, Theme.Spacing.s)
-                .padding(.bottom, Theme.Spacing.l)
+                .background(Theme.pageBackground.ignoresSafeArea())
+
+                entryFAB
             }
-            .background(Theme.pageBackground)
-            .ledgerTabBarClearance()
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: TodayRoute.self) { route in
                 destination(for: route)
             }
+        }
+        .task(id: dashboardTaskID) {
+            guard isActiveTab else { return }
+            let key = dashboardKey
+            guard cachedDash == nil || cachedKey != key else { return }
+            cachedDash = makeDashboard()
+            cachedKey = key
         }
     }
 
@@ -138,11 +176,64 @@ struct TodayHomeView: View {
             DateFormatter.ledgerTodayHeading.string(from: Date()),
             subtitle: greeting
         ) {
-            LedgerIconButton(systemName: "gearshape", label: "设置") {
-                Haptics.tap()
-                onOpenSettings()
+            Menu {
+                Button {
+                    Haptics.tap()
+                    onScreenshot()
+                } label: {
+                    Label("截图记账", systemImage: "text.viewfinder")
+                }
+                Button {
+                    Haptics.tap()
+                    onImport()
+                } label: {
+                    Label("导入账单", systemImage: "tray.and.arrow.down")
+                }
+            } label: {
+                Image(systemName: "tray.and.arrow.down")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    .frame(width: 44, height: 44)
+                    .background(Theme.controlBackground, in: Circle())
+                    .overlay(Circle().strokeBorder(Theme.divider.opacity(0.9), lineWidth: 0.5))
+                    .contentShape(Circle())
             }
+            .accessibilityLabel("导入与截图")
+            .accessibilityHint("截图记账或导入账单")
         }
+    }
+
+    /// 首页右下角悬浮记一笔：轻点直达键盘记账，长按弹出语音 / 文字入口。
+    private var entryFAB: some View {
+        Menu {
+            Button {
+                Haptics.tap()
+                onVoice()
+            } label: {
+                Label("说一句", systemImage: "mic")
+            }
+            Button {
+                Haptics.tap()
+                onText()
+            } label: {
+                Label("写一句", systemImage: "text.cursor")
+            }
+        } label: {
+            Image(systemName: "plus")
+                .font(.system(size: 22, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 56, height: 56)
+                .background(Theme.accentSolid, in: Circle())
+                .shadow(color: Color.black.opacity(0.16), radius: 10, x: 0, y: 4)
+                .contentShape(Circle())
+        } primaryAction: {
+            Haptics.tap()
+            onQuickEntry()
+        }
+        .padding(.trailing, Theme.Spacing.l)
+        .padding(.bottom, Theme.Spacing.l)
+        .accessibilityLabel("记一笔")
+        .accessibilityHint("轻点打开记账面板；长按选择说一句或写一句")
     }
 
     private func greetingSubtitle(todayCount: Int) -> String {
@@ -156,10 +247,8 @@ struct TodayHomeView: View {
 
     // MARK: - 财务大脑卡
 
-    private var heroCard: some View {
-        // 一次求值内复用，避免余额 / 收入 / 支出 / 洞察各重算一遍全量统计。
-        let summary = monthSummary
-        let insight = topInsight
+    private func heroCard(_ dash: DashboardSnapshot) -> some View {
+        let summary = dash.summary
         return HeroCard {
             VStack(alignment: .leading, spacing: Theme.Spacing.m) {
                 HeroCardHeader(eyebrow: monthTitle, trailing: "本月结余")
@@ -172,11 +261,11 @@ struct TodayHomeView: View {
                     .fill(Theme.divider)
                     .frame(height: 0.5)
                 HStack(alignment: .top, spacing: Theme.Spacing.s) {
-                    Image(systemName: insight?.symbol ?? "sparkles")
+                    Image(systemName: dash.insight?.symbol ?? "sparkles")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(Theme.accent)
                         .frame(width: 18)
-                    Text(insightLine(insight, summary: summary))
+                    Text(insightLine(dash))
                         .font(Theme.Fonts.callout)
                         .foregroundStyle(.primary)
                         .lineLimit(3)
@@ -194,60 +283,22 @@ struct TodayHomeView: View {
         return "\(comps.year ?? 0) 年 \(comps.month ?? 0) 月"
     }
 
-    private func insightLine(_ insight: Insight?, summary: StatsSummary) -> String {
-        if let insight {
+    private func insightLine(_ dash: DashboardSnapshot) -> String {
+        if let insight = dash.insight {
             return "\(insight.title)。\(insight.detail)"
         }
-        if liveTxns.isEmpty {
-            return "还没有流水，从上面记下第一笔。"
+        if !dash.hasAnyTxn {
+            return "还没有流水，点右下角加号记下第一笔。"
         }
-        let count = monthTxnCount
+        let summary = dash.summary
         if summary.incomeMinor > 0 {
             let rate = Int((Double(summary.balanceMinor) / Double(summary.incomeMinor) * 100).rounded())
-            return "本月已记 \(count) 笔，结余率 \(rate)%。"
+            return "本月已记 \(dash.monthTxnCount) 笔，结余率 \(rate)%。"
         }
-        return "本月已记 \(count) 笔，支出 \(Money.format(summary.expenseMinor))。"
-    }
-
-    private var monthTxnCount: Int {
-        let range = AppCalendar.monthInterval(containing: Date())
-        return liveTxns.filter { range.contains($0.occurredAt) }.count
-    }
-
-    // MARK: - 四路快速记账
-
-    private var quickGrid: some View {
-        HStack(spacing: 0) {
-            quickButton("说一句", "mic", action: onVoice)
-            quickButton("一句话", "text.cursor", action: onText)
-            quickButton("截图", "photo.on.rectangle", action: onScreenshot)
-            quickButton("导入", "tray.and.arrow.down", action: onImport)
+        if summary.expenseMinor > 0 {
+            return "本月已记 \(dash.monthTxnCount) 笔，继续记满几笔后这里会给出消费趋势。"
         }
-        .padding(.vertical, Theme.Spacing.s)
-        .cardStyle()
-    }
-
-    private func quickButton(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
-        Button {
-            Haptics.tap()
-            action()
-        } label: {
-            VStack(spacing: 6) {
-                Image(systemName: symbol)
-                    .font(.system(size: 19, weight: .medium))
-                    .foregroundStyle(Theme.accent)
-                    .frame(height: 24)
-                Text(title)
-                    .font(Theme.Fonts.smallStrong)
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-            }
-            .frame(maxWidth: .infinity)
-            .frame(minHeight: 56)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(PressableStyle())
-        .accessibilityLabel(title)
+        return "本月已记 \(dash.monthTxnCount) 笔，点右下角加号记一笔就能看到洞察。"
     }
 
     // MARK: - 待处理（≤3 卡）
@@ -346,7 +397,7 @@ struct TodayHomeView: View {
 
     // MARK: - 今日流水
 
-    private func todaySection(_ txns: [Txn]) -> some View {
+    private func todaySection(_ txns: [Txn], dash: DashboardSnapshot) -> some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s) {
             LedgerSectionHeader(
                 title: "今天",
@@ -359,30 +410,12 @@ struct TodayHomeView: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("今天还没有记账")
                             .font(Theme.Fonts.rowTitleStrong)
-                        Text("用下方 + 记一笔，或说一句、截个图。")
+                        Text("点右下角 + 记一笔；长按 + 可说一句或写一句。")
                             .font(Theme.Fonts.footnote)
                             .foregroundStyle(Theme.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    Spacer(minLength: Theme.Spacing.s)
-                    Button {
-                        Haptics.tap()
-                        onQuickEntry()
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "plus")
-                                .font(.system(size: 12, weight: .bold))
-                            Text("记一笔")
-                                .font(Theme.Fonts.footnoteStrong)
-                        }
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, Theme.Spacing.m)
-                        .frame(minHeight: 44)
-                        .background(Theme.accentSolid, in: Capsule())
-                    }
-                    .buttonStyle(PressableStyle())
-                    .accessibilityLabel("记一笔")
-                    .accessibilityHint("打开记账面板")
+                    Spacer(minLength: 0)
                 }
                 .padding(Theme.Spacing.l)
                 .cardStyle()
@@ -392,7 +425,7 @@ struct TodayHomeView: View {
                         Button {
                             path.append(.txn(txn.id))
                         } label: {
-                            txnRow(txn)
+                            txnRow(txn, categoriesById: dash.categoriesById)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(PressableStyle())
@@ -422,7 +455,7 @@ struct TodayHomeView: View {
         return "共 \(txns.count) 笔 · 支出 \(Money.format(expense))"
     }
 
-    private func txnRow(_ txn: Txn) -> some View {
+    private func txnRow(_ txn: Txn, categoriesById: [UUID: Category]) -> some View {
         let category = txn.categoryId.flatMap { categoriesById[$0] }
         let isIncome = txn.type == .income
         let subtitleParts = [txn.payee, txn.note].compactMap { $0 }.filter { !$0.isEmpty }
@@ -453,9 +486,8 @@ struct TodayHomeView: View {
     // MARK: - 全部流水 / 回收站
 
     /// 把「全部流水」和「回收站」收进同一张卡片，少两个各自带边框的孤立按钮。
-    private var historyLinks: some View {
-        let trashedCount = allTxns.filter { $0.deletedAt != nil && bookMatches($0.bookId) }.count
-        return VStack(spacing: 0) {
+    private func historyLinks(trashedCount: Int) -> some View {
+        VStack(spacing: 0) {
             Button {
                 path.append(.transactions)
             } label: {
@@ -511,19 +543,22 @@ struct TodayHomeView: View {
 
     @ViewBuilder
     private func destination(for route: TodayRoute) -> some View {
-        switch route {
-        case .transactions: TransactionListView()
-        case .budget: BudgetView()
-        case .claims: ClaimListView()
-        case .recurring: RecurringListView()
-        case .trash: TrashView()
-        case .txn(let id):
-            if let txn = allTxns.first(where: { $0.id == id && $0.deletedAt == nil }) {
-                TxnDetailView(txn: txn)
-            } else {
-                ContentUnavailableView("这笔流水已不存在", systemImage: "doc.questionmark", description: Text("可能已被删除，返回首页刷新即可。"))
+        Group {
+            switch route {
+            case .transactions: TransactionListView()
+            case .budget: BudgetView()
+            case .claims: ClaimListView()
+            case .recurring: RecurringListView()
+            case .trash: TrashView()
+            case .txn(let id):
+                if let txn = allTxns.first(where: { $0.id == id && $0.deletedAt == nil }) {
+                    TxnDetailView(txn: txn)
+                } else {
+                    ContentUnavailableView("这笔流水已不存在", systemImage: "doc.questionmark", description: Text("可能已被删除，返回首页刷新即可。"))
+                }
             }
         }
+        .hidesLedgerTabBarOnPush()
     }
 }
 

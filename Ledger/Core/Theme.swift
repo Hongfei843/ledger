@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import Combine
 
 /// 视觉 token：颜色、间距、圆角、字号。新代码与改动页优先引用这里的值，避免再散写系统蓝 / 9pt / 临时圆角。
 enum Theme {
@@ -366,9 +367,17 @@ extension View {
     }
 
     /// 列表页统一避让底部 Tab 栏。
-    /// RootTabView 的 `safeAreaInset` 已经把栏高算进安全区，这里只留 8pt 呼吸，避免双层留白。
+    /// 真机实测：push 到二级页后外层 `safeAreaInset` 的底栏高度并不会可靠地传进 `List`，
+    /// 只补 8pt 会让最后一行/删除按钮压在 Tab 栏下面。这里显式补足 Tab 栏高度 + 8pt 呼吸；
+    /// 常驻 Tab 根页已各自用 112pt 底部留白（含悬浮按钮），不依赖这个方法。
     func ledgerTabBarClearance() -> some View {
-        safeAreaPadding(.bottom, Theme.Spacing.s)
+        safeAreaPadding(.bottom, Theme.Layout.tabBarHeight + Theme.Spacing.s)
+    }
+
+    /// 二级列表页统一左右页边距为 16pt，和今天/统计/资产的卡片左右缘对齐
+    ///（系统 insetGrouped 默认约 19.5pt，真机对照会明显宽出一截）。
+    func ledgerListMargins() -> some View {
+        contentMargins(.horizontal, Theme.Spacing.l, for: .scrollContent)
     }
 }
 
@@ -661,5 +670,82 @@ private struct ToolbarCapsuleLabel: ViewModifier {
         content
             .frame(minWidth: 44, minHeight: 44)
             .contentShape(Rectangle())
+    }
+}
+
+// MARK: - 二级页隐藏底部 Tab 栏
+
+/// 按 Tab 维度记录「当前栈里压了几层二级页」。
+/// 自定义底栏挂在 RootTabView 的 safeAreaInset 上，系统不会像 TabView 那样在 push 时自动收起；
+/// 二级页出现时把对应 Tab 的底栏收起，返回根页后恢复，既多出 60pt 内容空间，也避免底部误触切 Tab。
+/// 每个 Tab 独立计数：在「今天」里进了详情后切到「洞察」，洞察根页的底栏仍然正常显示。
+final class LedgerTabBarState: ObservableObject {
+    @Published private(set) var hiddenTabs: Set<LedgerTab> = []
+    private var depth: [LedgerTab: Int] = [:]
+
+    func enter(_ tab: LedgerTab) {
+        let next = (depth[tab] ?? 0) + 1
+        depth[tab] = next
+        if next == 1, !hiddenTabs.contains(tab) {
+            hiddenTabs.insert(tab)
+        }
+    }
+
+    func leave(_ tab: LedgerTab) {
+        let next = max(0, (depth[tab] ?? 1) - 1)
+        depth[tab] = next
+        if next == 0, hiddenTabs.contains(tab) {
+            hiddenTabs.remove(tab)
+        }
+    }
+}
+
+private struct LedgerTabBarStateKey: EnvironmentKey {
+    static let defaultValue: LedgerTabBarState? = nil
+}
+
+private struct LedgerOwnerTabKey: EnvironmentKey {
+    static let defaultValue: LedgerTab = .today
+}
+
+private struct LedgerIsActiveTabKey: EnvironmentKey {
+    static let defaultValue: Bool = true
+}
+
+extension EnvironmentValues {
+    /// 当前 Tab 是否在前台显示：隐藏层（opacity 0）里的 @Query 仍会触发 body，
+    /// 各 Tab 根页据此跳过重型派生计算，切回时再补算。
+    var ledgerIsActiveTab: Bool {
+        get { self[LedgerIsActiveTabKey.self] }
+        set { self[LedgerIsActiveTabKey.self] = newValue }
+    }
+    /// 由 RootTabView 注入；截图测试 / 预览里没有注入时为 nil，修饰器自动变成空操作。
+    var ledgerTabBarState: LedgerTabBarState? {
+        get { self[LedgerTabBarStateKey.self] }
+        set { self[LedgerTabBarStateKey.self] = newValue }
+    }
+
+    /// 当前视图树属于哪个 Tab，二级页收起底栏时用它定位计数。
+    var ledgerOwnerTab: LedgerTab {
+        get { self[LedgerOwnerTabKey.self] }
+        set { self[LedgerOwnerTabKey.self] = newValue }
+    }
+}
+
+private struct LedgerTabBarHider: ViewModifier {
+    @Environment(\.ledgerTabBarState) private var state
+    @Environment(\.ledgerOwnerTab) private var owner
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { state?.enter(owner) }
+            .onDisappear { state?.leave(owner) }
+    }
+}
+
+extension View {
+    /// 贴在 push 进入的二级页根视图上：页面显示期间收起根 Tab 栏，返回后恢复。
+    func hidesLedgerTabBarOnPush() -> some View {
+        modifier(LedgerTabBarHider())
     }
 }

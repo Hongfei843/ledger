@@ -49,39 +49,47 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: Theme.Spacing.xl) {
-                    settingsHeader
-                    brandRow
+            VStack(spacing: 0) {
+                // 顶栏固定在状态栏下方：常驻 Tab 页滚动后内容不再钻到状态栏下面。
+                settingsHeader
+                    .padding(.horizontal, Theme.Spacing.l)
+                    .padding(.top, Theme.Spacing.xs)
+                    .padding(.bottom, Theme.Spacing.xs)
 
-                    gridSection("记账与预算", columns: 5) {
-                        settingsTile("账本管理", systemImage: "books.vertical") { BookManageView() }
-                        settingsTile("分类管理", systemImage: "square.grid.2x2") { CategoryManageView() }
-                        settingsTile("常用组合", systemImage: "bolt") { QuickTemplateListView() }
-                        settingsTile("周期记账", systemImage: "repeat") { RecurringListView() }
-                        settingsTile("预算", systemImage: "gauge.with.dots.needle.50percent") { BudgetView() }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: Theme.Spacing.xl) {
+                        brandRow
+
+                        gridSection("记账与预算", columns: 5) {
+                            settingsTile("账本管理", systemImage: "books.vertical") { BookManageView() }
+                            settingsTile("分类管理", systemImage: "square.grid.2x2") { CategoryManageView() }
+                            settingsTile("常用组合", systemImage: "bolt") { QuickTemplateListView() }
+                            settingsTile("周期记账", systemImage: "repeat") { RecurringListView() }
+                            settingsTile("预算", systemImage: "gauge.with.dots.needle.50percent") { BudgetView() }
+                        }
+
+                        gridSection("导入与核对", columns: 3) {
+                            settingsTile("截图记账", systemImage: "text.viewfinder") { ScreenshotGuideView() }
+                            settingsTile("导入账单", systemImage: "square.and.arrow.down") { ImportView() }
+                            settingsTile("账单比对", systemImage: "checklist") { BillCompareView() }
+                        }
+
+                        gridSection("资产与计划", columns: 3) {
+                            settingsTile("资金计划", systemImage: "calendar") { CashFlowPlanView() }
+                            settingsTile("对账", systemImage: "checkmark.circle") { ReconciliationView() }
+                            settingsTile("借入借出", systemImage: "arrow.left.arrow.right") { DebtListView() }
+                        }
+
+                        dataSection
+                        preferencesSection
+                        maintenanceSection
+                        aboutSection
                     }
-
-                    gridSection("导入与核对", columns: 3) {
-                        settingsTile("截图记账", systemImage: "text.viewfinder") { ScreenshotGuideView() }
-                        settingsTile("导入账单", systemImage: "square.and.arrow.down") { ImportView() }
-                        settingsTile("账单比对", systemImage: "checklist") { BillCompareView() }
-                    }
-
-                    gridSection("资产与计划", columns: 3) {
-                        settingsTile("资金计划", systemImage: "calendar") { CashFlowPlanView() }
-                        settingsTile("对账", systemImage: "checkmark.circle") { ReconciliationView() }
-                        settingsTile("借入借出", systemImage: "arrow.left.arrow.right") { DebtListView() }
-                    }
-
-                    dataSection
-                    preferencesSection
-                    maintenanceSection
-                    aboutSection
+                    .padding(.horizontal, Theme.Spacing.l)
+                    .padding(.top, Theme.Spacing.s)
+                    // 常驻 Tab 页：给底部 Tab 栏和悬浮按钮留足空间，最后一张卡不被压住。
+                    .padding(.bottom, 112)
                 }
-                .padding(.horizontal, Theme.Spacing.l)
-                .padding(.top, Theme.Spacing.s)
-                .padding(.bottom, Theme.Spacing.xxl)
             }
             .background { Theme.pageBackground.ignoresSafeArea() }
             .navigationTitle("设置")
@@ -159,6 +167,7 @@ struct SettingsView: View {
     ) -> some View {
         NavigationLink {
             destination()
+                .hidesLedgerTabBarOnPush()
         } label: {
             VStack(spacing: 6) {
                 Image(systemName: systemImage)
@@ -368,6 +377,7 @@ struct SettingsView: View {
                 .padding(.leading, Theme.Spacing.xs)
             NavigationLink {
                 ResetDataView()
+                    .hidesLedgerTabBarOnPush()
             } label: {
                 HStack(spacing: Theme.Spacing.m) {
                     Image(systemName: "arrow.counterclockwise")

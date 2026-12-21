@@ -30,60 +30,99 @@ struct YearOverviewView: View {
 
     private var interval: DateInterval { StatsEngine.yearInterval(year) }
 
-    private var summary: StatsSummary {
-        StatsEngine.summary(range: interval, caliber: .cashFlow, txns: liveTxns, claims: liveClaims)
+    private struct YearSnapshot {
+        let summary: StatsSummary
+        let lastYearSummary: StatsSummary
+        let comparisonText: String
+        let monthly: [MonthBucket]
+        let topCategories: [CategorySlice]
+        let busiestMonth: MonthBucket?
     }
 
-    private var lastYearSummary: StatsSummary {
-        StatsEngine.summary(
+    private final class YearSnapBox {
+        var value: YearSnapshot?
+    }
+
+    @State private var snapBox = YearSnapBox()
+    @State private var cachedKey = ""
+    @Environment(\.ledgerIsActiveTab) private var isActiveTab
+
+    /// 一次算完整年所有派生数据：body 里多处访问 summary / monthly / topCategories 都读同一份快照，
+    /// 不再每访问一个属性就重跑一遍 StatsEngine。
+    private var snap: YearSnapshot {
+        if let cached = snapBox.value { return cached }
+        let fresh = makeSnapshot()
+        snapBox.value = fresh
+        return fresh
+    }
+
+    private func makeSnapshot() -> YearSnapshot {
+        let txns = liveTxns
+        let claimList = liveClaims
+        let cats = liveCategories
+        let current = StatsEngine.summary(range: interval, caliber: .cashFlow, txns: txns, claims: claimList)
+        let previous = StatsEngine.summary(
             range: StatsEngine.yearInterval(year - 1),
             caliber: .cashFlow,
-            txns: liveTxns,
-            claims: liveClaims
+            txns: txns,
+            claims: claimList
         )
-    }
-
-    /// 与去年同期的对比文案：没有去年数据就说没有，说得出数就算百分比。
-    private var comparisonText: String {
-        let previous = lastYearSummary.expenseMinor
-        guard previous > 0 else {
-            return "\(year - 1) 年没有支出记录"
+        let comparison: String
+        if previous.expenseMinor > 0 {
+            let ratio = Double(current.expenseMinor - previous.expenseMinor) / Double(previous.expenseMinor) * 100
+            comparison = String(format: "对比 %d 年 %+.0f%%", year - 1, ratio)
+        } else {
+            comparison = "\(year - 1) 年没有支出记录"
         }
-        let ratio = Double(summary.expenseMinor - previous) / Double(previous) * 100
-        return String(format: "对比 %d 年 %+.0f%%", year - 1, ratio)
-    }
-
-    /// 1–12 月各一笔支出，用来画柱状图。
-    private var monthly: [MonthBucket] {
         let calendar = AppCalendar.gregorian
         let endingAt = calendar.date(from: DateComponents(year: year, month: 12, day: 1)) ?? Date()
-        return StatsEngine.byMonth(
+        let months = StatsEngine.byMonth(
             months: 12,
             endingAt: endingAt,
-            txns: liveTxns,
-            claims: liveClaims,
+            txns: txns,
+            claims: claimList,
             caliber: .cashFlow
         )
-    }
-
-    private var topCategories: [CategorySlice] {
-        Array(
+        let top = Array(
             StatsEngine.byCategory(
                 range: interval,
                 caliber: .cashFlow,
-                txns: liveTxns,
-                claims: liveClaims,
-                categories: liveCategories
+                txns: txns,
+                claims: claimList,
+                categories: cats
             )
             .filter { $0.amountMinor > 0 }
             .sorted { $0.amountMinor > $1.amountMinor }
             .prefix(5)
         )
+        let busiest = months.max { $0.expenseMinor < $1.expenseMinor }.flatMap { $0.expenseMinor > 0 ? $0 : nil }
+        return YearSnapshot(
+            summary: current,
+            lastYearSummary: previous,
+            comparisonText: comparison,
+            monthly: months,
+            topCategories: top,
+            busiestMonth: busiest
+        )
     }
 
-    private var busiestMonth: MonthBucket? {
-        monthly.max { $0.expenseMinor < $1.expenseMinor }.flatMap { $0.expenseMinor > 0 ? $0 : nil }
+    private var snapshotKey: String {
+        let txnStamp = allTxns.reduce(0.0) { $0 + $1.updatedAt.timeIntervalSince1970 }
+        let claimStamp = claims.reduce(0.0) { $0 + $1.updatedAt.timeIntervalSince1970 }
+        let categoryStamp = categories.reduce(0.0) { $0 + $1.updatedAt.timeIntervalSince1970 }
+        return "\(year)|\(currentBookRaw)|\(allTxns.count)|\(txnStamp)|\(claims.count)|\(claimStamp)|\(categories.count)|\(categoryStamp)"
     }
+
+    private var snapshotTaskID: String {
+        isActiveTab ? "active|\(snapshotKey)" : "hidden"
+    }
+
+    private var summary: StatsSummary { snap.summary }
+    private var lastYearSummary: StatsSummary { snap.lastYearSummary }
+    private var comparisonText: String { snap.comparisonText }
+    private var monthly: [MonthBucket] { snap.monthly }
+    private var topCategories: [CategorySlice] { snap.topCategories }
+    private var busiestMonth: MonthBucket? { snap.busiestMonth }
 
     var body: some View {
         ScrollView {
@@ -113,6 +152,13 @@ struct YearOverviewView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: year) { _, _ in
             pickedMonth = nil
+        }
+        .task(id: snapshotTaskID) {
+            guard isActiveTab else { return }
+            let key = snapshotKey
+            guard snapBox.value == nil || cachedKey != key else { return }
+            snapBox.value = makeSnapshot()
+            cachedKey = key
         }
     }
 

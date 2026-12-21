@@ -128,6 +128,7 @@ struct TxnDetailView: View {
             }
         }
         .scrollContentBackground(.hidden)
+        .ledgerListMargins()
         .background(Theme.pageBackground)
         .ledgerTabBarClearance()
         .navigationTitle("记录详情")
@@ -170,6 +171,12 @@ struct TxnDetailView: View {
                     Text(accountLine)
                         .font(.caption2)
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.82)
+                    Text(DateFormatter.ledgerDateTime.string(from: txn.occurredAt))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
 
                 Spacer()
@@ -204,7 +211,6 @@ struct TxnDetailView: View {
         if let counterAccount {
             parts.append("→ \(counterAccount.name)")
         }
-        parts.append(DateFormatter.ledgerDateTime.string(from: txn.occurredAt))
         return parts.joined(separator: " · ")
     }
 

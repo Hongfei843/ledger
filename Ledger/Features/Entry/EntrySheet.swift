@@ -83,8 +83,9 @@ struct EntrySheet: View {
     @State private var saveError: String?
     @State private var showAddAccount = false
     @State private var showAccountPicker = false
+    @State private var showCategoryPicker = false
+    @State private var accountSearch = ""
     @State private var accountUsage: [UUID: Int] = [:]
-    @State private var balanceCache: [UUID: Int64] = [:]
     @State private var showAddDetectedAccount = false
     @AppStorage(BookScope.key) private var currentBookRaw = ""
 
@@ -248,11 +249,18 @@ struct EntrySheet: View {
         let kind: CategoryKind = selectedType == .income ? .income : .expense
         let counts = usageCounts
         return categories
-            .filter { $0.deletedAt == nil && !$0.isArchived && $0.kind == kind && bookMatches($0.bookId) }
+            .filter {
+                $0.deletedAt == nil && !$0.isArchived && $0.kind == kind && bookMatches($0.bookId)
+                    // 「转账」是顶部类型切换，不是消费分类；留在分类网格里容易让人误以为转账还要选分类。
+                    && $0.name != "转账"
+            }
             .sorted { lhs, rhs in
                 let left = counts[lhs.id] ?? 0
                 let right = counts[rhs.id] ?? 0
                 if left != right { return left > right }
+                // 兜底项「其他」在同样没被用过时沉底，把常用消费分类让到前面。
+                if lhs.name == "其他" { return false }
+                if rhs.name == "其他" { return true }
                 return lhs.sortOrder < rhs.sortOrder
             }
     }
@@ -281,7 +289,17 @@ struct EntrySheet: View {
         "\(selectedAccountName) · \(DateFormatter.ledgerShort.string(from: occurredAt))"
     }
 
-    /// 账户选择面板：代替横滑胶囊条，所有账户一屏列清，点一下即选。
+    /// 账户弹层里按关键词过滤后的结果；空搜索返回全部（仍按使用频率排序）。
+    private var pickerAccounts: [Account] {
+        let keyword = accountSearch.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !keyword.isEmpty else { return filteredAccounts }
+        return filteredAccounts.filter {
+            $0.displayName.localizedCaseInsensitiveContains(keyword)
+                || $0.type.displayName.localizedCaseInsensitiveContains(keyword)
+        }
+    }
+
+    /// 账户选择面板：大高度一次看全，按使用频率排序（最常用的排最前），支持搜索，点一下即选。
     private var accountPickerSheet: some View {
         NavigationStack {
             VStack(spacing: 0) {
@@ -296,46 +314,144 @@ struct EntrySheet: View {
                 .padding(.horizontal, Theme.Spacing.l)
                 .frame(height: 56)
 
-                List {
-                    ForEach(filteredAccounts, id: \.id) { account in
+                HStack(spacing: Theme.Spacing.s) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(Theme.textTertiary)
+                    TextField("搜索账户", text: $accountSearch)
+                        .font(Theme.Fonts.body)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    if !accountSearch.isEmpty {
                         Button {
-                            selectedAccountId = account.id
-                            showAccountPicker = false
-                            Haptics.selection()
+                            accountSearch = ""
                         } label: {
-                            HStack(spacing: Theme.Spacing.m) {
-                                BankMarkView(
-                                    bankId: account.bankId,
-                                    fallbackEmoji: account.iconEmoji,
-                                    fallbackColorHex: account.colorHex,
-                                    accountType: account.type,
-                                    size: 36
-                                )
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(account.displayName)
-                                        .font(Theme.Fonts.body)
-                                        .foregroundStyle(.primary)
-                                        .lineLimit(1)
-                                    Text(account.type.displayName)
-                                        .font(Theme.Fonts.small)
-                                        .foregroundStyle(Theme.textSecondary)
-                                }
-                                Spacer(minLength: Theme.Spacing.s)
-                                if selectedAccountId == account.id {
-                                    Image(systemName: "checkmark")
-                                        .font(.system(size: 15, weight: .semibold))
-                                        .foregroundStyle(Theme.accent)
-                                }
-                            }
-                            .frame(minHeight: 48)
-                            .contentShape(Rectangle())
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 15))
+                                .foregroundStyle(Theme.textTertiary)
+                                .frame(width: 32, height: 32)
                         }
                         .buttonStyle(.plain)
-                        .listRowBackground(Theme.cardBackground)
+                        .accessibilityLabel("清空搜索")
                     }
                 }
-                .listStyle(.insetGrouped)
-                .scrollContentBackground(.hidden)
+                .padding(.horizontal, Theme.Spacing.m)
+                .frame(height: 44)
+                .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                        .strokeBorder(Theme.divider.opacity(0.8), lineWidth: 0.5)
+                )
+                .padding(.horizontal, Theme.Spacing.l)
+                .padding(.bottom, Theme.Spacing.s)
+
+                ScrollView {
+                    VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+                        if pickerAccounts.isEmpty {
+                            Text("没有匹配的账户")
+                                .font(Theme.Fonts.footnote)
+                                .foregroundStyle(Theme.textSecondary)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, Theme.Spacing.xxl)
+                        } else {
+                            Text("按使用频率排序，点一下即选")
+                                .font(Theme.Fonts.small)
+                                .foregroundStyle(Theme.textSecondary)
+                                .padding(.horizontal, Theme.Spacing.xs)
+
+                            VStack(spacing: 0) {
+                                ForEach(Array(pickerAccounts.enumerated()), id: \.element.id) { index, account in
+                                    Button {
+                                        selectedAccountId = account.id
+                                        showAccountPicker = false
+                                        Haptics.selection()
+                                    } label: {
+                                        accountPickerRow(account)
+                                    }
+                                    .buttonStyle(PressableStyle())
+                                    if index < pickerAccounts.count - 1 {
+                                        Divider()
+                                            .padding(.leading, 60)
+                                            .padding(.trailing, Theme.Spacing.m)
+                                    }
+                                }
+                            }
+                            .cardStyle()
+                        }
+                    }
+                    .padding(.horizontal, Theme.Spacing.l)
+                    .padding(.top, Theme.Spacing.xs)
+                    .padding(.bottom, Theme.Spacing.xxl + Theme.Spacing.l)
+                }
+                .scrollDismissesKeyboard(.interactively)
+            }
+            .background { Theme.pageBackground.ignoresSafeArea() }
+            .toolbar(.hidden, for: .navigationBar)
+        }
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private func accountPickerRow(_ account: Account) -> some View {
+        let selected = selectedAccountId == account.id
+        return HStack(spacing: Theme.Spacing.m) {
+            BankMarkView(
+                bankId: account.bankId,
+                fallbackEmoji: account.iconEmoji,
+                fallbackColorHex: account.colorHex,
+                accountType: account.type,
+                size: 36
+            )
+            VStack(alignment: .leading, spacing: 2) {
+                Text(account.displayName)
+                    .font(selected ? Theme.Fonts.rowTitleStrong : Theme.Fonts.body)
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                if let sub = account.typeSubtitle {
+                    Text(sub)
+                        .font(Theme.Fonts.small)
+                        .foregroundStyle(Theme.textSecondary)
+                        .lineLimit(1)
+                }
+            }
+            Spacer(minLength: Theme.Spacing.s)
+            if selected {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(Theme.accent)
+            }
+        }
+        .padding(.horizontal, Theme.Spacing.m)
+        .frame(minHeight: 56)
+        .background(selected ? Theme.accentSoft : Color.clear)
+        .contentShape(Rectangle())
+    }
+
+    /// 分类选择面板：所有分类一格不挤地铺开，选完自动收起；记一笔主界面只展示常用一行，不再出现被截断的半排图标。
+    private var categoryPickerSheet: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                HStack(spacing: Theme.Spacing.m) {
+                    Text("选择分类")
+                        .font(Theme.Fonts.sectionTitle)
+                    Spacer()
+                    LedgerIconButton(systemName: "xmark", label: "关闭分类选择") {
+                        showCategoryPicker = false
+                    }
+                }
+                .padding(.horizontal, Theme.Spacing.l)
+                .frame(height: 56)
+
+                ScrollView {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 68), spacing: 6)], alignment: .leading, spacing: 10) {
+                        ForEach(filteredCategories, id: \.id) { category in
+                            categoryCell(category, dismissOnSelect: true)
+                        }
+                    }
+                    .padding(.horizontal, Theme.Spacing.l)
+                    .padding(.top, Theme.Spacing.xs)
+                    .padding(.bottom, Theme.Spacing.xxl)
+                }
             }
             .background { Theme.pageBackground.ignoresSafeArea() }
             .toolbar(.hidden, for: .navigationBar)
@@ -369,8 +485,6 @@ struct EntrySheet: View {
                     detectedPaymentBanner(detected)
                 }
 
-                amountCard
-
                 if filteredAccounts.isEmpty {
                     VStack(spacing: Theme.Spacing.s) {
                         Label("当前账本还没有可用账户", systemImage: "wallet.bifold")
@@ -382,17 +496,34 @@ struct EntrySheet: View {
                     .padding(.vertical, Theme.Spacing.xl)
                     Spacer(minLength: 0)
                     bottomBar
-                } else if selectedType == .transfer {
-                    transferSection
-                    quickDateBar
-                    inputRow
-                    Spacer(minLength: 0)
-                    bottomBar
                 } else {
-                    if !activeTemplates.isEmpty { templateStrip }
-                    categoryScroll
-                    quickDateBar
-                    inputRow
+                    // 上半区整体滚动（金额卡 / 常用账户 / 常用分类 / 日期 / 备注），
+                    // 键盘与保存按钮固定底部；不再让分类区被日期条半截切掉。
+                    ScrollView(showsIndicators: false) {
+                        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+                            amountCard
+                            if selectedType == .transfer {
+                                transferBody
+                            } else {
+                                accountQuickRow
+                                if !activeTemplates.isEmpty { templateStrip }
+                                categorySection
+                            }
+                            quickDateBar
+                            inputRow
+                        }
+                        .padding(.bottom, Theme.Spacing.s)
+                    }
+                    .frame(maxHeight: .infinity)
+                    .background {
+                        GeometryReader { geo in
+                            Color.clear
+                                .onAppear { updateGridColumnWidth(containerWidth: geo.size.width) }
+                                .onChange(of: geo.size.width) { _, width in
+                                    updateGridColumnWidth(containerWidth: width)
+                                }
+                        }
+                    }
                     bottomBar
                 }
             }
@@ -401,6 +532,9 @@ struct EntrySheet: View {
             .toolbar(.hidden, for: .navigationBar)
             .sheet(isPresented: $showAccountPicker) {
                 accountPickerSheet
+            }
+            .sheet(isPresented: $showCategoryPicker) {
+                categoryPickerSheet
             }
             .onChange(of: photoItem) { _, item in
                 guard let item else { return }
@@ -441,7 +575,8 @@ struct EntrySheet: View {
                 Text(saveError ?? "请稍后重试。")
             }
             .task {
-                // 统计频次放到渲染之后，避免打开面板时卡顿
+                // 统计频次放到渲染之后，避免打开面板时卡顿。
+                // 余额 map 在记账页用不到，不再随打开面板一起全量扫描。
                 var counts: [UUID: Int] = [:]
                 for txn in allTxns where txn.deletedAt == nil {
                     guard let categoryId = txn.categoryId else { continue }
@@ -449,7 +584,6 @@ struct EntrySheet: View {
                 }
                 usageCache = counts
                 accountUsage = AccountUsageService.usageCounts(txns: allTxns)
-                balanceCache = AccountUsageService.balanceMap(accounts: accounts, txns: allTxns)
             }
         }
     }
@@ -542,24 +676,11 @@ struct EntrySheet: View {
                         .foregroundStyle(Theme.textSecondary)
                         .lineLimit(1)
                 } else {
-                    Button {
-                        Haptics.selection()
-                        showAccountPicker = true
-                    } label: {
-                        HStack(spacing: 3) {
-                            Text(selectedAccountName)
-                                .font(Theme.Fonts.footnote)
-                                .foregroundStyle(Theme.textSecondary)
-                                .lineLimit(1)
-                            Image(systemName: "chevron.down")
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(Theme.textTertiary)
-                        }
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("选择账户，当前 \(selectedAccountName)")
+                    Text(selectedAccountName)
+                        .font(Theme.Fonts.footnote)
+                        .foregroundStyle(Theme.textSecondary)
+                        .lineLimit(1)
+                        .frame(minHeight: 44, alignment: .leading)
                 }
             }
 
@@ -634,33 +755,136 @@ struct EntrySheet: View {
         .padding(.bottom, Theme.Spacing.xs)
     }
 
-    /// 分类区：常用与全部放在同一个滚动容器里连续滚动，不再切成两个区域；
-    /// 去掉渐隐遮罩，滚到底时最后一排完整可见，不再出现半截图标的重影。
-    private var categoryScroll: some View {
-        ScrollView(showsIndicators: false) {
-            LazyVStack(alignment: .leading, spacing: Theme.Spacing.s) {
-                if !frequentCategories.isEmpty {
-                    sectionTitle("常用")
-                    categoryGridContent(frequentCategories)
+    /// 常用账户快捷条：最常用的 3 个直接露出，点一下切账户；
+    /// 其余账户收进末尾「更多」打开的完整列表（按使用频率排序），当前账户不在前 3 时会自动替换末位露出。
+    private var quickAccounts: [Account] {
+        let all = filteredAccounts
+        // 3 个常驻 + 末尾「更多」，440pt 宽的 Pro Max 上正好一行放得下，不出现被切掉半截的胶囊。
+        let limit = 3
+        var top = Array(all.prefix(limit))
+        if let selected = selectedAccountId,
+           let current = all.first(where: { $0.id == selected }),
+           !top.contains(where: { $0.id == selected }) {
+            if top.count >= limit { top.removeLast() }
+            top.append(current)
+        }
+        return top
+    }
+
+    private var accountQuickRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: Theme.Spacing.s) {
+                ForEach(quickAccounts, id: \.id) { account in
+                    accountQuickChip(account)
                 }
-                if !remainingCategories.isEmpty {
-                    sectionTitle("全部")
-                        .padding(.top, Theme.Spacing.xs)
-                    categoryGridContent(remainingCategories)
+                if filteredAccounts.count > quickAccounts.count {
+                    Button {
+                        Haptics.selection()
+                        showAccountPicker = true
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "ellipsis.circle")
+                                .font(.system(size: 14, weight: .medium))
+                            Text("更多")
+                                .font(.system(size: 13, weight: .medium))
+                        }
+                        .foregroundStyle(Theme.textSecondary)
+                        .padding(.horizontal, 12)
+                        .frame(height: 38)
+                        .background(Theme.cardBackground, in: Capsule())
+                        .overlay(Capsule().strokeBorder(Theme.divider, lineWidth: 0.6))
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("更多账户")
                 }
             }
             .padding(.horizontal, Theme.Spacing.l)
-            .padding(.top, Theme.Spacing.xs)
-            .padding(.bottom, Theme.Spacing.m)
+            .padding(.vertical, 2)
         }
-        .frame(maxHeight: .infinity)
-        .background {
-            GeometryReader { geo in
-                Color.clear
-                    .onAppear { updateGridColumnWidth(containerWidth: geo.size.width) }
-                    .onChange(of: geo.size.width) { _, width in
-                        updateGridColumnWidth(containerWidth: width)
+    }
+
+    private func accountQuickChip(_ account: Account) -> some View {
+        let selected = selectedAccountId == account.id
+        return Button {
+            selectedAccountId = account.id
+            Haptics.selection()
+        } label: {
+            HStack(spacing: 6) {
+                BankMarkView(
+                    bankId: account.bankId,
+                    fallbackEmoji: account.iconEmoji,
+                    fallbackColorHex: account.colorHex,
+                    accountType: account.type,
+                    size: 20
+                )
+                Text(account.displayName)
+                    .font(.system(size: 13, weight: selected ? .semibold : .regular))
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 11)
+            .frame(height: 38)
+            .background(selected ? Theme.accentSolid : Theme.cardBackground, in: Capsule())
+            .overlay(
+                Capsule()
+                    .strokeBorder(selected ? Color.clear : Theme.divider, lineWidth: 0.6)
+            )
+            .foregroundStyle(selected ? Color.white : Color.primary)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressableStyle())
+        .accessibilityLabel("选择账户 \(account.displayName)")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    /// 分类区：主界面只露「常用」一整行 + 一个「全部分类」入口，避免在日期条上方出现被截断的半排图标；
+    /// 所有分类在弹层里完整铺开，空间充足、点击目标不打折。
+    private var categorySection: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+            if !frequentCategories.isEmpty {
+                sectionTitle("常用")
+                    .padding(.horizontal, Theme.Spacing.l)
+                categoryGridContent(frequentCategories)
+                    .padding(.horizontal, Theme.Spacing.l)
+            }
+            if filteredCategories.count > frequentCategories.count {
+                Button {
+                    Haptics.selection()
+                    showCategoryPicker = true
+                } label: {
+                    HStack(spacing: Theme.Spacing.m) {
+                        Image(systemName: "square.grid.2x2")
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(Theme.accent)
+                            .frame(width: 22)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("全部分类")
+                                .font(Theme.Fonts.bodyStrong)
+                                .foregroundStyle(.primary)
+                            Text("共 \(filteredCategories.count) 个 · 当前 \(selectedCategory?.name ?? "未选择")")
+                                .font(Theme.Fonts.small)
+                                .foregroundStyle(Theme.textSecondary)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: Theme.Spacing.s)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Theme.textTertiary)
                     }
+                    .padding(.horizontal, Theme.Spacing.m)
+                    .frame(minHeight: 52)
+                    .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                            .strokeBorder(Theme.divider.opacity(0.8), lineWidth: 0.5)
+                    )
+                    .padding(.horizontal, Theme.Spacing.l)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(PressableStyle())
+                .accessibilityLabel("全部分类，当前 \(selectedCategory?.name ?? "未选择")")
             }
         }
     }
@@ -690,7 +914,6 @@ struct EntrySheet: View {
         Text(text)
             .font(Theme.Fonts.sectionLabel)
             .foregroundStyle(Theme.textSecondary)
-            .padding(.leading, Theme.Spacing.xs)
     }
 
     private func categoryGridContent(_ items: [Category]) -> some View {
@@ -708,19 +931,17 @@ struct EntrySheet: View {
             .filter { (counts[$0.id] ?? 0) > 0 }
             .sorted { (counts[$0.id] ?? 0) > (counts[$1.id] ?? 0) }
         let top = Array(used.prefix(gridColumns))
-        return top.isEmpty ? Array(filteredCategories.prefix(gridColumns)) : top
+        if !top.isEmpty { return top }
+        let fallback = filteredCategories.filter { $0.name != "其他" }
+        return Array((fallback.isEmpty ? filteredCategories : fallback).prefix(gridColumns))
     }
 
-    private var remainingCategories: [Category] {
-        let ids = Set(frequentCategories.map { $0.id })
-        return filteredCategories.filter { !ids.contains($0.id) }
-    }
-
-    private func categoryCell(_ category: Category) -> some View {
+    private func categoryCell(_ category: Category, dismissOnSelect: Bool = false) -> some View {
         let selected = selectedCategoryId == category.id
         return Button {
             selectedCategoryId = category.id
             Haptics.selection()
+            if dismissOnSelect { showCategoryPicker = false }
         } label: {
             VStack(spacing: 5) {
                 CategoryIconView(category: category, size: 42)
@@ -742,16 +963,13 @@ struct EntrySheet: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    private var transferSection: some View {
-        ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-                accountGroup(title: "转出账户", accounts: filteredAccounts, selection: $selectedAccountId)
-                accountGroup(title: "转入账户", accounts: transferTargets, selection: $counterAccountId)
-            }
-            .padding(.horizontal, Theme.Spacing.l)
-            .padding(.vertical, Theme.Spacing.m)
+    private var transferBody: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+            accountGroup(title: "转出账户", accounts: filteredAccounts, selection: $selectedAccountId)
+            accountGroup(title: "转入账户", accounts: transferTargets, selection: $counterAccountId)
         }
-        .frame(maxHeight: .infinity)
+        .padding(.horizontal, Theme.Spacing.l)
+        .padding(.top, Theme.Spacing.m)
     }
 
     private func accountGroup(title: String, accounts list: [Account], selection: Binding<UUID?>) -> some View {

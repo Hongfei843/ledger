@@ -3,6 +3,7 @@ import SwiftData
 
 /// 资产 Tab：净资产、投资持仓、账户、负债都在这一页，首页只留摘要和明细。
 struct AssetsHomeView: View {
+    @Environment(\.ledgerIsActiveTab) private var isActiveTab
     @Query private var accounts: [Account]
     @Query private var allTxns: [Txn]
     @Query private var loans: [Loan]
@@ -31,9 +32,20 @@ struct AssetsHomeView: View {
         let portfolio: InvestmentPortfolio
         let creditDebtMinor: Int64
         let loanOutstandingMinor: Int64
+        let debtReceivable: Int64
+        let debtPayable: Int64
+        /// 信用卡本期账单信息（每张卡一次，账户列表复用，不再逐行重扫全量流水）。
+        let creditInfos: [UUID: CreditCardBillInfo]
     }
 
-    @State private var cachedTotals: Totals?
+    /// 引用盒子：首帧同步算一次后立即放进盒子，避免同一帧里十几个 `totals.xxx` 计算属性
+/// 各自触发一次 `makeTotals()`（那会在首帧对全量流水重复扫描十几遍）。
+    private final class TotalsBox {
+        var value: Totals?
+    }
+
+    @State private var totalsBox = TotalsBox()
+    @State private var cachedKey = ""
 
     private var snapshotKey: String {
         let stamp = allTxns.reduce(0.0) { $0 + $1.updatedAt.timeIntervalSince1970 }
@@ -43,44 +55,64 @@ struct AssetsHomeView: View {
         return "\(currentBookRaw)|\(accounts.count)|\(accountStamp)|\(allTxns.count)|\(stamp)|\(loans.count)|\(statements.count)|\(debts.count)"
     }
 
-    private var totals: Totals { cachedTotals ?? makeTotals() }
+    private var totalsTaskID: String {
+        isActiveTab ? "active|\(snapshotKey)" : "hidden"
+    }
 
+    private var totals: Totals {
+        if let cached = totalsBox.value { return cached }
+        let fresh = makeTotals()
+        // 首帧同步结果直接留在盒子里；后续数据变更由 .task 重算并通过 cachedKey 触发刷新。
+        totalsBox.value = fresh
+        return fresh
+    }
+
+    /// 一次 body 求值只算这一份：账户余额、净值、投资、信用卡、贷款、往来全部从同一批流水算出。
+    /// 之前 `netWorthTotals` / `portfolio` / `balances` 是各自独立计算属性，同一帧里被读几次就全表扫几次。
     private func makeTotals() -> Totals {
+        let scopedAccounts = liveAccounts
+        let txns = liveTxns
+        let accountIds = Set(scopedAccounts.map { $0.id })
+        let scopedStatements = statements.filter { accountIds.contains($0.accountId) }
+
+        var map: [UUID: Int64] = [:]
+        for account in scopedAccounts {
+            map[account.id] = BalanceService.balance(
+                of: account,
+                transactions: txns,
+                openingBalanceMinor: account.openingBalanceMinor
+            )
+        }
+        let netWorth = BalanceService.totals(accounts: accounts, transactions: allTxns, bookId: BookScope.currentId)
+        let portfolioValue = InvestmentService.portfolio(accounts: scopedAccounts, txns: txns)
+
         var credit: Int64 = 0
-        for account in liveAccounts where account.type.isCreditLike {
-            guard let info = CreditCardBillService.info(for: account, txns: liveTxns, statements: liveStatements) else { continue }
+        var creditInfos: [UUID: CreditCardBillInfo] = [:]
+        for account in scopedAccounts where account.type.isCreditLike {
+            guard let info = CreditCardBillService.info(for: account, txns: txns, statements: scopedStatements) else { continue }
+            creditInfos[account.id] = info
             credit += max(0, info.registered?.outstandingMinor ?? info.estimatedAmountMinor)
         }
         let outstanding = loans
             .filter { $0.deletedAt == nil && $0.status == .active && bookMatches($0.bookId) }
             .reduce(Int64(0)) { $0 + $1.outstandingPrincipalMinor }
+        let debt = DebtService.summary(liveDebts)
         return Totals(
-            balances: balances,
-            netWorth: netWorthTotals,
-            portfolio: portfolio,
+            balances: map,
+            netWorth: netWorth,
+            portfolio: portfolioValue,
             creditDebtMinor: credit,
-            loanOutstandingMinor: outstanding
+            loanOutstandingMinor: outstanding,
+            debtReceivable: debt.receivable,
+            debtPayable: debt.payable,
+            creditInfos: creditInfos
         )
     }
 
-    private var balances: [UUID: Int64] {
-        var map: [UUID: Int64] = [:]
-        for account in liveAccounts {
-            map[account.id] = BalanceService.balance(
-                of: account,
-                transactions: liveTxns,
-                openingBalanceMinor: account.openingBalanceMinor
-            )
-        }
-        return map
-    }
+    private var balances: [UUID: Int64] { totals.balances }
 
-    private var netWorthTotals: NetWorthTotals {
-        BalanceService.totals(accounts: accounts, transactions: allTxns, bookId: BookScope.currentId)
-    }
-
-    private var assetTotalMinor: Int64 { netWorthTotals.assetsMinor }
-    private var liabilityTotalMinor: Int64 { netWorthTotals.liabilitiesMinor }
+    private var assetTotalMinor: Int64 { totals.netWorth.assetsMinor }
+    private var liabilityTotalMinor: Int64 { totals.netWorth.liabilitiesMinor }
     private var displayAccounts: [Account] { liveAccounts.filter { !$0.isSystem } }
 
     private var creditDebtMinor: Int64 { totals.creditDebtMinor }
@@ -88,42 +120,46 @@ struct AssetsHomeView: View {
     private var loanOutstandingMinor: Int64 { totals.loanOutstandingMinor }
 
     private var debtSummary: (receivable: Int64, payable: Int64) {
-        DebtService.summary(liveDebts)
+        (totals.debtReceivable, totals.debtPayable)
     }
 
-    private var netWorthMinor: Int64 {
-        netWorthTotals.netWorthMinor
-    }
+    private var netWorthMinor: Int64 { totals.netWorth.netWorthMinor }
 
-    /// 直接算，不能走 `totals`：`makeTotals()` 里要用 portfolio，
-    /// 一旦这里回头读 totals 就是无限递归（CI 截图页 03-assets 崩栈的根因）。
-    private var portfolio: InvestmentPortfolio {
-        InvestmentService.portfolio(accounts: liveAccounts, txns: liveTxns)
-    }
+    private var portfolio: InvestmentPortfolio { totals.portfolio }
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: Theme.Spacing.l) {
-                    pageHeader
-                    netWorthCard
-                    if !portfolio.positions.isEmpty {
-                        investmentCard
+            VStack(spacing: 0) {
+                // 顶栏固定：滚动时标题/按钮不再跟着滑走，内容也不会穿过状态栏。
+                pageHeader
+                    .padding(.horizontal, Theme.Spacing.l)
+                    .padding(.top, Theme.Spacing.xs)
+                    .padding(.bottom, Theme.Spacing.xs)
+
+                ScrollView {
+                    VStack(alignment: .leading, spacing: Theme.Spacing.l) {
+                        netWorthCard
+                        if !portfolio.positions.isEmpty {
+                            investmentCard
+                        }
+                        accountsCard
+                        liabilitiesCard
+                        quickLinks
                     }
-                    accountsCard
-                    liabilitiesCard
-                    quickLinks
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, Theme.Spacing.l)
+                    .padding(.top, Theme.Spacing.xs)
+                    // Tab 栏之外再留余量：快捷入口卡不再被栏体压掉一半。
+                    .padding(.bottom, 112)
                 }
-                .padding(.horizontal, Theme.Spacing.l)
-                .padding(.top, Theme.Spacing.s)
-                .padding(.bottom, Theme.Spacing.l)
             }
-            .background(Theme.pageBackground)
-            .ledgerTabBarClearance()
-            .task(id: snapshotKey) {
-                // 必须每次都重算：加了流水之后条数会变，但改金额、改账户不会，
-                // 只写 if cachedTotals == nil 的话资产页会一直显示旧数。
-                cachedTotals = makeTotals()
+            .background(Theme.pageBackground.ignoresSafeArea())
+            .task(id: totalsTaskID) {
+                guard isActiveTab else { return }
+                let key = snapshotKey
+                guard totalsBox.value == nil || cachedKey != key else { return }
+                totalsBox.value = makeTotals()
+                cachedKey = key
             }
             .toolbar(.hidden, for: .navigationBar)
         }
@@ -134,6 +170,7 @@ struct AssetsHomeView: View {
         LedgerPageHeader("资产", subtitle: "净资产、账户与负债") {
             NavigationLink {
                 AccountsView()
+                    .hidesLedgerTabBarOnPush()
             } label: {
                 Image(systemName: "slider.horizontal.3")
                     .font(.system(size: 17, weight: .semibold))
@@ -236,6 +273,7 @@ struct AssetsHomeView: View {
                 if let account = liveAccounts.first(where: { $0.id == position.accountId }) {
                     NavigationLink {
                         AccountDetailView(account: account)
+                            .hidesLedgerTabBarOnPush()
                     } label: {
                         accountRow(account)
                     }
@@ -260,6 +298,7 @@ struct AssetsHomeView: View {
             ForEach(Array(displayAccounts.enumerated()), id: \.element.id) { index, account in
                 NavigationLink {
                     AccountDetailView(account: account)
+                            .hidesLedgerTabBarOnPush()
                 } label: {
                     accountRow(account)
                 }
@@ -302,7 +341,7 @@ struct AssetsHomeView: View {
     }
 
     private func accountSubtitle(_ account: Account) -> String {
-        if account.type.isCreditLike, let info = CreditCardBillService.info(for: account, txns: liveTxns, statements: liveStatements) {
+        if account.type.isCreditLike, let info = totals.creditInfos[account.id] {
             let due = DateFormatter.ledgerShort.string(from: info.dueDate)
             if let statement = info.registered {
                 return "待还 \(Money.format(statement.outstandingMinor)) · \(due)"
@@ -313,7 +352,7 @@ struct AssetsHomeView: View {
             return "还款日 \(due)"
         }
         if account.type == .investment,
-           let position = InvestmentService.position(for: account, txns: liveTxns),
+           let position = totals.portfolio.positions.first(where: { $0.accountId == account.id }),
            position.costMinor > 0 {
             return "成本 \(Money.format(position.costMinor)) · 盈亏 \(Money.format(position.profitMinor ?? 0, showSign: true))"
         }
@@ -331,6 +370,7 @@ struct AssetsHomeView: View {
 
             NavigationLink {
                 LoanListView()
+                    .hidesLedgerTabBarOnPush()
             } label: {
                 liabilityRow(
                     title: "贷款",
@@ -346,6 +386,7 @@ struct AssetsHomeView: View {
             }) {
                 NavigationLink {
                     AccountDetailView(account: creditAccount)
+                        .hidesLedgerTabBarOnPush()
                 } label: {
                     liabilityRow(
                         title: "信用卡",
@@ -366,6 +407,7 @@ struct AssetsHomeView: View {
 
             NavigationLink {
                 DebtListView()
+                    .hidesLedgerTabBarOnPush()
             } label: {
                 HStack(spacing: Theme.Spacing.m) {
                     LedgerIconTile(symbol: "arrow.left.arrow.right", size: 36, symbolSize: 15)
@@ -430,7 +472,7 @@ struct AssetsHomeView: View {
 
     private func quickLink(title: String, icon: String, destination: AnyView) -> some View {
         NavigationLink {
-            destination
+            destination.hidesLedgerTabBarOnPush()
         } label: {
             VStack(spacing: 6) {
                 Image(systemName: icon)

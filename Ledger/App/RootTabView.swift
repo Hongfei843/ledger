@@ -4,14 +4,15 @@ import PhotosUI
 import Combine
 import UIKit
 
-enum LedgerTab: Int, Hashable {
-    case today, insights, assets
+enum LedgerTab: Int, Hashable, CaseIterable {
+    case today, insights, assets, settings
 
     var title: String {
         switch self {
         case .today: "今天"
         case .insights: "洞察"
         case .assets: "资产"
+        case .settings: "设置"
         }
     }
 
@@ -20,30 +21,26 @@ enum LedgerTab: Int, Hashable {
         case .today: "sun.max"
         case .insights: "chart.pie"
         case .assets: "building.columns"
+        case .settings: "gearshape"
         }
     }
 }
 
-/// 悬浮导航栏：3 个 Tab（今天 / 洞察 / 资产）+ 中间「记一笔」中枢按钮。
-/// 设置不再占 Tab，改由首页右上角齿轮打开。
+/// 底部导航栏：4 个 Tab 等宽（今天 / 洞察 / 资产 / 设置）。
+/// 记一笔入口改为「今天」页右下角悬浮按钮：轻点记账，长按弹出语音 / 文字菜单，
+/// 不再占用 Tab 栏中枢位置；设置重新回到 Tab 栏，不再藏进首页角标。
 struct LedgerFloatingTabBar: View {
     @Binding var selection: LedgerTab
-    var onCapture: () -> Void = {}
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// 选中胶囊用同一份几何在 Tab 之间滑动。
     @Namespace private var pill
 
-    private let leftTabs: [LedgerTab] = [.today, .insights]
-    private let rightTabs: [LedgerTab] = [.assets]
+    private let tabs: [LedgerTab] = [.today, .insights, .assets, .settings]
 
     var body: some View {
         HStack(spacing: 4) {
-            ForEach(leftTabs, id: \.self) { tab in
-                tabButton(tab)
-            }
-            captureButton
-            ForEach(rightTabs, id: \.self) { tab in
+            ForEach(tabs, id: \.self) { tab in
                 tabButton(tab)
             }
         }
@@ -98,24 +95,6 @@ struct LedgerFloatingTabBar: View {
         .accessibilityLabel(tab.title)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
-
-    /// 中枢按钮：短按打开键盘记账（EntrySheet），一次点击直达。
-    private var captureButton: some View {
-        Button {
-            Haptics.tap()
-            onCapture()
-        } label: {
-            Image(systemName: "plus")
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 44, height: 44)
-                .background(Theme.accentSolid, in: Circle())
-        }
-        .buttonStyle(PressableStyle())
-        .frame(maxWidth: .infinity)
-        .accessibilityLabel("记一笔")
-        .accessibilityHint("打开记账面板；语音和截图可从首页快捷入口使用")
-    }
 }
 
 struct RootTabView: View {
@@ -141,6 +120,8 @@ struct RootTabView: View {
     @State private var visitedTabs: Set<LedgerTab> = [.today]
     /// 明细主卡点「净资产」要切到资产页，用这个信号源下发，避免再叠一层资产总览
     @StateObject private var tabRouter = TabRouter.shared
+    /// 二级页 push 时收起自定义底栏（按 Tab 独立计数），由各 Tab 栈内二级页通过修饰器上报。
+    @StateObject private var tabBarState = LedgerTabBarState()
 
     /// 从系统「分享到本应用」或「用其他应用打开」传进来的文件
     @State private var sharedFile: SharedFile?
@@ -157,7 +138,6 @@ struct RootTabView: View {
 
     // MARK: - 阶段 1：统一采集与入口
 
-    @State private var showSettings = false
     @State private var showImport = false
     @State private var showVoice = false
     @State private var showTextCapture = false
@@ -179,12 +159,11 @@ struct RootTabView: View {
 
     @State private var importHint: String?
 
-    /// 三个常驻页面。
+    /// 四个常驻页面：今天 / 洞察 / 资产 / 设置。
     private var tabsView: some View {
         ZStack {
             tabLayer(.today) {
                 TodayHomeView(
-                    onOpenSettings: { showSettings = true },
                     onQuickEntry: { presentEntry() },
                     onVoice: { showVoice = true },
                     onText: { showTextCapture = true },
@@ -193,8 +172,24 @@ struct RootTabView: View {
                     onSwitchTab: { tab in selectedTab = tab }
                 )
             }
+            .environment(\.ledgerOwnerTab, .today)
+            .environment(\.ledgerTabBarState, tabBarState)
+            .environment(\.ledgerIsActiveTab, selectedTab == .today)
+
             tabLayer(.insights) { StatsView() }
+                .environment(\.ledgerOwnerTab, .insights)
+                .environment(\.ledgerTabBarState, tabBarState)
+                .environment(\.ledgerIsActiveTab, selectedTab == .insights)
+
             tabLayer(.assets) { AssetsHomeView() }
+                .environment(\.ledgerOwnerTab, .assets)
+                .environment(\.ledgerTabBarState, tabBarState)
+                .environment(\.ledgerIsActiveTab, selectedTab == .assets)
+
+            tabLayer(.settings) { SettingsView() }
+                .environment(\.ledgerOwnerTab, .settings)
+                .environment(\.ledgerTabBarState, tabBarState)
+                .environment(\.ledgerIsActiveTab, selectedTab == .settings)
         }
     }
 
@@ -210,9 +205,11 @@ struct RootTabView: View {
                 selectedTab = pending
                 tabRouter.consume()
             }
-        // 自定义 Tab 栏占据底部安全区；子页面悬浮按钮据此避让，不再依赖系统 TabView。
+        // 自定义 Tab 栏占据底部安全区；子页面底栏收起时自动把这段安全区还给内容。
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            LedgerFloatingTabBar(selection: $selectedTab, onCapture: { presentEntry() })
+            if !tabBarState.hiddenTabs.contains(selectedTab) {
+                LedgerFloatingTabBar(selection: $selectedTab)
+            }
         }
         .onChange(of: accentHex) { _, _ in Haptics.selection() }
         .onOpenURL { url in
@@ -334,9 +331,6 @@ struct RootTabView: View {
 
     private var sheetsStage: some View {
         bodyStage1
-            .sheet(isPresented: $showSettings) {
-                SettingsView(showsCloseButton: true)
-            }
             .sheet(isPresented: $showImport) {
                 NavigationStack {
                     ImportView(showsCloseButton: true)

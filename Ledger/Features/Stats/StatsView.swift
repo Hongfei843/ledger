@@ -4,6 +4,7 @@ import Charts
 
 struct StatsView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.ledgerIsActiveTab) private var isActiveTab
     @Query(sort: \Txn.occurredAt, order: .reverse) private var allTxns: [Txn]
     @Query private var claims: [Claim]
     @Query private var categories: [Category]
@@ -19,6 +20,7 @@ struct StatsView: View {
     /// 统计页快照（口径汇总 + 洞察 + 趋势）比较重，切页时父视图重排会让 body 再算一遍。
     /// 这里缓存一份，只有月份 / 口径 / 流水条数 / 报销单条数变化才重算（1.0.301 切页优化）。
     @State private var cachedSnap: Snapshot?
+    @State private var cachedKey = ""
     @Namespace private var caliberNamespace
 
     private func bookMatches(_ id: UUID) -> Bool { BookScope.matches(id, raw: currentBookRaw) }
@@ -52,6 +54,8 @@ struct StatsView: View {
         let yearInterval: DateInterval
         /// 收入来源（按分类），只有收入 > 0 时才出卡片。
         let incomeSlices: [CategorySlice]
+        /// 环形图配色只算一次：之前每个扇区、图例、排行都重新跑 `chartPalette` 并新建动态 UIColor。
+        let palette: [Color]
     }
 
     private func makeSnapshot() -> Snapshot {
@@ -136,7 +140,8 @@ struct StatsView: View {
             previousInterval: previousInterval,
             yearSummary: yearSummary,
             yearInterval: yearInterval,
-            incomeSlices: incomeSlices
+            incomeSlices: incomeSlices,
+            palette: Theme.chartPalette(max(chartSlices.count, 1))
         )
     }
 
@@ -150,34 +155,52 @@ struct StatsView: View {
         return "\(monthAnchor.timeIntervalSince1970)|\(caliber)|\(trendMonths)|\(liveTxns.count)|\(txnStamp)|\(liveClaims.count)|\(claimStamp)|\(scopedCategories.count)|\(categoryStamp)"
     }
 
+    private var snapshotTaskID: String {
+        isActiveTab ? "active|\(snapshotKey)" : "hidden"
+    }
+
     var body: some View {
         let snap = cachedSnap ?? makeSnapshot()
         return NavigationStack {
-            ScrollView {
-                VStack(spacing: Theme.Spacing.l) {
-                    pageHeader
-                    monthRow
-                    caliberPicker
-                    caliberHint(snap)
-                    summaryCard(snap)
-                    insightSection(snap)
-                    donutSection(snap)
-                    rankSection(snap)
-                    if snap.caliber == .cashFlow {
-                        incomeSection(snap)
+            VStack(spacing: 0) {
+                // 顶栏固定：滚动时内容不再穿过状态栏；月份切换与口径选择留在下方滚动区。
+                pageHeader
+                    .padding(.horizontal, Theme.Spacing.l)
+                    .padding(.top, Theme.Spacing.xs)
+                    .padding(.bottom, Theme.Spacing.xs)
+
+                ScrollView {
+                    VStack(alignment: .leading, spacing: Theme.Spacing.l) {
+                        monthRow
+                        caliberPicker
+                        caliberHint(snap)
+                        summaryCard(snap)
+                        insightSection(snap)
+                        donutSection(snap)
+                        rankSection(snap)
+                        if snap.caliber == .cashFlow {
+                            incomeSection(snap)
+                        }
+                        trendSection(snap)
+                        yearComparisonCard(snap)
                     }
-                    trendSection(snap)
-                    yearComparisonCard(snap)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, Theme.Spacing.l)
+                    .padding(.top, Theme.Spacing.xs)
+                    // Tab 栏之外再留余量：最后一张卡不被栏体和底部安全区挤压。
+                    .padding(.bottom, 112)
                 }
-                .padding(.horizontal, Theme.Spacing.l)
-                .padding(.top, Theme.Spacing.s)
-                .padding(.bottom, Theme.Spacing.l)
             }
-            .background(Theme.pageBackground)
-            .ledgerTabBarClearance()
+            .background(Theme.pageBackground.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
         }
-        .task(id: snapshotKey) { cachedSnap = makeSnapshot() }
+        .task(id: snapshotTaskID) {
+            guard isActiveTab else { return }
+            let key = snapshotKey
+            guard cachedSnap == nil || cachedKey != key else { return }
+            cachedSnap = makeSnapshot()
+            cachedKey = key
+        }
         .onAppear {
             if let saved = StatsCaliber(rawValue: lastCaliberRaw), saved != caliber {
                 caliber = saved
@@ -195,6 +218,7 @@ struct StatsView: View {
         LedgerPageHeader("统计", subtitle: "看清每个月的去向") {
             NavigationLink {
                 MonthlyReportView(month: monthAnchor)
+                    .hidesLedgerTabBarOnPush()
             } label: {
                 Image(systemName: "doc.text")
                     .font(.system(size: 17, weight: .semibold))
@@ -222,13 +246,39 @@ struct StatsView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("上个月")
 
-            Text(monthTitle)
-                .font(Theme.Fonts.bodyStrong)
-                .foregroundStyle(.primary)
-                .monospacedDigit()
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
+            Menu {
+                ForEach(recentMonthAnchors, id: \.self) { month in
+                    Button {
+                        Haptics.selection()
+                        withAnimation(Theme.Motion.resolved(Theme.Motion.selection, reduceMotion: reduceMotion)) {
+                            monthAnchor = month
+                            selectedSliceIndex = nil
+                        }
+                    } label: {
+                        if AppCalendar.gregorian.isDate(month, equalTo: monthAnchor, toGranularity: .month) {
+                            Label(DateFormatter.ledgerMonthYear.string(from: month), systemImage: "checkmark")
+                        } else {
+                            Text(DateFormatter.ledgerMonthYear.string(from: month))
+                        }
+                    }
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(monthTitle)
+                        .font(Theme.Fonts.bodyStrong)
+                        .foregroundStyle(.primary)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(Theme.textTertiary)
+                }
+                .frame(minHeight: 44)
                 .padding(.horizontal, Theme.Spacing.s)
+                .contentShape(Rectangle())
+            }
+            .accessibilityLabel("选择月份，当前 \(monthTitle)")
 
             Button { shiftMonth(1) } label: {
                 Image(systemName: "chevron.right")
@@ -246,6 +296,15 @@ struct StatsView: View {
             RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
                 .strokeBorder(Theme.divider.opacity(0.8), lineWidth: 0.5)
         )
+    }
+
+    /// 月份胶囊可点选近 13 个月（含本月），不用连点箭头跨月。
+    private var recentMonthAnchors: [Date] {
+        let calendar = AppCalendar.gregorian
+        let now = Date()
+        return (0..<13).compactMap { offset in
+            calendar.date(byAdding: .month, value: -offset, to: now).map { AppCalendar.startOfMonth($0) }
+        }
     }
 
     private var isCurrentMonth: Bool {
@@ -356,7 +415,14 @@ struct StatsView: View {
         Group {
             if !snap.insights.isEmpty {
                 VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-                    LedgerSectionHeader(title: "现金流洞察", detail: "固定按现金流口径")
+                    LedgerSectionHeader(title: "现金流口径洞察", detail: "按账户实际进出")
+
+                    if snap.caliber != .cashFlow {
+                        Text("上方当前为「\(snap.caliber.displayName)」口径；本卡固定按现金流口径，用来看真实的钱进钱出，不随上方切换。")
+                            .font(Theme.Fonts.small)
+                            .foregroundStyle(Theme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
 
                     ForEach(snap.insights) { insight in
                         HStack(alignment: .top, spacing: Theme.Spacing.m) {
@@ -468,6 +534,7 @@ struct StatsView: View {
                             title: category.name,
                             caliber: snap.caliber
                         )
+                        .hidesLedgerTabBarOnPush()
                     } label: {
                         HStack(spacing: 4) {
                             Text("查看「\(category.name)」的 \(slice.count) 笔")
@@ -539,8 +606,7 @@ struct StatsView: View {
     /// 环形图与排行共用一套高区分度配色：图表页按 chartSlices 顺序取色，
     /// 排行里超出前 8 的分类（已计入「其他」）回落到主题色，避免两种颜色体系打架。
     private func chartColor(at index: Int, in snap: Snapshot) -> Color {
-        let palette = Theme.chartPalette(max(snap.chartSlices.count, 1))
-        return palette.indices.contains(index) ? palette[index] : Theme.accent
+        snap.palette.indices.contains(index) ? snap.palette[index] : Theme.accent
     }
 
     private func categoryColor(for slice: CategorySlice, in snap: Snapshot) -> Color {
@@ -602,10 +668,12 @@ struct StatsView: View {
                             title: slice.name,
                             caliber: snap.caliber
                         )
+                        .hidesLedgerTabBarOnPush()
                     } label: {
                         rankRow(slice, rank: index + 1, color: categoryColor(for: slice, in: snap), percentBase: snap.percentBase)
+                            .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressableStyle())
                 }
             }
         }
@@ -749,6 +817,12 @@ struct StatsView: View {
                             monthAnchor = snap.buckets[index].monthStart
                         }
                 }
+            }
+            if snap.buckets.contains(where: { $0.expenseMinor == 0 }) {
+                Text("没有柱子的月份表示暂无支出记录，不是漏统计；记账月份增多后趋势会自然完整。")
+                    .font(Theme.Fonts.small)
+                    .foregroundStyle(Theme.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .cardStyle(padding: Theme.Spacing.l)

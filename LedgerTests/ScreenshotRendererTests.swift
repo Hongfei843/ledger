@@ -342,7 +342,7 @@ final class ScreenshotRendererTests: XCTestCase {
             }
 
             let todayView = TodayHomeView(
-                onOpenSettings: {},
+                onQuickEntry: {},
                 onVoice: {},
                 onText: {},
                 onScreenshot: {},
@@ -367,7 +367,7 @@ final class ScreenshotRendererTests: XCTestCase {
                 ("02-insights-\(suffix)", withContainer(tabPage(.insights, AnyView(StatsView())))),
                 ("03-assets-\(suffix)", withContainer(tabPage(.assets, AnyView(AssetsHomeView())))),
                 ("04-claims-\(suffix)", withContainer(tabPage(.today, AnyView(ClaimListView())))),
-                ("05-settings-\(suffix)", withContainer(tabPage(.today, AnyView(SettingsView())))),
+                ("05-settings-\(suffix)", withContainer(tabPage(.settings, AnyView(SettingsView())))),
                 ("06-entry-\(suffix)", withContainer(AnyView(EntrySheet()))),
                 ("07-account-\(suffix)", withContainer(AnyView(AccountDetailView(account: creditAccount)))),
                 ("08-txn-\(suffix)", withContainer(AnyView(TxnDetailView(txn: sampleTxn)))),

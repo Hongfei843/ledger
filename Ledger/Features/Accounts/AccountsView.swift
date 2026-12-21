@@ -94,6 +94,7 @@ struct AccountsView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .ledgerListMargins()
         .scrollContentBackground(.hidden)
         .background(Theme.pageBackground)
         .ledgerTabBarClearance()
