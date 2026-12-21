@@ -71,8 +71,15 @@ struct RecurringListView: View {
 
             if activeRules.isEmpty {
                 Section {
-                    Text("还没有周期记账，点右上角 + 添加房租、订阅等固定收支")
-                        .foregroundStyle(.secondary)
+                    PremiumEmptyState(
+                        systemImage: "arrow.triangle.2.circlepath",
+                        title: "还没有周期记账",
+                        message: "把房租、订阅、还款这类固定收支设成周期规则，打开 App 会自动补记。",
+                        actionTitle: "新建周期规则",
+                        action: { showNew = true }
+                    )
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: Theme.Spacing.l, leading: 0, bottom: Theme.Spacing.l, trailing: 0))
                 } footer: {
                     Text(footnoteText)
                 }
@@ -160,6 +167,12 @@ struct RecurringListView: View {
         guard PersistenceGuard.save(context, "周期记账") else { return }
         NotificationService.reschedule(context: context)
         Haptics.warning()
+        UndoCenter.shared.offer(message: "已删除周期规则") {
+            rule.deletedAt = nil
+            rule.updatedAt = Date()
+            guard PersistenceGuard.save(context, "撤销删除周期规则") else { return }
+            NotificationService.reschedule(context: context)
+        }
     }
 
     /// 每月被周期规则锁死的钱：支出、收入、暂停条数。

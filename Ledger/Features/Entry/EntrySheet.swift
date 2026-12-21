@@ -1517,6 +1517,8 @@ struct EntrySheet: View {
         guard canSave, let accountId = selectedAccountId else { return }
         let bookId = currentBookId ?? books.first?.id ?? UUID()
         let previousCreditAccountId = editingTxn?.type == .transfer ? editingTxn?.counterAccountId : nil
+        let editSnapshot = editingTxn.map { TxnEditSnapshot(txn: $0) }
+        let previousCounterAccountId = editingTxn?.counterAccountId
 
         let txn: Txn
         if let editingTxn {
@@ -1575,7 +1577,25 @@ struct EntrySheet: View {
 
         let categoryName = filteredCategories.first { $0.id == selectedCategoryId }?.name ?? "已记录"
         onSaved?("\(categoryName) \(Money.format(amountMinor))")
-        onSavedTxn?(txn)
+        if let editSnapshot, let edited = editingTxn {
+            let newCounterAccountId = edited.counterAccountId
+            UndoCenter.shared.offer(message: "已修改这笔") { [context] in
+                editSnapshot.apply(to: edited)
+                guard let all = BalanceService.fetchAllTransactions(context) else { return }
+                let fetchedAccounts = (try? context.fetch(FetchDescriptor<Account>())) ?? []
+                BalanceService.refreshAll(accounts: fetchedAccounts, transactions: all)
+                let creditIds = Set([previousCounterAccountId, newCounterAccountId].compactMap { $0 })
+                guard !creditIds.isEmpty else { return }
+                let fetchedStatements = (try? context.fetch(FetchDescriptor<Statement>())) ?? []
+                for targetId in creditIds {
+                    guard let card = fetchedAccounts.first(where: { $0.id == targetId }), card.type.isCreditLike else { continue }
+                    StatementSettlementService.rebuild(accountId: targetId, transactions: all, statements: fetchedStatements)
+                }
+                PersistenceGuard.save(context, "撤销修改流水")
+            }
+        } else {
+            onSavedTxn?(txn)
+        }
 
         // 连续记账：新建流水时留在本页，保留分类/账户/时间，只清金额与文字。
         if keepGoingAfterSave, editingTxn == nil, selectedType != .transfer {

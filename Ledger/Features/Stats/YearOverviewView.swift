@@ -27,13 +27,6 @@ struct YearOverviewView: View {
         hasJanuaryExpense ? [1, 4, 6, 8, 10, 12] : [2, 4, 6, 8, 10, 12]
     }
 
-    private var monthAxisValues: [Int] {
-        let hasJanuary = monthly.contains {
-            AppCalendar.gregorian.component(.month, from: $0.monthStart) == 1 && $0.expenseMinor > 0
-        }
-        return Self.monthAxisValues(hasJanuaryExpense: hasJanuary)
-    }
-
     private func bookMatches(_ id: UUID) -> Bool { BookScope.matches(id, raw: currentBookRaw) }
 
     private var liveTxns: [Txn] { allTxns.filter { $0.deletedAt == nil && bookMatches($0.bookId) } }
@@ -47,6 +40,8 @@ struct YearOverviewView: View {
         let lastYearSummary: StatsSummary
         let comparisonText: String
         let monthly: [MonthBucket]
+        let monthByNumber: [Int: MonthBucket]
+        let axisMonths: [Int]
         let topCategories: [CategorySlice]
         let busiestMonth: MonthBucket?
     }
@@ -107,12 +102,18 @@ struct YearOverviewView: View {
             .sorted { $0.amountMinor > $1.amountMinor }
             .prefix(5)
         )
+        let monthByNumber = Dictionary(uniqueKeysWithValues: months.map { bucket in
+            (calendar.component(.month, from: bucket.monthStart), bucket)
+        })
+        let hasJanuaryExpense = (monthByNumber[1]?.expenseMinor ?? 0) > 0
         let busiest = months.max { $0.expenseMinor < $1.expenseMinor }.flatMap { $0.expenseMinor > 0 ? $0 : nil }
         return YearSnapshot(
             summary: current,
             lastYearSummary: previous,
             comparisonText: comparison,
             monthly: months,
+            monthByNumber: monthByNumber,
+            axisMonths: Self.monthAxisValues(hasJanuaryExpense: hasJanuaryExpense),
             topCategories: top,
             busiestMonth: busiest
         )
@@ -297,7 +298,7 @@ struct YearOverviewView: View {
                 // 否则 Swift Charts 会把贴边的标签压缩成省略号。
                 .chartXScale(domain: 0.0...13.2)
                 .chartXAxis {
-                    AxisMarks(values: monthAxisValues) { value in
+                    AxisMarks(values: snap.axisMonths) { value in
                         AxisGridLine().foregroundStyle(.clear)
                         AxisValueLabel {
                             if let month = value.as(Int.self) {
@@ -324,9 +325,7 @@ struct YearOverviewView: View {
                     }
                 }
                 .frame(height: 150)
-                if let picked = pickedMonth, let bucket = monthly.first(where: {
-                    AppCalendar.gregorian.component(.month, from: $0.monthStart) == picked
-                }) {
+                if let picked = pickedMonth, let bucket = snap.monthByNumber[picked] {
                     pickedMonthCard(month: picked, bucket: bucket)
                 }
             } else {

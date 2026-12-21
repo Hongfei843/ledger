@@ -122,6 +122,8 @@ struct RootTabView: View {
     @StateObject private var tabRouter = TabRouter.shared
     /// 二级页 push 时收起自定义底栏（按 Tab 独立计数），由各 Tab 栈内二级页通过修饰器上报。
     @StateObject private var tabBarState = LedgerTabBarState()
+    /// 跨页撤销（软删 / 状态流转 / 编辑快照），由根视图统一显示 5 秒撤销条。
+    @ObservedObject private var undoCenter = UndoCenter.shared
 
     /// 从系统「分享到本应用」或「用其他应用打开」传进来的文件
     @State private var sharedFile: SharedFile?
@@ -440,34 +442,58 @@ struct RootTabView: View {
 
     // MARK: - 撤销条 / 轻提示
 
+    private func undoBar(
+        message: String,
+        actionTitle: String,
+        icon: String,
+        tint: Color,
+        action: @escaping () -> Void
+    ) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon)
+                .foregroundStyle(tint)
+            Text(message)
+                .font(.subheadline.weight(.medium))
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            Button(actionTitle, action: action)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.warning)
+                .padding(.horizontal, 10)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .padding(.leading, 16)
+        .padding(.trailing, 6)
+        .frame(minHeight: 52)
+        .background(.regularMaterial, in: Capsule())
+        .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
+        .padding(.horizontal, Theme.Spacing.l)
+        .transition(.move(edge: .bottom).combined(with: .opacity))
+        .accessibilityElement(children: .combine)
+    }
+
     @ViewBuilder
     private var undoOverlay: some View {
         VStack(spacing: 8) {
-            if let undoReceipt {
-                HStack(spacing: 10) {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(Theme.income)
-                    Text(undoReceipt.message)
-                        .font(.subheadline.weight(.medium))
-                        .lineLimit(1)
-                    Spacer(minLength: 4)
-                    Button("撤销") {
-                        undoLastCommit()
-                    }
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Theme.warning)
-                    .padding(.horizontal, 10)
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
+            if let action = undoCenter.action {
+                undoBar(
+                    message: action.message,
+                    actionTitle: action.undoTitle,
+                    icon: "arrow.uturn.backward.circle.fill",
+                    tint: Theme.warning
+                ) {
+                    performUndoAction()
                 }
-                .padding(.leading, 16)
-                .padding(.trailing, 6)
-                .frame(minHeight: 52)
-                .background(.regularMaterial, in: Capsule())
-                .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
-                    .padding(.horizontal, Theme.Spacing.l)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-                .accessibilityElement(children: .combine)
+            } else if let undoReceipt {
+                undoBar(
+                    message: undoReceipt.message,
+                    actionTitle: "撤销",
+                    icon: "checkmark.circle.fill",
+                    tint: Theme.income
+                ) {
+                    undoLastCommit()
+                }
             }
             if let toast {
                 Text(toast)
@@ -478,9 +504,19 @@ struct RootTabView: View {
                     .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
             }
         }
-        .padding(.bottom, Theme.Layout.tabBarHeight + 14)
+        // 二级页底栏已收起时贴近底部 16pt；根页则抬到底栏上方，避免压住 Tab。
+        .padding(.bottom, tabBarState.hiddenTabs.contains(selectedTab) ? 16 : Theme.Layout.tabBarHeight + 14)
         .animation(Theme.Motion.resolved(Theme.Motion.quick, reduceMotion: reduceMotion), value: undoReceipt)
+        .animation(Theme.Motion.resolved(Theme.Motion.quick, reduceMotion: reduceMotion), value: undoCenter.action?.id)
         .animation(Theme.Motion.resolved(Theme.Motion.quick, reduceMotion: reduceMotion), value: toast)
+    }
+
+    /// 执行跨页撤销条上的动作：先取走再执行，防止连点执行两次。
+    private func performUndoAction() {
+        guard let entry = undoCenter.consumeAction() else { return }
+        entry.action()
+        Haptics.tap()
+        showToast("已撤销")
     }
 
     private func handleCommitted(_ receipt: AutoCommitReceipt) {

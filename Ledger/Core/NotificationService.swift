@@ -27,7 +27,7 @@ enum NotificationService {
 
     /// 重排所有提醒：贷款剩余期次 + 信用卡还款日 + 周期记账 + 月度对账/备份。
     /// - Parameter rules: 周期规则（房租、订阅等）；传空数组等于清掉周期提醒。
-    static func reschedule(loans: [Loan], items: [LoanScheduleItem], accounts: [Account], rules: [RecurringRule], locked: Bool? = nil) {
+    static func reschedule(loans: [Loan], items: [LoanScheduleItem], accounts: [Account], rules: [RecurringRule], claims: [Claim] = [], locked: Bool? = nil) {
         let center = UNUserNotificationCenter.current()
         center.removeAllPendingNotificationRequests()
         guard isEnabled else { return }
@@ -77,6 +77,7 @@ enum NotificationService {
         }
 
         scheduleRecurringReminders(rules: rules, locked: lockActive)
+        scheduleClaimReminders(claims: claims, locked: lockActive)
         scheduleMonthlyReconciliation()
         scheduleBillIssuedReminders(accounts: accounts, locked: lockActive)
         scheduleBackupReminder()
@@ -88,8 +89,35 @@ enum NotificationService {
         let items = (try? context.fetch(FetchDescriptor<LoanScheduleItem>())) ?? []
         let accounts = (try? context.fetch(FetchDescriptor<Account>())) ?? []
         let rules = (try? context.fetch(FetchDescriptor<RecurringRule>())) ?? []
-        reschedule(loans: loans, items: items, accounts: accounts, rules: rules)
+        let claims = (try? context.fetch(FetchDescriptor<Claim>())) ?? []
+        reschedule(loans: loans, items: items, accounts: accounts, rules: rules, claims: claims)
         scheduleBudgetAlerts(context: context, locked: isLocked)
+    }
+
+    /// 报销跟进：只给「已提交」且用户手动设了提醒的报销单排一条本地通知；
+    /// 已到账 / 已关闭会自动跳过，撤销关闭后重新调度即可恢复。
+    private static func scheduleClaimReminders(claims: [Claim], locked: Bool = false) {
+        let calendar = AppCalendar.gregorian
+        let now = Date()
+        for claim in claims where claim.deletedAt == nil && claim.status == .submitted {
+            guard let fire = ClaimReminderStore.fireDate(for: claim.id) else { continue }
+            guard let plan = ClaimReminderPlanner.plan(
+                claimId: claim.id,
+                title: claim.title,
+                fireDate: fire,
+                now: now,
+                locked: locked
+            ) else { continue }
+            let content = UNMutableNotificationContent()
+            content.title = plan.title
+            content.body = plan.body
+            content.sound = .default
+            let comps = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: plan.fireDate)
+            let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
+            UNUserNotificationCenter.current().add(
+                UNNotificationRequest(identifier: plan.identifier, content: content, trigger: trigger)
+            )
+        }
     }
 
     /// 预算提醒：把当月支出与预算比对，80% 与超支各提醒一次。

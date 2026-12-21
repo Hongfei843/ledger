@@ -46,4 +46,11 @@ enum NotificationCopy {
         }
         return (plannedTitle, plannedBody)
     }
+
+    static func claimFollowUp(title: String, locked: Bool) -> (title: String, body: String) {
+        if locked {
+            return ("报销跟进提醒", "有一张报销单待跟进，解锁轻账后查看。")
+        }
+        return ("报销跟进：\(title)", "提交已满 3 天，记得问一下到账进度。")
+    }
 }

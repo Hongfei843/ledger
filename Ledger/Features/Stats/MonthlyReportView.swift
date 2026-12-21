@@ -12,6 +12,13 @@ struct MonthlyReportView: View {
     @State private var pdfURL: URL?
     @State private var shareImage: UIImage?
 
+    /// 引用盒缓存：body 与分享任务读同一份报告，避免每次访问都重跑 MonthlyReportBuilder。
+    private final class ReportBox {
+        var key = ""
+        var value: MonthlyReport?
+    }
+    @State private var reportBox = ReportBox()
+
     init(month: Date) {
         _monthAnchor = State(initialValue: month)
     }
@@ -20,12 +27,25 @@ struct MonthlyReportView: View {
 
     private var liveTxns: [Txn] { allTxns.filter { $0.deletedAt == nil && bookMatches($0.bookId) } }
 
+    private var reportKey: String {
+        let txns = liveTxns
+        let txnStamp = txns.reduce(0.0) { $0 + $1.updatedAt.timeIntervalSince1970 }
+        let cats = categories.filter { bookMatches($0.bookId) }
+        let categoryStamp = cats.reduce(0.0) { $0 + $1.updatedAt.timeIntervalSince1970 }
+        return "\(monthAnchor.timeIntervalSince1970)|\(txns.count)|\(txnStamp)|\(cats.count)|\(categoryStamp)|\(currentBookRaw)"
+    }
+
     private var report: MonthlyReport {
-        MonthlyReportBuilder.build(
+        let key = reportKey
+        if reportBox.key == key, let cached = reportBox.value { return cached }
+        let fresh = MonthlyReportBuilder.build(
             monthAnchor: monthAnchor,
             txns: liveTxns,
             categories: categories.filter { bookMatches($0.bookId) }
         )
+        reportBox.key = key
+        reportBox.value = fresh
+        return fresh
     }
 
     var body: some View {
@@ -85,7 +105,7 @@ struct MonthlyReportView: View {
                 .accessibilityLabel("分享月报")
             }
         }
-        .task(id: monthAnchor) {
+        .task(id: reportKey) {
             await refreshShareAssets()
         }
     }
@@ -100,11 +120,16 @@ struct MonthlyReportView: View {
             return
         }
         let title = monthTitle
-        let data = MonthlyReportPDF.make(report, monthTitle: title)
+        // PDF 渲染与落盘放到后台，主线程只做必须的 ImageRenderer 分享图。
+        let data = await Task.detached(priority: .userInitiated) {
+            MonthlyReportPDF.make(report, monthTitle: title)
+        }.value
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("轻账月报-\(title).pdf")
         do {
-            try data.write(to: url, options: .atomic)
+            try await Task.detached(priority: .utility) {
+                try data.write(to: url, options: .atomic)
+            }.value
             pdfURL = url
         } catch {
             pdfURL = nil
@@ -354,18 +379,22 @@ struct MonthlyReportView: View {
     }
 
     private var emptyState: some View {
-        VStack(spacing: Theme.Spacing.s) {
-            Image(systemName: "doc.text.magnifyingglass")
-                .font(.system(size: 28, weight: .light))
-                .foregroundStyle(.secondary)
-            Text("这个月还没有流水")
-                .font(Theme.Fonts.cardTitle)
-            Text("记几笔之后，这里会自动生成报告")
-                .font(Theme.Fonts.footnote)
-                .foregroundStyle(Theme.textSecondary)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, Theme.Spacing.xl)
+        let fallsBack = isCurrentMonth
+        return PremiumEmptyState(
+            systemImage: "doc.text.magnifyingglass",
+            title: "这个月还没有流水",
+            message: "记几笔之后，这里会自动生成收支对比、分类占比和趋势。",
+            actionTitle: fallsBack ? "看看上月" : "回到本月",
+            action: {
+                let calendar = AppCalendar.gregorian
+                if fallsBack {
+                    monthAnchor = calendar.date(byAdding: .month, value: -1, to: Date()) ?? Date()
+                } else {
+                    monthAnchor = Date()
+                }
+            }
+        )
+        .padding(.vertical, Theme.Spacing.l)
         .cardStyle()
     }
 

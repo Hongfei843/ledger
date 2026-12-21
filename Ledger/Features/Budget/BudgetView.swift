@@ -232,13 +232,24 @@ struct BudgetView: View {
     private func confirmDelete() {
         let ids = Set(pendingDeleteIDs)
         pendingDeleteIDs = []
-        for budget in liveBudgets where ids.contains(budget.id) {
+        let deleted = liveBudgets.filter { ids.contains($0.id) }
+        for budget in deleted {
             budget.deletedAt = Date()
             budget.updatedAt = Date()
         }
         guard PersistenceGuard.save(context, "删除预算") else { return }
         NotificationService.reschedule(context: context)
         Haptics.warning()
+        if !deleted.isEmpty {
+            UndoCenter.shared.offer(message: "已删除 \(deleted.count) 个预算") {
+                for budget in deleted {
+                    budget.deletedAt = nil
+                    budget.updatedAt = Date()
+                }
+                guard PersistenceGuard.save(context, "撤销删除预算") else { return }
+                NotificationService.reschedule(context: context)
+            }
+        }
     }
 }
 

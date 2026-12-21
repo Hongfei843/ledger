@@ -87,6 +87,11 @@ struct QuickTemplateListView: View {
         template.updatedAt = Date()
         guard PersistenceGuard.save(context, "常用组合") else { return }
         Haptics.warning()
+        UndoCenter.shared.offer(message: "已删除常用组合") {
+            template.deletedAt = nil
+            template.updatedAt = Date()
+            PersistenceGuard.save(context, "撤销删除常用组合")
+        }
     }
 
     private func row(_ template: QuickTemplate) -> some View {

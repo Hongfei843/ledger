@@ -16,6 +16,8 @@ struct ClaimDetailView: View {
     @State private var saveError: String?
     @State private var showSubmitConfirm = false
     @State private var showCloseConfirm = false
+    @State private var reminderScheduled = false
+    @State private var showReminderHint = false
 
     private var items: [Txn] {
         allTxns.filter { $0.deletedAt == nil && $0.claimId == claim.id && $0.type == .expense && $0.isReimbursable }
@@ -131,6 +133,20 @@ struct ClaimDetailView: View {
                         receiveAccountId = receivableAccounts.first?.id
                         showReceive = true
                     }
+                    Button {
+                        guard NotificationService.isEnabled else {
+                            showReminderHint = true
+                            return
+                        }
+                        reminderScheduled = ClaimReminderStore.toggle(claimId: claim.id) != nil
+                        NotificationService.reschedule(context: context)
+                        Haptics.selection()
+                    } label: {
+                        Label(
+                            reminderScheduled ? "取消 3 天后跟进提醒" : "3 天后提醒我跟进",
+                            systemImage: reminderScheduled ? "bell.badge.fill" : "bell"
+                        )
+                    }
                 }
                 if claim.status == .draft || claim.status == .submitted {
                     Button(role: .destructive) { showCloseConfirm = true } label: {
@@ -182,6 +198,14 @@ struct ClaimDetailView: View {
         } message: {
             Text(saveError ?? "请稍后重试。")
         }
+        .alert("提醒未开启", isPresented: $showReminderHint) {
+            Button("知道了", role: .cancel) {}
+        } message: {
+            Text("请先到 设置 → 提醒 打开提醒开关，再设置报销跟进。")
+        }
+        .onAppear {
+            reminderScheduled = ClaimReminderStore.isScheduled(claim.id)
+        }
     }
 
     private var receiveSheet: some View {
@@ -217,18 +241,36 @@ struct ClaimDetailView: View {
     }
 
     private func submit() {
+        let previousStatus = claim.status
+        let previousSubmittedAt = claim.submittedAt
         withAnimation(Theme.Motion.resolved(Theme.Motion.standard, reduceMotion: reduceMotion)) { claim.status = .submitted }
         claim.submittedAt = Date()
         claim.updatedAt = Date()
         guard PersistenceGuard.save(context, "报销单操作") else { return }
         Haptics.success()
+        UndoCenter.shared.offer(message: "已提交报销单") {
+            claim.status = previousStatus
+            claim.submittedAt = previousSubmittedAt
+            claim.updatedAt = Date()
+            guard PersistenceGuard.save(context, "撤销提交报销单") else { return }
+            NotificationService.reschedule(context: context)
+        }
     }
 
     private func close() {
+        let previousStatus = claim.status
+        let previousUpdatedAt = claim.updatedAt
         withAnimation(Theme.Motion.resolved(Theme.Motion.standard, reduceMotion: reduceMotion)) { claim.status = .closed }
         claim.updatedAt = Date()
         guard PersistenceGuard.save(context, "报销单操作") else { return }
+        NotificationService.reschedule(context: context)
         Haptics.warning()
+        UndoCenter.shared.offer(message: "已关闭报销单") {
+            claim.status = previousStatus
+            claim.updatedAt = previousUpdatedAt
+            guard PersistenceGuard.save(context, "撤销关闭报销单") else { return }
+            NotificationService.reschedule(context: context)
+        }
     }
 
     private func receive() {
@@ -265,6 +307,8 @@ struct ClaimDetailView: View {
             saveError = "保存失败，已撤销本次改动"
             return
         }
+        ClaimReminderStore.cancel(claimId: claim.id)
+        NotificationService.reschedule(context: context)
         Haptics.success()
         showReceive = false
     }

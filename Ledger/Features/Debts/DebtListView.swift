@@ -169,11 +169,19 @@ struct DebtListView: View {
     private func confirmSettle() {
         guard let debt = settleTarget else { return }
         settleTarget = nil
+        let previousSettled = debt.isSettled
+        let previousSettledAt = debt.settledAt
         debt.isSettled = true
         debt.settledAt = Date()
         debt.updatedAt = Date()
         guard PersistenceGuard.save(context, "保存借入借出") else { return }
         Haptics.success()
+        UndoCenter.shared.offer(message: "已标记结清") {
+            debt.isSettled = previousSettled
+            debt.settledAt = previousSettledAt
+            debt.updatedAt = Date()
+            PersistenceGuard.save(context, "撤销结清借款")
+        }
     }
 
     private func confirmDelete() {

@@ -9,6 +9,7 @@ struct SettingsView: View {
     @Query private var loans: [Loan]
     @Query private var scheduleItems: [LoanScheduleItem]
     @Query private var recurringRules: [RecurringRule]
+    @Query private var claims: [Claim]
     @AppStorage(CategoryIcon.styleKey) private var iconStyle: String = IconStyle.symbol.rawValue
     @AppStorage(Theme.accentHexKey) private var accentHex: String = Theme.defaultAccentHex
     @AppStorage(NotificationService.enabledKey) private var remindersEnabled = false
@@ -305,7 +306,8 @@ struct SettingsView: View {
                                 loans: loans,
                                 items: scheduleItems,
                                 accounts: accounts,
-                                rules: recurringRules
+                                rules: recurringRules,
+                                claims: claims
                             )
                         }
                     }

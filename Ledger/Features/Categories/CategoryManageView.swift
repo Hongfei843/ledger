@@ -123,23 +123,21 @@ struct CategoryManageView: View {
                                 .foregroundStyle(.primary)
                                 .lineLimit(1)
                             Spacer(minLength: Theme.Spacing.s)
-                            if let amount = monthAmountCache[category.id], amount > 0 {
+                            let monthAmount = monthAmountCache[category.id] ?? 0
+                            let usageCount = usage[category.id] ?? 0
+                            if monthAmount > 0 || usageCount > 0 {
+                                // 右列固定两行：本月金额（没有就 —）+ 本月笔数，跨行对齐不跳。
                                 VStack(alignment: .trailing, spacing: 1) {
-                                    Text(Money.format(amount))
+                                    Text(monthAmount > 0 ? Money.format(monthAmount) : "—")
                                         .font(Theme.Fonts.footnoteStrong)
                                         .monospacedDigit()
-                                        .foregroundStyle(.primary)
-                                    Text("本月")
+                                        .foregroundStyle(monthAmount > 0 ? .primary : Theme.textTertiary)
+                                    Text(usageCount > 0 ? "本月 · \(usageCount) 笔" : "本月")
                                         .font(Theme.Fonts.micro)
+                                        .monospacedDigit()
                                         .foregroundStyle(Theme.textSecondary)
                                 }
                                 .fixedSize()
-                            } else if let count = usage[category.id], count > 0 {
-                                Text("\(count) 笔")
-                                    .font(Theme.Fonts.small)
-                                    .monospacedDigit()
-                                    .foregroundStyle(Theme.textSecondary)
-                                    .fixedSize()
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -180,13 +178,19 @@ struct CategoryManageView: View {
             }
         }
     }
-private func confirmArchive() {
+    private func confirmArchive() {
         guard let category = archiveTarget else { return }
         archiveTarget = nil
+        let previousArchived = category.isArchived
         category.isArchived = true
         category.updatedAt = Date()
-        PersistenceGuard.save(context, "分类管理")
+        guard PersistenceGuard.save(context, "分类管理") else { return }
         Haptics.warning()
+        UndoCenter.shared.offer(message: "已归档分类") {
+            category.isArchived = previousArchived
+            category.updatedAt = Date()
+            PersistenceGuard.save(context, "撤销归档分类")
+        }
     }
 }
 

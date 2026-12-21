@@ -142,10 +142,17 @@ struct AccountEditView: View {
             }
             .confirmationDialog("归档账户", isPresented: $showArchiveConfirm, titleVisibility: .visible) {
                 Button("归档", role: .destructive) {
-                    account?.isArchived = true
-                    account?.updatedAt = Date()
-                    PersistenceGuard.save(context, "账户编辑")
+                    guard let account else { return }
+                    let previousArchived = account.isArchived
+                    account.isArchived = true
+                    account.updatedAt = Date()
+                    guard PersistenceGuard.save(context, "账户编辑") else { return }
                     dismiss()
+                    UndoCenter.shared.offer(message: "已归档账户") {
+                        account.isArchived = previousArchived
+                        account.updatedAt = Date()
+                        PersistenceGuard.save(context, "撤销归档账户")
+                    }
                 }
                 Button("取消", role: .cancel) {}
             } message: {
@@ -153,10 +160,16 @@ struct AccountEditView: View {
             }
             .confirmationDialog("删除后历史流水仍保留，确定？", isPresented: $showDeleteConfirm, titleVisibility: .visible) {
                 Button("删除", role: .destructive) {
-                    account?.deletedAt = Date()
-                    account?.updatedAt = Date()
-                    PersistenceGuard.save(context, "账户编辑")
+                    guard let account else { return }
+                    account.deletedAt = Date()
+                    account.updatedAt = Date()
+                    guard PersistenceGuard.save(context, "账户编辑") else { return }
                     dismiss()
+                    UndoCenter.shared.offer(message: "已删除账户") {
+                        account.deletedAt = nil
+                        account.updatedAt = Date()
+                        PersistenceGuard.save(context, "撤销删除账户")
+                    }
                 }
                 Button("取消", role: .cancel) {}
             }
