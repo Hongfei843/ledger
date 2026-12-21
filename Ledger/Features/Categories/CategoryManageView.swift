@@ -122,6 +122,8 @@ struct CategoryManageView: View {
                                 .font(Theme.Fonts.rowTitle)
                                 .foregroundStyle(.primary)
                                 .lineLimit(1)
+                                .minimumScaleFactor(0.85)
+                                .layoutPriority(1)
                             Spacer(minLength: Theme.Spacing.s)
                             let monthAmount = monthAmountCache[category.id] ?? 0
                             let usageCount = usage[category.id] ?? 0
@@ -132,12 +134,14 @@ struct CategoryManageView: View {
                                         .font(Theme.Fonts.footnoteStrong)
                                         .monospacedDigit()
                                         .foregroundStyle(monthAmount > 0 ? .primary : Theme.textTertiary)
-                                    Text(usageCount > 0 ? "本月 · \(usageCount) 笔" : "本月")
+                                    Text(usageCount > 0 ? "\(usageCount) 笔" : "本月")
                                         .font(Theme.Fonts.micro)
                                         .monospacedDigit()
                                         .foregroundStyle(Theme.textSecondary)
                                 }
                                 .fixedSize()
+                                .accessibilityElement(children: .combine)
+                                .accessibilityLabel(monthAmount > 0 ? "本月 \(Money.format(monthAmount)) \(usageCount) 笔" : "本月 \(usageCount) 笔")
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)

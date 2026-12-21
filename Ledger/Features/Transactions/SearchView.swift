@@ -277,7 +277,7 @@ struct SearchView: View {
 
     private var filters: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: Theme.Spacing.s) {
+            HStack(spacing: Theme.Spacing.xs) {
                 Menu {
                     Button("全部类型") { criteria.types = [] }
                     ForEach([TxnType.expense, .income, .transfer, .adjustment], id: \.self) { type in
@@ -391,7 +391,7 @@ struct SearchView: View {
     private func chip(_ title: String, active: Bool) -> some View {
         Text(title)
             .font(.caption)
-            .padding(.horizontal, Theme.Spacing.m)
+            .padding(.horizontal, Theme.Spacing.s)
             .padding(.vertical, 6)
             .background(active ? Theme.accentSoft : Theme.subtleBackground, in: Capsule())
             .overlay(Capsule().strokeBorder(active ? Theme.accent.opacity(0.45) : Theme.divider, lineWidth: 0.5))

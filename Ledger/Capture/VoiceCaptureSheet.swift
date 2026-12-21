@@ -401,39 +401,37 @@ struct TextCaptureSheet: View {
                     )
                     .onSubmit { submit() }
 
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: Theme.Spacing.s) {
-                        ForEach(examples, id: \.self) { example in
-                            Button {
-                                text = example
-                                source = .text
-                                Haptics.selection()
-                            } label: {
-                                Text(example)
-                                    .font(Theme.Fonts.small)
-                                    .foregroundStyle(.primary)
-                                    .padding(.horizontal, 12)
-                                    .frame(minHeight: 44)
-                                    .background(Theme.cardBackground, in: Capsule())
-                            }
-                            .buttonStyle(.plain)
+                ChipFlowLayout(spacing: Theme.Spacing.s, lineSpacing: Theme.Spacing.xs) {
+                    ForEach(examples, id: \.self) { example in
+                        Button {
+                            text = example
+                            source = .text
+                            Haptics.selection()
+                        } label: {
+                            Text(example)
+                                .font(Theme.Fonts.small)
+                                .foregroundStyle(.primary)
+                                .padding(.horizontal, 12)
+                                .frame(minHeight: 44)
+                                .background(Theme.cardBackground, in: Capsule())
                         }
-                        if !clipboardText.isEmpty {
-                            Button {
-                                text = clipboardText
-                                source = .clipboard
-                                Haptics.tap()
-                            } label: {
-                                Label("粘贴剪贴板", systemImage: "doc.on.clipboard")
-                                    .font(Theme.Fonts.small)
-                                    .foregroundStyle(Theme.accent)
-                                    .padding(.horizontal, 12)
-                                    .frame(minHeight: 44)
-                                    .background(Theme.cardBackground, in: Capsule())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityHint("把剪贴板里的支付通知或账单文字填进输入框")
+                        .buttonStyle(.plain)
+                    }
+                    if !clipboardText.isEmpty {
+                        Button {
+                            text = clipboardText
+                            source = .clipboard
+                            Haptics.tap()
+                        } label: {
+                            Label("粘贴剪贴板", systemImage: "doc.on.clipboard")
+                                .font(Theme.Fonts.small)
+                                .foregroundStyle(Theme.accent)
+                                .padding(.horizontal, 12)
+                                .frame(minHeight: 44)
+                                .background(Theme.cardBackground, in: Capsule())
                         }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("把剪贴板里的支付通知或账单文字填进输入框")
                     }
                 }
 
