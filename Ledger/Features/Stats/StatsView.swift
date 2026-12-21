@@ -145,14 +145,10 @@ struct StatsView: View {
         )
     }
 
-    /// 缓存失效键：月份、口径、流水条数、报销单条数任一变化就重算。
-    /// 编辑一笔已存在的流水时条数不变，所以不能只看 count——
-    /// 用 updatedAt 的和做戳，改金额/改分类/改状态都会让缓存失效。
+    /// 缓存失效键（O(1)）：修订号保证条数不变的编辑也会重算。
     private var snapshotKey: String {
-        let txnStamp = liveTxns.reduce(0.0) { $0 + $1.updatedAt.timeIntervalSince1970 }
-        let claimStamp = liveClaims.reduce(0.0) { $0 + $1.updatedAt.timeIntervalSince1970 }
-        let categoryStamp = scopedCategories.reduce(0.0) { $0 + $1.updatedAt.timeIntervalSince1970 }
-        return "\(currentBookRaw)|\(monthAnchor.timeIntervalSince1970)|\(caliber)|\(trendMonths)|\(liveTxns.count)|\(txnStamp)|\(liveClaims.count)|\(claimStamp)|\(scopedCategories.count)|\(categoryStamp)"
+        let revision = LedgerDataRevision.shared.value
+        return "\(currentBookRaw)|\(monthAnchor.timeIntervalSince1970)|\(caliber)|\(trendMonths)|\(revision)|\(liveTxns.count)|\(liveClaims.count)|\(scopedCategories.count)"
     }
 
     private var snapshotTaskID: String {

@@ -48,16 +48,9 @@ struct AssetsHomeView: View {
     @State private var cachedKey = ""
 
     private var snapshotKey: String {
-        let stamp = allTxns.reduce(0.0) { $0 + $1.updatedAt.timeIntervalSince1970 }
-        // 账户的改名、类型、「计入净资产」开关都会改变总额，
-        // 只算条数会漏掉这些改动，所以把账户的 updatedAt 也叠进来。
-        let accountStamp = accounts.reduce(0.0) { $0 + $1.updatedAt.timeIntervalSince1970 }
-        // 还款 / 改账单出账日 / 借入借出还款 / 往来结清往往不改变条数，
-        // 只看 count 会让资产页停在旧值；把三张表的 updatedAt 也叠进失效键。
-        let statementStamp = statements.reduce(0.0) { $0 + $1.updatedAt.timeIntervalSince1970 }
-        let loanStamp = loans.reduce(0.0) { $0 + $1.updatedAt.timeIntervalSince1970 }
-        let debtStamp = debts.reduce(0.0) { $0 + $1.updatedAt.timeIntervalSince1970 }
-        return "\(currentBookRaw)|\(accounts.count)|\(accountStamp)|\(allTxns.count)|\(stamp)|\(loans.count)|\(loanStamp)|\(statements.count)|\(statementStamp)|\(debts.count)|\(debtStamp)"
+        // O(1) 修订键：账户/账单/借贷/往来的编辑（条数不变）由 revision 覆盖。
+        let revision = LedgerDataRevision.shared.value
+        return "\(currentBookRaw)|\(revision)|\(accounts.count)|\(allTxns.count)|\(loans.count)|\(statements.count)|\(debts.count)"
     }
 
     private var totalsTaskID: String {
@@ -138,13 +131,13 @@ struct AssetsHomeView: View {
                 // 顶栏固定：滚动时标题/按钮不再跟着滑走，内容也不会穿过状态栏。
                 pageHeader
                     .padding(.horizontal, Theme.Spacing.l)
-                    .padding(.top, Theme.Spacing.xs)
+                    .padding(.top, 0)
                     .padding(.bottom, Theme.Spacing.xs)
 
                 ScrollView {
                     // 首屏三张主卡（净值 / 账户 / 负债）保持完整可见：间距用 m，
                     // 负债卡内边距与行高按 44pt 触控下限收紧，避免底栏切到行中间。
-                    VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+                    VStack(alignment: .leading, spacing: Theme.Spacing.s) {
                         netWorthCard
                         if !portfolio.positions.isEmpty {
                             investmentCard
@@ -350,7 +343,7 @@ struct AssetsHomeView: View {
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(Theme.textTertiary)
         }
-        .frame(minHeight: 48)
+        .frame(minHeight: 46)
         .contentShape(Rectangle())
     }
 

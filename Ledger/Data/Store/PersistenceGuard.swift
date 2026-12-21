@@ -16,6 +16,7 @@ enum PersistenceGuard {
     static func save(_ context: ModelContext, _ action: String) -> Bool {
         do {
             try context.save()
+            LedgerDataRevision.shared.bump()
             return true
         } catch {
             context.rollback()

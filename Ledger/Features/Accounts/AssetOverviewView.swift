@@ -76,9 +76,8 @@ struct AssetOverviewView: View {
     }
 
     private var overviewKey: String {
-        let txnStamp = allTxns.reduce(0.0) { $0 + $1.updatedAt.timeIntervalSince1970 }
-        let accountStamp = accounts.reduce(0.0) { $0 + $1.updatedAt.timeIntervalSince1970 }
-        return "\(currentBookRaw)|\(allTxns.count)|\(txnStamp)|\(accounts.count)|\(accountStamp)"
+        let revision = LedgerDataRevision.shared.value
+        return "\(currentBookRaw)|\(revision)|\(allTxns.count)|\(accounts.count)"
     }
 
     private var overviewTaskID: String {

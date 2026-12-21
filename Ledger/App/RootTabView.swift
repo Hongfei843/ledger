@@ -3,6 +3,7 @@ import SwiftData
 import PhotosUI
 import Combine
 import UIKit
+import CoreData
 
 enum LedgerTab: Int, Hashable, CaseIterable {
     case today, insights, assets, settings
@@ -253,6 +254,12 @@ struct RootTabView: View {
                 // 系统在窗口真正显示之前就发这个通知：此刻撤掉遮罩，用户看不到「内容已隐藏」的那一帧；
                 // 后台期间遮罩一直盖着，任务切换器的快照仍然受保护。
                 showPrivacyShield = false
+                // 回前台补一次修订号：后台期间 CloudKit/自动保存的变化不会留在旧快照上。
+                LedgerDataRevision.shared.bump()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .NSManagedObjectContextDidSave).receive(on: RunLoop.main)) { _ in
+                // SwiftData 底层保存（含自动保存与外部存储变更）统一刷新快照修订号。
+                LedgerDataRevision.shared.bump()
             }
             .onReceive(NotificationCenter.default.publisher(for: AppDelegate.quickActionNotification)) { note in
                 if let type = note.object as? String { handleQuickAction(type) }

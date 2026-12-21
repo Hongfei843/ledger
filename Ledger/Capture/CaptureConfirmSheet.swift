@@ -86,7 +86,9 @@ struct CaptureConfirmSheet: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+            // 双操作底栏（确认入账 + 保存，再记一笔）占首屏底部，卡片间距用 s，
+            // 保证「查看原文」在首屏完整露出、不藏在按钮后面。
+            VStack(alignment: .leading, spacing: Theme.Spacing.s) {
                 header
 
                 fieldBox(.amount, label: "金额") {

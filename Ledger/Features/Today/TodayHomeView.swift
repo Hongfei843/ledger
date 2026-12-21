@@ -67,23 +67,11 @@ struct TodayHomeView: View {
         let categoriesById: [UUID: Category]
     }
 
-    /// 缓存失效键：任一数据源条数 / updatedAt 戳、账本或忽略操作变化都重算。
+    /// 缓存失效键（O(1)）：数据修订号 + 各表条数 + 账本/忽略操作。
+    /// 修订号在每次成功保存与外部存储变更时递增，覆盖条数不变的编辑。
     private var dashboardKey: String {
-        func stamp(_ items: [(UUID, Date)]) -> Double {
-            items.reduce(0.0) { $0 + $1.1.timeIntervalSince1970 }
-        }
-        let txnStamp = stamp(allTxns.map { ($0.id, $0.updatedAt) })
-        let claimStamp = stamp(claims.map { ($0.id, $0.updatedAt) })
-        let accountStamp = stamp(accounts.map { ($0.id, $0.updatedAt) })
-        let categoryStamp = stamp(categories.map { ($0.id, $0.updatedAt) })
-        // 账单还款、借贷、预算改额、周期暂停、待办完成通常不改变条数，
-        // 只拼 count 会让首页大脑卡与待处理停在旧值；这里对五类辅助表同样叠 updatedAt 戳。
-        let statementStamp = stamp(statements.map { ($0.id, $0.updatedAt) })
-        let loanStamp = stamp(loans.map { ($0.id, $0.updatedAt) })
-        let budgetStamp = stamp(budgets.map { ($0.id, $0.updatedAt) })
-        let recurringStamp = stamp(recurringRules.map { ($0.id, $0.updatedAt) })
-        let scheduleStamp = stamp(scheduleItems.map { ($0.id, $0.updatedAt) })
-        return "\(currentBookRaw)|\(ignoreRevision)|\(allTxns.count)|\(txnStamp)|\(claims.count)|\(claimStamp)|\(accounts.count)|\(accountStamp)|\(categories.count)|\(categoryStamp)|\(statements.count)|\(statementStamp)|\(loans.count)|\(loanStamp)|\(budgets.count)|\(budgetStamp)|\(recurringRules.count)|\(recurringStamp)|\(scheduleItems.count)|\(scheduleStamp)"
+        let revision = LedgerDataRevision.shared.value
+        return "\(currentBookRaw)|\(ignoreRevision)|\(revision)|\(allTxns.count)|\(claims.count)|\(accounts.count)|\(categories.count)|\(statements.count)|\(loans.count)|\(budgets.count)|\(recurringRules.count)|\(scheduleItems.count)"
     }
 
     private func makeDashboard() -> DashboardSnapshot {

@@ -208,6 +208,7 @@ enum ImportService {
         BalanceService.refreshAll(accounts: refreshedAccounts, transactions: allTxns)
         do {
             try context.save()
+            LedgerDataRevision.shared.bump()
         } catch {
             context.rollback()
             throw ImportError.balanceRefreshFailed(error.localizedDescription)
@@ -339,6 +340,7 @@ enum ImportService {
         BalanceService.refreshAll(accounts: accounts, transactions: allTxns)
         do {
             try context.save()
+            LedgerDataRevision.shared.bump()
         } catch {
             context.rollback()
             throw ImportError.balanceRefreshFailed(error.localizedDescription)
@@ -605,6 +607,7 @@ enum ImportService {
         BalanceService.refreshAll(accounts: refreshedAccounts, transactions: allTxns)
         do {
             try context.save()
+            LedgerDataRevision.shared.bump()
         } catch {
             context.rollback()
             throw ImportError.balanceRefreshFailed(error.localizedDescription)

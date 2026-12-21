@@ -251,6 +251,7 @@ enum BackupService {
         try deleteAll(in: context)
         do {
             try context.save()
+            LedgerDataRevision.shared.bump()
         } catch {
             context.rollback()
             throw error
@@ -260,6 +261,7 @@ enum BackupService {
         do {
             insert(backup, into: context)
             try context.save()
+            LedgerDataRevision.shared.bump()
         } catch {
             context.rollback()
             let recoveryError = recover(currentBackup, into: context)
@@ -333,6 +335,7 @@ enum BackupService {
             try deleteAll(in: context)
             insert(backup, into: context)
             try context.save()
+            LedgerDataRevision.shared.bump()
             return nil
         } catch {
             // 写回失败也把半插入的脏对象撤掉，避免它们被下一次保存带下去。
