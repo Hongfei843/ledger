@@ -19,24 +19,77 @@ struct AssetOverviewView: View {
     }
 
     private func balance(_ account: Account) -> Int64 {
-        BalanceService.balance(
-            of: account,
-            transactions: liveTxns,
-            openingBalanceMinor: account.openingBalanceMinor
+        snap.balances[account.id] ?? account.openingBalanceMinor
+    }
+
+    private struct OverviewSnapshot {
+        let balances: [UUID: Int64]
+        let totals: NetWorthTotals
+        let assetAccounts: [Account]
+        let liabilityAccounts: [Account]
+        let history: [NetWorthPoint]
+    }
+
+    private final class OverviewSnapBox {
+        var value: OverviewSnapshot?
+    }
+
+    @State private var snapBox = OverviewSnapBox()
+    @State private var cachedKey = ""
+    @Environment(\.ledgerIsActiveTab) private var isActiveTab
+
+    /// 一次 body 求值只构建一份快照：余额字典 / 总资产 / 账户排序 / 6 个月趋势都从同一批流水算一次，
+    /// 排序比较器不再逐次调用 O(N) 的 balance 扫描。
+    private var snap: OverviewSnapshot {
+        if let cached = snapBox.value { return cached }
+        let fresh = makeSnapshot()
+        snapBox.value = fresh
+        return fresh
+    }
+
+    private func makeSnapshot() -> OverviewSnapshot {
+        let accounts = liveAccounts
+        let txns = liveTxns
+        var balances: [UUID: Int64] = [:]
+        for account in accounts {
+            balances[account.id] = BalanceService.balance(
+                of: account,
+                transactions: txns,
+                openingBalanceMinor: account.openingBalanceMinor
+            )
+        }
+        let assets = accounts
+            .filter { !$0.type.isLiability && $0.includeInNetWorth && !$0.isSystem }
+            .sorted { (balances[$0.id] ?? 0) > (balances[$1.id] ?? 0) }
+        let liabilities = accounts
+            .filter { $0.type.isLiability && $0.type != .loan && $0.includeInNetWorth && !$0.isSystem }
+            .sorted { (balances[$0.id] ?? 0) < (balances[$1.id] ?? 0) }
+        let total = BalanceService.totals(accounts: accounts, transactions: txns, bookId: BookScope.currentId)
+        let monthly = NetWorthHistory.monthly(months: 6, accounts: accounts, transactions: txns)
+        return OverviewSnapshot(
+            balances: balances,
+            totals: total,
+            assetAccounts: assets,
+            liabilityAccounts: liabilities,
+            history: monthly
         )
     }
 
-    private var assetAccounts: [Account] {
-        liveAccounts.filter { !$0.type.isLiability && $0.includeInNetWorth && !$0.isSystem }.sorted { balance($0) > balance($1) }
+    private var overviewKey: String {
+        let txnStamp = allTxns.reduce(0.0) { $0 + $1.updatedAt.timeIntervalSince1970 }
+        let accountStamp = accounts.reduce(0.0) { $0 + $1.updatedAt.timeIntervalSince1970 }
+        return "\(currentBookRaw)|\(allTxns.count)|\(txnStamp)|\(accounts.count)|\(accountStamp)"
     }
 
-    private var liabilityAccounts: [Account] {
-        liveAccounts.filter { $0.type.isLiability && $0.type != .loan && $0.includeInNetWorth && !$0.isSystem }.sorted { balance($0) < balance($1) }
+    private var overviewTaskID: String {
+        isActiveTab ? "active|\(overviewKey)" : "hidden"
     }
 
-    private var totals: NetWorthTotals {
-        BalanceService.totals(accounts: liveAccounts, transactions: liveTxns, bookId: BookScope.currentId)
-    }
+    private var assetAccounts: [Account] { snap.assetAccounts }
+
+    private var liabilityAccounts: [Account] { snap.liabilityAccounts }
+
+    private var totals: NetWorthTotals { snap.totals }
 
     private var totalAssets: Int64 { totals.assetsMinor }
 
@@ -138,15 +191,20 @@ struct AssetOverviewView: View {
         .scrollContentBackground(.hidden)
         .background(Theme.pageBackground)
         .ledgerTabBarClearance()
+        .task(id: overviewTaskID) {
+            guard isActiveTab else { return }
+            let key = overviewKey
+            guard snapBox.value == nil || cachedKey != key else { return }
+            snapBox.value = makeSnapshot()
+            cachedKey = key
+        }
         .navigationTitle("资产总览")
         .navigationBarTitleDisplayMode(.inline)
     }
 
     // MARK: - 趋势
 
-    private var history: [NetWorthPoint] {
-        NetWorthHistory.monthly(months: 6, accounts: liveAccounts, transactions: liveTxns)
-    }
+    private var history: [NetWorthPoint] { snap.history }
 
     private var latestDelta: Int64? {
         guard history.count >= 2, let last = history.last else { return nil }
