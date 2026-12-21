@@ -142,7 +142,9 @@ struct AssetsHomeView: View {
                     .padding(.bottom, Theme.Spacing.xs)
 
                 ScrollView {
-                    VStack(alignment: .leading, spacing: Theme.Spacing.l) {
+                    // 首屏三张主卡（净值 / 账户 / 负债）保持完整可见：间距用 m，
+                    // 负债卡内边距与行高按 44pt 触控下限收紧，避免底栏切到行中间。
+                    VStack(alignment: .leading, spacing: Theme.Spacing.m) {
                         netWorthCard
                         if !portfolio.positions.isEmpty {
                             investmentCard
@@ -201,7 +203,7 @@ struct AssetsHomeView: View {
 
     private var netWorthCard: some View {
         HeroCard {
-            VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+            VStack(alignment: .leading, spacing: Theme.Spacing.s) {
                 HeroCardHeader(eyebrow: "净资产", trailing: "资产 − 负债")
                 HeroAmountText(text: Money.format(netWorthMinor))
 
@@ -348,7 +350,7 @@ struct AssetsHomeView: View {
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(Theme.textTertiary)
         }
-        .frame(minHeight: 54)
+        .frame(minHeight: 48)
         .contentShape(Rectangle())
     }
 
@@ -434,12 +436,12 @@ struct AssetsHomeView: View {
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(Theme.textTertiary)
                 }
-                .frame(minHeight: 50)
+                .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
         }
-        .cardStyle(padding: Theme.Spacing.l)
+        .cardStyle(padding: Theme.Spacing.m)
     }
 
     private func liabilityRow(title: String, detail: String, amount: Int64, icon: String) -> some View {
@@ -458,7 +460,7 @@ struct AssetsHomeView: View {
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(Theme.textTertiary)
         }
-        .frame(minHeight: 50)
+        .frame(minHeight: 44)
         .contentShape(Rectangle())
     }
 

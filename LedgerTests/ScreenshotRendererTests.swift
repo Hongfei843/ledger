@@ -383,7 +383,7 @@ final class ScreenshotRendererTests: XCTestCase {
                 ("18-debts-\(suffix)", withContainer(AnyView(DebtListView()))),
                 ("19-year-\(suffix)", withContainer(AnyView(YearOverviewView(year: 2026)))),
                 ("20-category-\(suffix)", withContainer(AnyView(CategoryTxnListView(categoryId: sampleCategory.id, range: AppCalendar.monthInterval(containing: Date()), title: sampleCategory.name, caliber: .cashFlow)))),
-                ("21-capture-confirm-\(suffix)", withContainer(AnyView(CaptureConfirmSheet(draft: confirmDraft, onCommitted: { _ in })))),
+                ("21-capture-confirm-\(suffix)", withContainer(AnyView(CaptureConfirmSheet(draft: confirmDraft, onCommitted: { _ in }, onCommittedAndContinue: { _ in })))),
                 ("22-voice-capture-\(suffix)", withContainer(AnyView(VoiceCaptureSheet(catalog: CaptureCatalog.load(context: container.mainContext, bookId: nil), onDraft: { _ in })))),
                 ("23-trash-\(suffix)", withContainer(AnyView(TrashView()))),
                 ("24-text-capture-\(suffix)", withContainer(AnyView(TextCaptureSheet(catalog: CaptureCatalog(), onDraft: { _ in })))),
