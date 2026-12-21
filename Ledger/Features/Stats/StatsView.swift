@@ -722,6 +722,10 @@ struct StatsView: View {
                 .font(Theme.Fonts.small)
                 .foregroundStyle(Theme.textSecondary)
             }
+
+            Image(systemName: "chevron.right")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Theme.textTertiary)
         }
         .padding(.vertical, 7)
         .accessibilityElement(children: .ignore)
@@ -729,6 +733,7 @@ struct StatsView: View {
         .accessibilityValue(
             "\(Money.format(slice.amountMinor))，\(slice.count) 笔，占比 \(String(format: "%.0f", ratio * 100))%"
         )
+        .accessibilityHint("查看\(slice.name)的分类明细")
     }
 
     private func trendSection(_ snap: Snapshot) -> some View {

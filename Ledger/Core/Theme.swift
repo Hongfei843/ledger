@@ -28,8 +28,9 @@ enum Theme {
         })
     }
 
-    /// 品牌浅底：Cookie 式薄荷/雾绿药丸底。浅色向白提、深色向黑压，直到与强调色文字对比度 ≥4.5:1，
-/// 避免 `accent.opacity(0.12)` 在深色下与底图融成一片，也避免浅色主题预设（柠檬/樱粉）药丸看不清字。
+    /// 品牌浅底：Cookie 式薄荷/雾绿药丸底。
+    /// 旧实现从 82% 向白提，深色主题色在浅底上很快就达标，结果药丸底被校正成近白、看不出选中。
+    /// 现在先保留 12%（深色 22%）品牌色做可见的淡底，再按需逐级向白/黑微调，直到文字对比度 ≥4.5:1。
     static var accentSoft: Color {
         let hex = accentHex
         return Color(uiColor: UIColor { traits in
@@ -37,7 +38,7 @@ enum Theme {
             let dark = traits.userInterfaceStyle == .dark
             let card = UIColor(hex: dark ? 0x1A1D1C : 0xFFFFFF)
             let foreground = base.adjustedForContrast(against: card, minimumRatio: 4.5, lighter: dark)
-            var amount: CGFloat = dark ? 0.56 : 0.82
+            var amount: CGFloat = dark ? 0.78 : 0.88
             while amount <= 1 {
                 let candidate = dark ? base.darkened(by: amount) : base.lightened(by: amount)
                 if foreground.contrastRatio(against: candidate) >= 4.5 { return candidate }
@@ -47,10 +48,11 @@ enum Theme {
         })
     }
 
-    // 语义色：明暗各一套，避免深色下过暗看不清
-    static let income = Color(light: 0x1F8A5B, dark: 0x4CD38C)
+    // 语义色：明暗各一套，避免深色下过暗看不清。
+    // 浅色收入绿 / 危险红在纸感主卡底（0xF0F1EE）上也必须 ≥4.5:1，已按 WCAG 实测压深。
+    static let income = Color(light: 0x197A50, dark: 0x4CD38C)
     static let warning = Color(light: 0xC2410C, dark: 0xFF9E64)
-    static let danger = Color(light: 0xDC2626, dark: 0xFF6B6B)
+    static let danger = Color(light: 0xD41F1F, dark: 0xFF6B6B)
     static let transfer = Color.secondary
 
     // Cookie 式纸感配色：近白底 + 纯白卡片 + 极轻灰绿主卡，弱化容器、突出数字。
@@ -64,7 +66,7 @@ enum Theme {
     static let controlBackground = Color(light: 0xFFFFFF, dark: 0x1E2220)
     /// 正文之外的二级/三级文字：统一灰阶，不再到处写 `.secondary` / `.opacity(...)`。
     static let textSecondary = Color(light: 0x646C66, dark: 0xB4BBB6)
-    static let textTertiary = Color(light: 0x747C76, dark: 0x909792)
+    static let textTertiary = Color(light: 0x68706A, dark: 0x909792)
 
     /// 实心品牌色（保存按钮 / FAB / 品牌徽标底）。
     /// 始终与白字保持 ≥4.5:1；不直接使用 `Theme.accent`，避免深色模式下提亮后白字发糊。
@@ -684,6 +686,12 @@ final class LedgerTabBarState: ObservableObject {
     /// 每个二级页一个 token，而不是简单计数：同一视图重复 onAppear 不会把深度加高导致底栏永久消失。
     private var tokens: [LedgerTab: Set<UUID>] = [:]
     private var pendingShow: [LedgerTab: DispatchWorkItem] = [:]
+    /// 恢复底栏前的确认窗口；默认 0.2s 覆盖嵌套 push 的 onDisappear/onAppear 先后差，测试可缩短。
+    private let showDelay: TimeInterval
+
+    init(showDelay: TimeInterval = 0.2) {
+        self.showDelay = showDelay
+    }
 
     func enter(_ tab: LedgerTab, token: UUID) {
         pendingShow[tab]?.cancel()
@@ -710,7 +718,7 @@ final class LedgerTabBarState: ObservableObject {
             }
         }
         pendingShow[tab] = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + showDelay, execute: work)
     }
 }
 

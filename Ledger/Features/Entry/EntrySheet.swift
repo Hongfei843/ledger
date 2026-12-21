@@ -305,6 +305,17 @@ struct EntrySheet: View {
         }
     }
 
+    /// 账户弹层按「资产与现金 / 信用与负债」分组，组内保持使用频率顺序；
+    /// 账户多了以后找信用卡、贷款不用在全表里翻。
+    private var pickerAccountGroups: [(title: String, accounts: [Account])] {
+        let assets = pickerAccounts.filter { !$0.type.isLiability }
+        let liabilities = pickerAccounts.filter { $0.type.isLiability }
+        var groups: [(title: String, accounts: [Account])] = []
+        if !assets.isEmpty { groups.append(("资产与现金", assets)) }
+        if !liabilities.isEmpty { groups.append(("信用与负债", liabilities)) }
+        return groups
+    }
+
     /// 账户选择面板：大高度一次看全，按使用频率排序（最常用的排最前），支持搜索，点一下即选。
     private var accountPickerSheet: some View {
         NavigationStack {
@@ -352,37 +363,55 @@ struct EntrySheet: View {
                 .padding(.bottom, Theme.Spacing.s)
 
                 ScrollView {
-                    VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+                    VStack(alignment: .leading, spacing: Theme.Spacing.m) {
                         if pickerAccounts.isEmpty {
-                            Text("没有匹配的账户")
-                                .font(Theme.Fonts.footnote)
-                                .foregroundStyle(Theme.textSecondary)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, Theme.Spacing.xxl)
+                            VStack(spacing: Theme.Spacing.s) {
+                                Image(systemName: "magnifyingglass")
+                                    .font(.system(size: 20, weight: .medium))
+                                    .foregroundStyle(Theme.textTertiary)
+                                Text("没有匹配的账户")
+                                    .font(Theme.Fonts.footnoteStrong)
+                                    .foregroundStyle(.primary)
+                                Text("换个关键词，或清空搜索查看全部账户")
+                                    .font(Theme.Fonts.small)
+                                    .foregroundStyle(Theme.textSecondary)
+                                    .multilineTextAlignment(.center)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, Theme.Spacing.xxl)
                         } else {
                             Text("按使用频率排序，点一下即选")
                                 .font(Theme.Fonts.small)
                                 .foregroundStyle(Theme.textSecondary)
                                 .padding(.horizontal, Theme.Spacing.xs)
 
-                            VStack(spacing: 0) {
-                                ForEach(Array(pickerAccounts.enumerated()), id: \.element.id) { index, account in
-                                    Button {
-                                        selectedAccountId = account.id
-                                        showAccountPicker = false
-                                        Haptics.selection()
-                                    } label: {
-                                        accountPickerRow(account)
+                            ForEach(Array(pickerAccountGroups.enumerated()), id: \.offset) { _, group in
+                                VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                                    Text(group.title)
+                                        .font(Theme.Fonts.smallStrong)
+                                        .foregroundStyle(Theme.textSecondary)
+                                        .padding(.horizontal, Theme.Spacing.xs)
+
+                                    VStack(spacing: 0) {
+                                        ForEach(Array(group.accounts.enumerated()), id: \.element.id) { index, account in
+                                            Button {
+                                                selectedAccountId = account.id
+                                                showAccountPicker = false
+                                                Haptics.selection()
+                                            } label: {
+                                                accountPickerRow(account)
+                                            }
+                                            .buttonStyle(PressableStyle())
+                                            if index < group.accounts.count - 1 {
+                                                Divider()
+                                                    .padding(.leading, 60)
+                                                    .padding(.trailing, Theme.Spacing.m)
+                                            }
+                                        }
                                     }
-                                    .buttonStyle(PressableStyle())
-                                    if index < pickerAccounts.count - 1 {
-                                        Divider()
-                                            .padding(.leading, 60)
-                                            .padding(.trailing, Theme.Spacing.m)
-                                    }
+                                    .cardStyle()
                                 }
                             }
-                            .cardStyle()
                         }
                     }
                     .padding(.horizontal, Theme.Spacing.l)

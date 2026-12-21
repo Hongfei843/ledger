@@ -71,8 +71,47 @@ final class DesignSystemTests: XCTestCase {
                 )
                 XCTAssertGreaterThanOrEqual(
                     contrast(Theme.textTertiary, surface, style: style),
-                    3.5,
+                    4.5,
                     "\(mode)\(name)上的三级文字对比度不足"
+                )
+            }
+        }
+    }
+
+    func testSemanticColorsStayReadableOnAllSurfaces() {
+        let colors: [(String, Color)] = [
+            ("收入", Theme.income),
+            ("警告", Theme.warning),
+            ("危险", Theme.danger)
+        ]
+        let surfaces: [(String, Color)] = [
+            ("页面底", Theme.pageBackground),
+            ("卡片底", Theme.cardBackground),
+            ("主卡底", Theme.heroSurface)
+        ]
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            let mode = style == .dark ? "深色" : "浅色"
+            for (colorName, color) in colors {
+                for (surfaceName, surface) in surfaces {
+                    XCTAssertGreaterThanOrEqual(
+                        contrast(color, surface, style: style),
+                        4.5,
+                        "\(mode)\(surfaceName)上的\(colorName)语义色对比度不足"
+                    )
+                }
+            }
+        }
+    }
+
+    func testAccentSoftIsVisiblyTintedInLightMode() {
+        // 药丸/选中行底色必须和纯白卡片底拉开可见差异，不能「校正」成近白。
+        for preset in Theme.presets {
+            let hex = String(format: "%06X", preset.hex)
+            withAccent(hex) {
+                XCTAssertGreaterThanOrEqual(
+                    contrast(Theme.accentSoft, Theme.cardBackground, style: .light),
+                    1.06,
+                    "\(preset.name)（浅色）品牌浅底与卡片底几乎同色，选中态会看不出来"
                 )
             }
         }

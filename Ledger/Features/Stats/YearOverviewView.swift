@@ -285,7 +285,7 @@ struct YearOverviewView: View {
                 // 否则 Swift Charts 会把贴边的标签压缩成省略号。
                 .chartXScale(domain: 0.0...13.2)
                 .chartXAxis {
-                    AxisMarks(values: [1, 3, 5, 7, 9, 12]) { value in
+                    AxisMarks(values: [2, 4, 6, 8, 10, 12]) { value in
                         AxisGridLine().foregroundStyle(.clear)
                         AxisValueLabel {
                             if let month = value.as(Int.self) {
