@@ -152,7 +152,7 @@ struct StatsView: View {
         let txnStamp = liveTxns.reduce(0.0) { $0 + $1.updatedAt.timeIntervalSince1970 }
         let claimStamp = liveClaims.reduce(0.0) { $0 + $1.updatedAt.timeIntervalSince1970 }
         let categoryStamp = scopedCategories.reduce(0.0) { $0 + $1.updatedAt.timeIntervalSince1970 }
-        return "\(monthAnchor.timeIntervalSince1970)|\(caliber)|\(trendMonths)|\(liveTxns.count)|\(txnStamp)|\(liveClaims.count)|\(claimStamp)|\(scopedCategories.count)|\(categoryStamp)"
+        return "\(currentBookRaw)|\(monthAnchor.timeIntervalSince1970)|\(caliber)|\(trendMonths)|\(liveTxns.count)|\(txnStamp)|\(liveClaims.count)|\(claimStamp)|\(scopedCategories.count)|\(categoryStamp)"
     }
 
     private var snapshotTaskID: String {

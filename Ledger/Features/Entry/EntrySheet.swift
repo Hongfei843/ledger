@@ -85,6 +85,9 @@ struct EntrySheet: View {
     @State private var showAccountPicker = false
     @State private var showCategoryPicker = false
     @State private var accountSearch = ""
+    /// 备注/商家/标签/报销默认收成一条紧凑入口，避免它们被挤出首屏；
+    /// 编辑已有记录或带了预填内容时默认展开。
+    @State private var showExtraFields = false
     @State private var accountUsage: [UUID: Int] = [:]
     @State private var showAddDetectedAccount = false
     @AppStorage(BookScope.key) private var currentBookRaw = ""
@@ -125,6 +128,9 @@ struct EntrySheet: View {
         _payee = State(initialValue: editingTxn?.payee ?? prefill?.payee ?? "")
         _occurredAt = State(initialValue: editingTxn?.occurredAt ?? prefill?.occurredAt ?? Date())
         _isReimbursable = State(initialValue: editingTxn?.isReimbursable ?? false)
+        _showExtraFields = State(initialValue: editingTxn != nil
+            || !(prefill?.payee ?? "").isEmpty
+            || !(prefill?.note ?? "").isEmpty)
         _ocrHint = State(initialValue: editingTxn == nil ? prefill?.hint : nil)
     }
 
@@ -500,7 +506,7 @@ struct EntrySheet: View {
                     // 上半区整体滚动（金额卡 / 常用账户 / 常用分类 / 日期 / 备注），
                     // 键盘与保存按钮固定底部；不再让分类区被日期条半截切掉。
                     ScrollView(showsIndicators: false) {
-                        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+                        VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                             amountCard
                             if selectedType == .transfer {
                                 transferBody
@@ -510,9 +516,9 @@ struct EntrySheet: View {
                                 categorySection
                             }
                             quickDateBar
-                            inputRow
+                            inputSection
                         }
-                        .padding(.bottom, Theme.Spacing.s)
+                        .padding(.bottom, Theme.Spacing.xs)
                     }
                     .frame(maxHeight: .infinity)
                     .background {
@@ -842,7 +848,7 @@ struct EntrySheet: View {
     /// 分类区：主界面只露「常用」一整行 + 一个「全部分类」入口，避免在日期条上方出现被截断的半排图标；
     /// 所有分类在弹层里完整铺开，空间充足、点击目标不打折。
     private var categorySection: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+        VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
             if !frequentCategories.isEmpty {
                 sectionTitle("常用")
                     .padding(.horizontal, Theme.Spacing.l)
@@ -874,7 +880,7 @@ struct EntrySheet: View {
                             .foregroundStyle(Theme.textTertiary)
                     }
                     .padding(.horizontal, Theme.Spacing.m)
-                    .frame(minHeight: 52)
+                    .frame(minHeight: 44)
                     .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
                     .overlay(
                         RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
@@ -1053,6 +1059,67 @@ struct EntrySheet: View {
         return options.map(\.name).first { note == $0 || note.hasPrefix($0 + " · ") }
     }
 
+    /// 次要字段区：默认一条 44pt 紧凑入口（首屏可见），点一下展开商家/备注/细分类/报销。
+    /// 直接把 4 个输入框摊开会把日期条顶出首屏（1.0.502 复审 P1-01 回归），收成入口后
+    /// 核心路径仍是「金额 → 分类 → 日期 → 保存」，需要细节时再展开。
+    private var inputSection: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.18)) {
+                    showExtraFields.toggle()
+                }
+                Haptics.selection()
+            } label: {
+                HStack(spacing: Theme.Spacing.s) {
+                    Image(systemName: "square.and.pencil")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(showExtraFields ? Theme.accent : Theme.textSecondary)
+                    Text(extraFieldsSummary)
+                        .font(Theme.Fonts.footnote)
+                        .foregroundStyle(Theme.textSecondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    if isReimbursable {
+                        Text("可报销")
+                            .font(.system(size: 11, weight: .semibold))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Theme.accentSoft, in: Capsule())
+                            .foregroundStyle(Theme.accent)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: showExtraFields ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Theme.textTertiary)
+                }
+                .padding(.horizontal, 12)
+                .frame(height: 44)
+                .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                        .strokeBorder(Theme.divider, lineWidth: 0.5)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(PressableStyle())
+            .accessibilityLabel(showExtraFields ? "收起备注、商家、标签、报销" : "展开备注、商家、标签、报销")
+
+            if showExtraFields {
+                inputRow
+            }
+        }
+        .padding(.horizontal, Theme.Spacing.l)
+    }
+
+    private var extraFieldsSummary: String {
+        var parts: [String] = []
+        if !payee.isEmpty { parts.append(payee) }
+        if !note.isEmpty { parts.append(note) }
+        if let sub = selectedSubcategoryHint, !note.contains(sub) { parts.append(sub) }
+        if parts.isEmpty { return "备注 / 商家 / 标签 / 报销" }
+        return parts.joined(separator: " · ")
+    }
+
     private var inputRow: some View {
         // 四个控件挤一行时把水平留白收一点：商家/备注还留得住两三个字，
         // 右边的「细分类」与「报销」也不会把备注压成一条缝。
@@ -1121,9 +1188,6 @@ struct EntrySheet: View {
                 .accessibilityLabel("可报销")
             }
         }
-        .padding(.horizontal, Theme.Spacing.l)
-        .padding(.top, Theme.Spacing.xs)
-        .padding(.bottom, Theme.Spacing.xs)
     }
 
     /// 二级细分类是「单选」：再点一次取消，选别的就替换。
@@ -1282,6 +1346,7 @@ struct EntrySheet: View {
         }
         payee = selection.payee ?? ""
         note = selection.note ?? ""
+        if !payee.isEmpty || !note.isEmpty { showExtraFields = true }
         Haptics.selection()
     }
 

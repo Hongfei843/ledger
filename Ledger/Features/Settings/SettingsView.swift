@@ -3,14 +3,6 @@ import SwiftData
 import UIKit
 
 struct SettingsView: View {
-    /// 从「今天」右上角齿轮以 sheet 打开时显示「关闭」；作为常驻页面时为 false。
-    var showsCloseButton: Bool = false
-
-    init(showsCloseButton: Bool = false) {
-        self.showsCloseButton = showsCloseButton
-    }
-
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
     @Query private var txns: [Txn]
     @Query private var accounts: [Account]
@@ -104,12 +96,6 @@ struct SettingsView: View {
             Text("设置")
                 .font(Theme.Fonts.pageTitle)
             Spacer()
-            if showsCloseButton {
-                LedgerIconButton(systemName: "xmark", label: "关闭设置") {
-                    Haptics.tap()
-                    dismiss()
-                }
-            }
         }
         .frame(minHeight: 52)
     }

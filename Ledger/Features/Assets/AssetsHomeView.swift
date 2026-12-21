@@ -52,7 +52,12 @@ struct AssetsHomeView: View {
         // 账户的改名、类型、「计入净资产」开关都会改变总额，
         // 只算条数会漏掉这些改动，所以把账户的 updatedAt 也叠进来。
         let accountStamp = accounts.reduce(0.0) { $0 + $1.updatedAt.timeIntervalSince1970 }
-        return "\(currentBookRaw)|\(accounts.count)|\(accountStamp)|\(allTxns.count)|\(stamp)|\(loans.count)|\(statements.count)|\(debts.count)"
+        // 还款 / 改账单出账日 / 借入借出还款 / 往来结清往往不改变条数，
+        // 只看 count 会让资产页停在旧值；把三张表的 updatedAt 也叠进失效键。
+        let statementStamp = statements.reduce(0.0) { $0 + $1.updatedAt.timeIntervalSince1970 }
+        let loanStamp = loans.reduce(0.0) { $0 + $1.updatedAt.timeIntervalSince1970 }
+        let debtStamp = debts.reduce(0.0) { $0 + $1.updatedAt.timeIntervalSince1970 }
+        return "\(currentBookRaw)|\(accounts.count)|\(accountStamp)|\(allTxns.count)|\(stamp)|\(loans.count)|\(loanStamp)|\(statements.count)|\(statementStamp)|\(debts.count)|\(debtStamp)"
     }
 
     private var totalsTaskID: String {
@@ -157,7 +162,13 @@ struct AssetsHomeView: View {
             .task(id: totalsTaskID) {
                 guard isActiveTab else { return }
                 let key = snapshotKey
-                guard totalsBox.value == nil || cachedKey != key else { return }
+                guard totalsBox.value != nil else {
+                    totalsBox.value = makeTotals()
+                    cachedKey = key
+                    return
+                }
+                // 首帧 body 已同步算过一次放进盒子里，这里只登记 key，避免同一份数据首帧算两遍。
+                guard cachedKey != key else { return }
                 totalsBox.value = makeTotals()
                 cachedKey = key
             }

@@ -98,7 +98,7 @@ struct AccountsView: View {
         .scrollContentBackground(.hidden)
         .background(Theme.pageBackground)
         .ledgerTabBarClearance()
-        .navigationTitle("账户")
+        .navigationTitle("管理账户")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {

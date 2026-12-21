@@ -156,9 +156,13 @@ struct YearOverviewView: View {
         .task(id: snapshotTaskID) {
             guard isActiveTab else { return }
             let key = snapshotKey
-            guard snapBox.value == nil || cachedKey != key else { return }
-            snapBox.value = makeSnapshot()
-            cachedKey = key
+            if snapBox.value == nil {
+                snapBox.value = makeSnapshot()
+                cachedKey = key
+            } else if cachedKey != key {
+                snapBox.value = makeSnapshot()
+                cachedKey = key
+            }
         }
     }
 

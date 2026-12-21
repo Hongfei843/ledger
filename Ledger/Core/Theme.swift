@@ -366,12 +366,12 @@ extension View {
         modifier(ToolbarCapsuleStyle())
     }
 
-    /// 列表页统一避让底部 Tab 栏。
-    /// 真机实测：push 到二级页后外层 `safeAreaInset` 的底栏高度并不会可靠地传进 `List`，
-    /// 只补 8pt 会让最后一行/删除按钮压在 Tab 栏下面。这里显式补足 Tab 栏高度 + 8pt 呼吸；
-    /// 常驻 Tab 根页已各自用 112pt 底部留白（含悬浮按钮），不依赖这个方法。
+    /// 二级页统一底部避让。
+    /// 二级页 push 后底栏已通过 `hidesLedgerTabBarOnPush` 收起，所以这里只需留 16pt 呼吸，
+    /// 不再叠加 60pt（否则列表滚到底会多出 70pt 空白尾巴）。
+    /// 常驻 Tab 根页各自用 96/112pt 底部留白，不依赖这个方法。
     func ledgerTabBarClearance() -> some View {
-        safeAreaPadding(.bottom, Theme.Layout.tabBarHeight + Theme.Spacing.s)
+        safeAreaPadding(.bottom, Theme.Spacing.l)
     }
 
     /// 二级列表页统一左右页边距为 16pt，和今天/统计/资产的卡片左右缘对齐
@@ -681,22 +681,36 @@ private struct ToolbarCapsuleLabel: ViewModifier {
 /// 每个 Tab 独立计数：在「今天」里进了详情后切到「洞察」，洞察根页的底栏仍然正常显示。
 final class LedgerTabBarState: ObservableObject {
     @Published private(set) var hiddenTabs: Set<LedgerTab> = []
-    private var depth: [LedgerTab: Int] = [:]
+    /// 每个二级页一个 token，而不是简单计数：同一视图重复 onAppear 不会把深度加高导致底栏永久消失。
+    private var tokens: [LedgerTab: Set<UUID>] = [:]
+    private var pendingShow: [LedgerTab: DispatchWorkItem] = [:]
 
-    func enter(_ tab: LedgerTab) {
-        let next = (depth[tab] ?? 0) + 1
-        depth[tab] = next
-        if next == 1, !hiddenTabs.contains(tab) {
+    func enter(_ tab: LedgerTab, token: UUID) {
+        pendingShow[tab]?.cancel()
+        pendingShow[tab] = nil
+        var set = tokens[tab] ?? []
+        set.insert(token)
+        tokens[tab] = set
+        if !hiddenTabs.contains(tab), pendingShow[tab] == nil {
             hiddenTabs.insert(tab)
         }
     }
 
-    func leave(_ tab: LedgerTab) {
-        let next = max(0, (depth[tab] ?? 1) - 1)
-        depth[tab] = next
-        if next == 0, hiddenTabs.contains(tab) {
-            hiddenTabs.remove(tab)
+    func leave(_ tab: LedgerTab, token: UUID) {
+        tokens[tab]?.remove(token)
+        guard (tokens[tab]?.isEmpty ?? true) else { return }
+        // 嵌套 push 转场瞬间可能先收到上一页的 onDisappear、再收到新页的 onAppear；
+        // 延迟 0.2s 确认没有新页接棒再恢复底栏，避免底栏在推入动画中闪回并跳动 60pt。
+        pendingShow[tab]?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.pendingShow[tab] = nil
+            if (self.tokens[tab]?.isEmpty ?? true) {
+                self.hiddenTabs.remove(tab)
+            }
         }
+        pendingShow[tab] = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: work)
     }
 }
 
@@ -735,11 +749,12 @@ extension EnvironmentValues {
 private struct LedgerTabBarHider: ViewModifier {
     @Environment(\.ledgerTabBarState) private var state
     @Environment(\.ledgerOwnerTab) private var owner
+    @State private var token = UUID()
 
     func body(content: Content) -> some View {
         content
-            .onAppear { state?.enter(owner) }
-            .onDisappear { state?.leave(owner) }
+            .onAppear { state?.enter(owner, token: token) }
+            .onDisappear { state?.leave(owner, token: token) }
     }
 }
 

@@ -75,7 +75,14 @@ struct TodayHomeView: View {
         let claimStamp = stamp(claims.map { ($0.id, $0.updatedAt) })
         let accountStamp = stamp(accounts.map { ($0.id, $0.updatedAt) })
         let categoryStamp = stamp(categories.map { ($0.id, $0.updatedAt) })
-        return "\(currentBookRaw)|\(ignoreRevision)|\(allTxns.count)|\(txnStamp)|\(claims.count)|\(claimStamp)|\(accounts.count)|\(accountStamp)|\(categories.count)|\(categoryStamp)|\(statements.count)|\(loans.count)|\(budgets.count)|\(recurringRules.count)|\(scheduleItems.count)"
+        // 账单还款、借贷、预算改额、周期暂停、待办完成通常不改变条数，
+        // 只拼 count 会让首页大脑卡与待处理停在旧值；这里对五类辅助表同样叠 updatedAt 戳。
+        let statementStamp = stamp(statements.map { ($0.id, $0.updatedAt) })
+        let loanStamp = stamp(loans.map { ($0.id, $0.updatedAt) })
+        let budgetStamp = stamp(budgets.map { ($0.id, $0.updatedAt) })
+        let recurringStamp = stamp(recurringRules.map { ($0.id, $0.updatedAt) })
+        let scheduleStamp = stamp(scheduleItems.map { ($0.id, $0.updatedAt) })
+        return "\(currentBookRaw)|\(ignoreRevision)|\(allTxns.count)|\(txnStamp)|\(claims.count)|\(claimStamp)|\(accounts.count)|\(accountStamp)|\(categories.count)|\(categoryStamp)|\(statements.count)|\(statementStamp)|\(loans.count)|\(loanStamp)|\(budgets.count)|\(budgetStamp)|\(recurringRules.count)|\(recurringStamp)|\(scheduleItems.count)|\(scheduleStamp)"
     }
 
     private func makeDashboard() -> DashboardSnapshot {

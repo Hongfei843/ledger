@@ -194,9 +194,13 @@ struct AssetOverviewView: View {
         .task(id: overviewTaskID) {
             guard isActiveTab else { return }
             let key = overviewKey
-            guard snapBox.value == nil || cachedKey != key else { return }
-            snapBox.value = makeSnapshot()
-            cachedKey = key
+            if snapBox.value == nil {
+                snapBox.value = makeSnapshot()
+                cachedKey = key
+            } else if cachedKey != key {
+                snapBox.value = makeSnapshot()
+                cachedKey = key
+            }
         }
         .navigationTitle("资产总览")
         .navigationBarTitleDisplayMode(.inline)
