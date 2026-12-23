@@ -159,6 +159,7 @@ struct CategoryManageView: View {
                             title: category.name,
                             caliber: .cashFlow
                         )
+                        .hidesLedgerTabBarOnPush()
                     } label: {
                         Image(systemName: "list.bullet")
                             .font(.system(size: 13, weight: .semibold))

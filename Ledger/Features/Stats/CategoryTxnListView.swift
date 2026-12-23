@@ -222,6 +222,7 @@ struct CategoryTxnListView: View {
                 ForEach(Array(items.enumerated()), id: \.element.id) { index, txn in
                     NavigationLink {
                         TxnDetailView(txn: txn)
+                            .hidesLedgerTabBarOnPush()
                     } label: {
                         detailRow(txn)
                     }

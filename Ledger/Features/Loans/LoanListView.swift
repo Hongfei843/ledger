@@ -63,6 +63,7 @@ struct LoanListView: View {
                     ForEach(activeLoans, id: \.id) { loan in
                         NavigationLink {
                             LoanDetailView(loan: loan)
+                                .hidesLedgerTabBarOnPush()
                         } label: {
                             loanRow(loan)
                         }

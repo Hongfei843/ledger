@@ -409,6 +409,7 @@ struct YearOverviewView: View {
                             title: slice.name,
                             caliber: .cashFlow
                         )
+                        .hidesLedgerTabBarOnPush()
                     } label: {
                     HStack(spacing: Theme.Spacing.m) {
                         RoundedRectangle(cornerRadius: 3)

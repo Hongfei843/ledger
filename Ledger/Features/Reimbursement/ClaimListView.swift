@@ -99,8 +99,9 @@ struct ClaimListView: View {
 
     var body: some View {
         let snap = cachedSnapshot ?? makeSnapshot()
-        return NavigationStack {
-            List {
+        // 本页由「今天」首页或「数据健康」push 进来，不再自包 NavigationStack：
+        // 栈里套栈在真机上会先闪回根页、再点直接闪退；返回按钮由外层导航栈的系统导航栏提供。
+        return List {
                 Section {
                     summaryCard(snap)
                         .listRowInsets(EdgeInsets(top: Theme.Spacing.m, leading: 0, bottom: Theme.Spacing.s, trailing: 0))
@@ -120,6 +121,7 @@ struct ClaimListView: View {
                     ForEach(snap.openClaims, id: \.id) { claim in
                         NavigationLink {
                             ClaimDetailView(claim: claim)
+                                .hidesLedgerTabBarOnPush()
                         } label: {
                             claimRow(claim, snap)
                         }
@@ -133,6 +135,7 @@ struct ClaimListView: View {
                     ForEach(snap.closedClaims, id: \.id) { claim in
                         NavigationLink {
                             ClaimDetailView(claim: claim)
+                                .hidesLedgerTabBarOnPush()
                         } label: {
                             claimRow(claim, snap)
                         }
@@ -160,6 +163,7 @@ struct ClaimListView: View {
                 ToolbarItem(placement: .topBarLeading) {
                     NavigationLink {
                         ClaimReportView()
+                            .hidesLedgerTabBarOnPush()
                     } label: {
                         Image(systemName: "doc.text.magnifyingglass")
                             .toolbarCapsuleLabel()
@@ -174,7 +178,6 @@ struct ClaimListView: View {
                     }
                 }
             }
-        }
         .task(id: snapshotKey) {
             // 同上：条数不变但金额/状态变了时也要刷新，否则报销页数字不跟手。
             cachedSnapshot = makeSnapshot()

@@ -40,8 +40,9 @@ struct BudgetView: View {
         let rows = self.rows
         let categoriesById = Dictionary(uniqueKeysWithValues: expenseCategories.map { ($0.id, $0) })
         let budgetsById = Dictionary(uniqueKeysWithValues: liveBudgets.map { ($0.id, $0) })
-        return NavigationStack {
-            List {
+        // 本页从「今天」首页和「设置 → 预算」两处 push 进来，不再自包 NavigationStack：
+        // 栈里套栈在真机上会先闪回根页、再点直接闪退；返回按钮由外层导航栈的系统导航栏提供。
+        return List {
                 if rows.isEmpty {
                     Section {
                         onboarding
@@ -92,7 +93,6 @@ struct BudgetView: View {
             .sheet(item: $editing) { budget in
                 BudgetEditSheet(categories: expenseCategories, budget: budget) { _ in }
             }
-        }
     }
 
     private func overview(rows: [BudgetProgress]) -> some View {

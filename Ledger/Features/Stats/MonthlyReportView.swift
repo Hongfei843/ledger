@@ -75,6 +75,7 @@ struct MonthlyReportView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink {
                     YearOverviewView(year: AppCalendar.gregorian.component(.year, from: monthAnchor))
+                        .hidesLedgerTabBarOnPush()
                 } label: {
                     Image(systemName: "calendar")
                 }
@@ -255,6 +256,7 @@ struct MonthlyReportView: View {
                         title: category.name,
                         caliber: .cashFlow
                     )
+                    .hidesLedgerTabBarOnPush()
                 } label: {
                 HStack(spacing: Theme.Spacing.s) {
                     Text(category.emoji)
@@ -351,6 +353,7 @@ struct MonthlyReportView: View {
                 if let txn = liveTxns.first(where: { $0.id == item.id }) {
                     NavigationLink {
                         TxnDetailView(txn: txn)
+                            .hidesLedgerTabBarOnPush()
                     } label: {
                         topExpenseRow(item)
                     }

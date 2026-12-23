@@ -1,7 +1,7 @@
 import XCTest
 @testable import Ledger
 
-/// 1.0.510 复审 P2 的纯逻辑回归：账户搜索/分组、次要字段摘要、年报月轴。
+/// 1.0.510 复审 P2 的纯逻辑回归：账户搜索/分组、年报月轴。
 final class PolishRegressionTests: XCTestCase {
     private let bookId = UUID()
 
@@ -36,13 +36,6 @@ final class PolishRegressionTests: XCTestCase {
 
         let liabilitiesOnly = AccountUsageService.pickerGroups([credit])
         XCTAssertEqual(liabilitiesOnly.map { $0.title }, ["信用与负债"])
-    }
-
-    func testEntryFormSummaryShowsPlaceholderAndJoinsFilledFields() {
-        XCTAssertEqual(EntryFormSummary.text(payee: "", note: "", subcategory: nil), EntryFormSummary.placeholder)
-        XCTAssertEqual(EntryFormSummary.text(payee: "咖啡店", note: "拿铁", subcategory: nil), "咖啡店 · 拿铁")
-        XCTAssertEqual(EntryFormSummary.text(payee: "", note: "早餐 · 包子", subcategory: "早餐"), "早餐 · 包子")
-        XCTAssertEqual(EntryFormSummary.text(payee: "", note: "", subcategory: "早餐"), "早餐")
     }
 
     func testYearMonthAxisAddsJanuaryLabelOnlyWhenJanuaryHasExpense() {

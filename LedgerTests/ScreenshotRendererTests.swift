@@ -366,13 +366,15 @@ final class ScreenshotRendererTests: XCTestCase {
                 ("01-today-\(suffix)", withContainer(tabPage(.today, AnyView(todayView)))),
                 ("02-insights-\(suffix)", withContainer(tabPage(.insights, AnyView(StatsView())))),
                 ("03-assets-\(suffix)", withContainer(tabPage(.assets, AnyView(AssetsHomeView())))),
-                ("04-claims-\(suffix)", withContainer(tabPage(.today, AnyView(ClaimListView())))),
+                // 报销与预算现在是「被 push 的二级页」，自身不再包 NavigationStack（真机栈里套栈会闪退），
+                // 截图预览里补一个外层 NavigationStack 还原真实导航栏标题。
+                ("04-claims-\(suffix)", withContainer(tabPage(.today, AnyView(NavigationStack { ClaimListView() })))),
                 ("05-settings-\(suffix)", withContainer(tabPage(.settings, AnyView(SettingsView())))),
                 ("06-entry-\(suffix)", withContainer(AnyView(EntrySheet()))),
                 ("07-account-\(suffix)", withContainer(AnyView(AccountDetailView(account: creditAccount)))),
                 ("08-txn-\(suffix)", withContainer(AnyView(TxnDetailView(txn: sampleTxn)))),
                 ("09-backup-\(suffix)", withContainer(AnyView(BackupRestoreView()))),
-                ("11-budget-\(suffix)", withContainer(AnyView(BudgetView()))),
+                ("11-budget-\(suffix)", withContainer(AnyView(NavigationStack { BudgetView() }))),
                 ("12-monthly-report-\(suffix)", withContainer(AnyView(MonthlyReportView(month: Date())))),
                 ("13-recurring-\(suffix)", withContainer(AnyView(RecurringListView()))),
                 ("14-accounts-\(suffix)", withContainer(AnyView(AccountsView()))),

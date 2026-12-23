@@ -132,6 +132,8 @@ struct RootTabView: View {
         tabsView
             .tint(Theme.accent)
             .dynamicTypeSize(.xSmall ... .accessibility2)
+            // 底栏浮在内容之上：告诉首页 FAB 要自己让出一个底栏高度（见 Theme 里的环境键说明）。
+            .environment(\.ledgerTabBarFloatsOverContent, true)
             .onChange(of: tabRouter.pending) { _, pending in
                 guard let pending else { return }
                 selectedTab = pending

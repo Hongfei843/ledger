@@ -87,6 +87,7 @@ struct AccountDetailView: View {
                 ForEach(liveTxns.prefix(20), id: \.id) { txn in
                     NavigationLink {
                         TxnDetailView(txn: txn)
+                            .hidesLedgerTabBarOnPush()
                     } label: {
                         HStack {
                             Text(categories.first { $0.id == txn.categoryId }?.iconEmoji ?? "📦")

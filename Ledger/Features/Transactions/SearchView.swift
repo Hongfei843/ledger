@@ -138,6 +138,7 @@ struct SearchView: View {
                     ForEach(group.txns, id: \.id) { txn in
                         NavigationLink {
                             TxnDetailView(txn: txn)
+                                .hidesLedgerTabBarOnPush()
                         } label: {
                             row(txn)
                         }

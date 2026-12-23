@@ -763,6 +763,21 @@ extension EnvironmentValues {
     }
 }
 
+private struct LedgerTabBarFloatsOverContentKey: EnvironmentKey {
+    static let defaultValue: Bool = false
+}
+
+extension EnvironmentValues {
+    /// RootTabView 注入 true：App 运行时自定义底栏挂在 safeAreaInset 上、浮在内容之上，
+    /// 页面主体依旧铺到屏幕底部，右下角这种「固定悬浮」的元素（首页 FAB）必须自己再让出一个
+    /// `Theme.Layout.tabBarHeight`（1.0.524 真机实测 FAB 被底栏整块盖住）。
+    /// CI 截图 / 预览是把底栏排在内容下方的 VStack 合成，保持默认 false 才不会被多抬一次。
+    var ledgerTabBarFloatsOverContent: Bool {
+        get { self[LedgerTabBarFloatsOverContentKey.self] }
+        set { self[LedgerTabBarFloatsOverContentKey.self] = newValue }
+    }
+}
+
 private struct LedgerTabBarHider: ViewModifier {
     @Environment(\.ledgerTabBarState) private var state
     @Environment(\.ledgerOwnerTab) private var owner

@@ -15,6 +15,8 @@ struct TodayHomeView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.ledgerIsActiveTab) private var isActiveTab
     @Environment(\.ledgerTabBarState) private var tabBarState
+    /// App 运行时为 true：底栏是浮在内容之上的 safeAreaInset，FAB 要自己让出一个底栏高度。
+    @Environment(\.ledgerTabBarFloatsOverContent) private var tabBarFloatsOverContent
     @Query(sort: \Txn.occurredAt, order: .reverse) private var allTxns: [Txn]
     @Query private var accounts: [Account]
     @Query private var categories: [Category]
@@ -231,7 +233,9 @@ struct TodayHomeView: View {
             onQuickEntry()
         }
         .padding(.trailing, Theme.Spacing.l)
-        .padding(.bottom, Theme.Spacing.l)
+        // 1.0.524 真机：FAB 被底栏整个盖住、只露出顶上一小段弧线（用户截图 IMG_0681）。
+        // 页面本身铺到屏幕底部、底栏只压缩滚动安全区，固定悬浮的按钮必须显式让出底栏高度。
+        .padding(.bottom, Theme.Spacing.l + (tabBarFloatsOverContent ? Theme.Layout.tabBarHeight : 0))
         .accessibilityLabel("记一笔")
         .accessibilityHint("轻点打开记账面板；长按选择说一句或写一句")
     }
@@ -545,7 +549,7 @@ struct TodayHomeView: View {
     private func destination(for route: TodayRoute) -> some View {
         Group {
             switch route {
-            case .transactions: TransactionListView()
+            case .transactions: TransactionListView(showsBackButton: true)
             case .budget: BudgetView()
             case .claims: ClaimListView()
             case .recurring: RecurringListView()

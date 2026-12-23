@@ -5,6 +5,11 @@ import PhotosUI
 struct TransactionListView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    /// 由「今天」首页 push 进来时为 true，顶栏左侧显示返回按钮。
+    /// 本页自己不再包 NavigationStack：1.0.524 及之前这里是「栈里套栈」，
+    /// 真机上从首页点「全部流水」会先闪回根页、再点直接闪退（见 docs/37）。
+    var showsBackButton: Bool = false
     @Query(
         filter: #Predicate<Txn> { $0.deletedAt == nil },
         sort: \Txn.occurredAt,
@@ -38,6 +43,10 @@ struct TransactionListView: View {
     @State private var screenshotItem: PhotosPickerItem?
     @State private var isScreenshotBusy = false
 
+    /// 其余存储属性都有默认值，这里显式给出带参 init（成员逐一初始化器因 private 属性不可跨文件使用）。
+    init(showsBackButton: Bool = false) {
+        self.showsBackButton = showsBackButton
+    }
 
     private struct ToastState: Equatable {
         let message: String
@@ -244,9 +253,10 @@ struct TransactionListView: View {
         // 一次 body 只算一份派生数据，下面的子视图全部读这一份；
         // 首次进入还没有缓存时现算，之后由 task 提前算好放进来。
         let snap = cachedSnapshot ?? makeSnapshot()
-        return NavigationStack {
-            // 完全自定义顶部栏，不再使用系统 Toolbar，避免 iOS 给 ToolbarItem 再加一层边框。
-            VStack(spacing: 0) {
+        // 完全自定义顶部栏，不再使用系统 Toolbar，避免 iOS 给 ToolbarItem 再加一层边框。
+        // 这里不再包 NavigationStack：本页由「今天」首页 push 进来，栈里套栈在真机上会
+        // 先闪回根页、再点直接闪退（1.0.524 用户实机反馈）；返回按钮改由 topBar 自己画。
+        return VStack(spacing: 0) {
                 topBar()
 
                 ZStack(alignment: .bottomTrailing) {
@@ -339,6 +349,7 @@ struct TransactionListView: View {
             }
             .navigationDestination(isPresented: $showSearch) {
                 SearchView()
+                    .hidesLedgerTabBarOnPush()
             }
             .onAppear {
                 if !didRestorePeriod {
@@ -357,7 +368,6 @@ struct TransactionListView: View {
                 guard let entry, let consumed = undoCenter.consume() else { return }
                 presentUndoEntry(consumed)
             }
-        }
     }
 
     // MARK: - 内容区
@@ -388,6 +398,7 @@ struct TransactionListView: View {
                     ForEach(snap.dueReminders) { item in
                         NavigationLink {
                             reminderDestination(item)
+                                .hidesLedgerTabBarOnPush()
                         } label: {
                             reminderRow(item)
                         }
@@ -401,6 +412,7 @@ struct TransactionListView: View {
                 Section {
                     NavigationLink {
                         ReconciliationView()
+                            .hidesLedgerTabBarOnPush()
                     } label: {
                         HStack(spacing: Theme.Spacing.s) {
                             Image(systemName: "exclamationmark.circle")
@@ -427,6 +439,7 @@ struct TransactionListView: View {
                         ForEach(group.items, id: \.id) { txn in
                             NavigationLink {
                                 TxnDetailView(txn: txn)
+                                    .hidesLedgerTabBarOnPush()
                             } label: {
                                 TxnRow(
                                     txn: txn,
@@ -513,6 +526,25 @@ struct TransactionListView: View {
 
     private func topBar() -> some View {
         HStack(spacing: 0) {
+            // 从「今天」首页 push 进来时没有系统导航栏（.toolbar(.hidden)），返回按钮自己画。
+            if showsBackButton {
+                Button {
+                    Haptics.tap()
+                    dismiss()
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .frame(width: 36, height: 36)
+                        .background(Theme.controlBackground, in: Circle())
+                        .overlay(Circle().strokeBorder(Theme.divider.opacity(0.9), lineWidth: 0.5))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PressableStyle())
+                .accessibilityLabel("返回")
+                .padding(.trailing, 4)
+            }
             periodMenu
             Spacer(minLength: 8)
             trailingToolbar

@@ -27,6 +27,7 @@ struct ResetDataView: View {
             Section {
                 NavigationLink {
                     ExportView()
+                        .hidesLedgerTabBarOnPush()
                 } label: {
                     Label("先导出一次备份", systemImage: "square.and.arrow.up")
                 }

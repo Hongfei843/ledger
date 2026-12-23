@@ -107,6 +107,7 @@ struct ClaimDetailView: View {
                 ForEach(items, id: \.id) { item in
                     NavigationLink {
                         TxnDetailView(txn: item)
+                            .hidesLedgerTabBarOnPush()
                     } label: {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {

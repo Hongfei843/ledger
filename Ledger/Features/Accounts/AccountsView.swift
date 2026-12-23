@@ -35,6 +35,7 @@ struct AccountsView: View {
                 ForEach(items, id: \.id) { account in
                     NavigationLink {
                         AccountDetailView(account: account)
+                            .hidesLedgerTabBarOnPush()
                     } label: {
                         row(account, monthDelta: monthDeltas[account.id] ?? 0)
                     }
@@ -57,6 +58,7 @@ struct AccountsView: View {
                 ForEach(items, id: \.id) { account in
                     NavigationLink {
                         AccountDetailView(account: account)
+                            .hidesLedgerTabBarOnPush()
                     } label: {
                         row(account, monthDelta: monthDeltas[account.id] ?? 0)
                     }

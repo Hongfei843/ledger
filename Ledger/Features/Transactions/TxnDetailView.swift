@@ -119,6 +119,7 @@ struct TxnDetailView: View {
                 Section {
                     NavigationLink {
                         LoanDetailView(loan: loan)
+                            .hidesLedgerTabBarOnPush()
                     } label: {
                         Label("前往贷款详情管理这笔还款", systemImage: "house")
                     }
@@ -240,6 +241,7 @@ struct TxnDetailView: View {
         Section {
             NavigationLink {
                 TxnDetailView(txn: original)
+                    .hidesLedgerTabBarOnPush()
             } label: {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
@@ -301,6 +303,7 @@ struct TxnDetailView: View {
             ForEach(refunds, id: \.id) { item in
                 NavigationLink {
                     TxnDetailView(txn: item)
+                        .hidesLedgerTabBarOnPush()
                 } label: {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
@@ -339,6 +342,7 @@ struct TxnDetailView: View {
             ForEach(siblings, id: \.id) { item in
                 NavigationLink {
                     TxnDetailView(txn: item)
+                        .hidesLedgerTabBarOnPush()
                 } label: {
                     siblingRow(item)
                 }

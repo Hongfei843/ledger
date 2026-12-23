@@ -80,6 +80,7 @@ struct DataHealthView: View {
             if let route = issue.route {
                 NavigationLink {
                     destination(route)
+                        .hidesLedgerTabBarOnPush()
                 } label: {
                     content(issue)
                 }
