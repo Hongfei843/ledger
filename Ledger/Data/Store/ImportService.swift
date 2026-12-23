@@ -565,7 +565,15 @@ enum ImportService {
                 summary: &summary
             )
 
-            let category = CategoryMatcher.match(name: row.categoryHint, kind: kind, categories: allCategories)
+            // 分类名（支付宝交易分类 / 微信商户拼接 / 银行摘要）太粗时，用交易对方 + 商品说明/附言补齐线索：
+            // 例如支付宝「商业服务」+「DeepSeek-API服务」应该落到软件订阅，而不是生活服务。
+            let detailText = [row.payee, row.note].compactMap { $0 }.joined(separator: " ")
+            let category = CategoryMatcher.match(
+                name: row.categoryHint,
+                kind: kind,
+                categories: allCategories,
+                detail: detailText
+            )
             if category == nil {
                 summary.unmatchedCategory += 1
             }

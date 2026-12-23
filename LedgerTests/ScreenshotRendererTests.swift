@@ -77,11 +77,11 @@ final class ScreenshotRendererTests: XCTestCase {
         _ = txn(.expense, 12_00, cash, -4, category: "交通", note: "地铁")
         _ = txn(.expense, 89_90, credit, -5, category: "购物", note: "优衣库 · 卫衣")
         _ = txn(.expense, 2_680_00, debit, -9, category: "居住", note: "11 月房租")
-        _ = txn(.expense, 39_90, debit, -11, category: "娱乐", note: "视频会员")
+        _ = txn(.expense, 39_90, debit, -11, category: "休闲娱乐", note: "视频会员")
         _ = txn(.expense, 156_00, credit, -15, category: "医疗", note: "感冒药")
         _ = txn(.expense, 660_00, debit, -19, category: "旅行", note: "机票 · 上海")
         _ = txn(.expense, 245_00, debit, -21, category: "人情往来", note: "同事结婚")
-        _ = txn(.expense, 35_00, cash, -25, category: "娱乐", note: "电影票")
+        _ = txn(.expense, 35_00, cash, -25, category: "休闲娱乐", note: "电影票")
 
         // 分类下钻页（20-category）的「近 6 个月」趋势要看到 6 根柱子：
         // 给「餐饮」补前 5 个自然月的支出。定位用「月初 + 固定日」而不是「now 减 N 天」，

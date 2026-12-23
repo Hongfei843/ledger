@@ -63,10 +63,81 @@ struct TodayHomeView: View {
         let summary: StatsSummary
         let insight: Insight?
         let todayList: [Txn]
+        /// 首页「最近流水」：今天 + 往前最多 4 天、合计最多 10 笔，按天分组。
+        /// 2026-12-23 用户反馈「首页要能直接看到历史流水」——今天没记账时首页不再只有一个空状态。
+        let recentGroups: [RecentDayGroup]
+        let totalTxnCount: Int
         let monthTxnCount: Int
         let hasAnyTxn: Bool
         let trashedCount: Int
         let categoriesById: [UUID: Category]
+    }
+
+    /// 首页最近流水里的「一天」
+    private struct RecentDayGroup: Identifiable {
+        let id: Date        // 当天 0 点
+        let title: String   // 今天 / 昨天 / 12月21日 周日
+        let summary: String // 支出 ¥xx · 收入 ¥yy
+        let txns: [Txn]
+    }
+
+    /// 首页最近流水的分天规则：最多 4 天、合计最多 10 笔，越新越靠前。
+    private static let recentDayLimit = 4
+    private static let recentTxnLimit = 10
+
+    private func makeRecentGroups(_ txns: [Txn]) -> [RecentDayGroup] {
+        let calendar = AppCalendar.gregorian
+        let sorted = txns.sorted { $0.occurredAt > $1.occurredAt }
+        var groups: [RecentDayGroup] = []
+        var day: Date?
+        var bucket: [Txn] = []
+        var total = 0
+
+        func flush() {
+            guard let day, !bucket.isEmpty else { return }
+            groups.append(RecentDayGroup(
+                id: day,
+                title: Self.dayTitle(for: day, calendar: calendar),
+                summary: Self.daySummaryText(bucket),
+                txns: bucket
+            ))
+        }
+
+        for txn in sorted {
+            if total >= Self.recentTxnLimit { break }
+            let start = calendar.startOfDay(for: txn.occurredAt)
+            if day == nil {
+                day = start
+            } else if start != day! {
+                flush()
+                bucket = []
+                if groups.count >= Self.recentDayLimit { break }
+                day = start
+            }
+            bucket.append(txn)
+            total += 1
+        }
+        if groups.count < Self.recentDayLimit { flush() }
+        return groups
+    }
+
+    private static func dayTitle(for day: Date, calendar: Calendar) -> String {
+        if calendar.isDateInToday(day) { return "今天" }
+        if calendar.isDateInYesterday(day) { return "昨天" }
+        return DateFormatter.ledgerDayHeading.string(from: day)
+    }
+
+    private static func daySummaryText(_ txns: [Txn]) -> String {
+        var expense: Int64 = 0
+        var income: Int64 = 0
+        for txn in txns {
+            if txn.type == .expense && txn.source != .reimbursement { expense += txn.amountMinor }
+            if txn.type == .income && !txn.isRefund { income += txn.amountMinor }
+        }
+        if income > 0 {
+            return "支出 \(Money.format(expense)) · 收入 \(Money.format(income))"
+        }
+        return "支出 \(Money.format(expense))"
     }
 
     /// 缓存失效键（O(1)）：数据修订号 + 各表条数 + 账本/忽略操作。
@@ -113,6 +184,8 @@ struct TodayHomeView: View {
             summary: summary,
             insight: insight,
             todayList: today,
+            recentGroups: makeRecentGroups(txns),
+            totalTxnCount: txns.count,
             monthTxnCount: monthCount,
             hasAnyTxn: !txns.isEmpty,
             trashedCount: trashed,
@@ -141,7 +214,7 @@ struct TodayHomeView: View {
                             if !dash.cards.isEmpty {
                                 pendingSection(dash.cards)
                             }
-                            todaySection(dash.todayList, dash: dash)
+                            todaySection(dash)
                             historyLinks(trashedCount: dash.trashedCount)
                         }
                         .padding(.horizontal, Theme.Spacing.l)
@@ -399,20 +472,24 @@ struct TodayHomeView: View {
         }
     }
 
-    // MARK: - 今日流水
+    // MARK: - 最近流水（今天 + 历史）
 
-    private func todaySection(_ txns: [Txn], dash: DashboardSnapshot) -> some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+    /// 2026-12-23 起：首页这块从「只显示今天」改成「最近流水」——今天有记账就排最前，
+    /// 今天没有就直接露出前几天的历史，按天分组、每组带当天支出/收入小结。
+    /// 用户原话：「首页最好要看得到历史流水，上面是概览提示等」——概览 Hero 卡与待处理仍在最上面。
+    private func todaySection(_ dash: DashboardSnapshot) -> some View {
+        let groups = dash.recentGroups
+        return VStack(alignment: .leading, spacing: Theme.Spacing.s) {
             LedgerSectionHeader(
-                title: "今天",
-                detail: txns.isEmpty ? nil : todaySummaryText(txns)
+                title: "最近流水",
+                detail: groups.isEmpty ? nil : "共 \(dash.totalTxnCount) 笔"
             )
 
-            if txns.isEmpty {
+            if groups.isEmpty {
                 HStack(alignment: .center, spacing: Theme.Spacing.m) {
                     LedgerIconBadge(systemImage: "sun.max", tint: Theme.accent, size: 40)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("今天还没有记账")
+                        Text("还没有流水")
                             .font(Theme.Fonts.rowTitleStrong)
                         Text("点右下角 + 记一笔；长按 + 可说一句或写一句。")
                             .font(Theme.Fonts.footnote)
@@ -424,39 +501,52 @@ struct TodayHomeView: View {
                 .padding(Theme.Spacing.l)
                 .cardStyle()
             } else {
-                VStack(spacing: 0) {
-                    ForEach(Array(txns.prefix(4).enumerated()), id: \.element.id) { index, txn in
-                        Button {
-                            path.append(.txn(txn.id))
-                        } label: {
-                            txnRow(txn, categoriesById: dash.categoriesById)
-                                .contentShape(Rectangle())
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(groups.enumerated()), id: \.element.id) { groupIndex, group in
+                        dayHeader(group)
+                        ForEach(Array(group.txns.enumerated()), id: \.element.id) { index, txn in
+                            Button {
+                                path.append(.txn(txn.id))
+                            } label: {
+                                txnRow(txn, categoriesById: dash.categoriesById)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(PressableStyle())
+                            .accessibilityHint("打开这笔流水的详情")
+                            if index < group.txns.count - 1 {
+                                Divider()
+                                    .padding(.leading, 50)
+                            }
                         }
-                        .buttonStyle(PressableStyle())
-                        .accessibilityHint("打开这笔流水的详情")
-                        if index < min(txns.count, 4) - 1 {
+                        if groupIndex < groups.count - 1 {
                             Divider()
-                                .padding(.leading, 50)
+                                .padding(.leading, Theme.Spacing.l)
                         }
                     }
                 }
                 .padding(.horizontal, Theme.Spacing.l)
+                .padding(.bottom, Theme.Spacing.xs)
                 .cardStyle()
             }
         }
     }
 
-    private func todaySummaryText(_ txns: [Txn]) -> String {
-        var expense: Int64 = 0
-        var income: Int64 = 0
-        for txn in txns {
-            if txn.type == .expense && txn.source != .reimbursement { expense += txn.amountMinor }
-            if txn.type == .income && !txn.isRefund { income += txn.amountMinor }
+    /// 卡片内的「今天 / 昨天 / 12月21日 周日」分组头：左边日期、右边当天小结。
+    private func dayHeader(_ group: RecentDayGroup) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.s) {
+            Text(group.title)
+                .font(Theme.Fonts.smallStrong)
+                .foregroundStyle(Theme.textSecondary)
+            Spacer(minLength: Theme.Spacing.s)
+            Text(group.summary)
+                .font(Theme.Fonts.small)
+                .foregroundStyle(Theme.textTertiary)
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
-        if income > 0 {
-            return "支出 \(Money.format(expense)) · 收入 \(Money.format(income))"
-        }
-        return "共 \(txns.count) 笔 · 支出 \(Money.format(expense))"
+        .padding(.top, Theme.Spacing.m)
+        .padding(.bottom, Theme.Spacing.xs)
     }
 
     private func txnRow(_ txn: Txn, categoriesById: [UUID: Category]) -> some View {
@@ -574,6 +664,14 @@ extension DateFormatter {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "zh_CN")
         formatter.dateFormat = "M月d日 EEEE"
+        return formatter
+    }()
+
+    /// 「12月21日 周日」：首页最近流水的历史日期分组头
+    static let ledgerDayHeading: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.dateFormat = "M月d日 EEE"
         return formatter
     }()
 }

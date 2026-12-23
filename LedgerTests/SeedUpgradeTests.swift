@@ -12,9 +12,10 @@ final class SeedUpgradeTests: XCTestCase {
         let context = ModelContext(container)
         let book = Book(name: "旧账本")
         context.insert(book)
-        // 模拟 v10 及更早：只有「水费」「餐饮」，没有「水电燃气 / 订阅 / 闲置」。
+        // 模拟 v10/v11 及更早：只有「水费」「餐饮」，没有「居住 / 软件订阅 / 闲置」。
         context.insert(Ledger.Category(bookId: book.id, name: "水费", kind: .expense, colorHex: "5B7C99"))
         context.insert(Ledger.Category(bookId: book.id, name: "餐饮", kind: .expense, colorHex: "B4644A"))
+        context.insert(Ledger.Category(bookId: book.id, name: "娱乐", kind: .expense, colorHex: "8A6FA8"))
         try context.save()
 
         SeedData.seedCategoriesIfNeeded(context: context, bookId: book.id)
@@ -23,10 +24,13 @@ final class SeedUpgradeTests: XCTestCase {
             .filter { $0.bookId == book.id && $0.deletedAt == nil }
         let names = Set(active.map(\.name))
 
-        XCTAssertFalse(names.contains("水费"), "旧分类应该被合并进「水电燃气」")
-        XCTAssertTrue(names.contains("水电燃气"), "合并目标要自动补出来")
-        XCTAssertTrue(names.contains("订阅"))
+        XCTAssertFalse(names.contains("水费"), "旧分类应该被合并进「居住」")
+        XCTAssertTrue(names.contains("居住"), "合并目标要自动补出来")
+        XCTAssertFalse(names.contains("娱乐"), "v12 起「娱乐」改名为「休闲娱乐」")
+        XCTAssertTrue(names.contains("休闲娱乐"))
+        XCTAssertTrue(names.contains("软件订阅"))
         XCTAssertTrue(names.contains("闲置"))
+        XCTAssertFalse(names.contains("水电燃气"), "v12 不应再补出已并入居住的旧一级")
         XCTAssertEqual(active.filter { $0.name == "餐饮" }.count, 1, "已有分类不能被 seed 建重复")
         XCTAssertTrue(
             active.filter { $0.name == "餐饮" }.allSatisfy { !$0.iconEmoji.isEmpty },
@@ -55,6 +59,7 @@ final class SeedUpgradeTests: XCTestCase {
             .filter { $0.bookId == book.id && $0.deletedAt == nil }
         XCTAssertFalse(active.isEmpty, "版本号已是最新也要给空账本补分类")
         XCTAssertTrue(active.contains { $0.name == "餐饮" })
-        XCTAssertTrue(active.contains { $0.name == "水电燃气" })
+        XCTAssertTrue(active.contains { $0.name == "居住" })
+        XCTAssertTrue(active.contains { $0.name == "软件订阅" })
     }
 }

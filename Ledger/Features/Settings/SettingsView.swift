@@ -16,6 +16,10 @@ struct SettingsView: View {
     @AppStorage("security.lockEnabled") private var lockEnabled = false
     @AppStorage(Haptics.enabledKey) private var hapticsEnabled = true
     @AppStorage(BookScope.key) private var currentBookRaw = ""
+    /// ScrollView 内容列宽（由 GeometryReader 回填），用来把功能宫格固定成 4 列等宽、左对齐。
+    @State private var contentWidth: CGFloat = 0
+    /// 所有功能宫格统一一行 4 个（2026-12-23 用户真机反馈：3/4/5 列混排、行列对不齐）。
+    private static let tileColumnCount = 4
 
     private var liveTxns: [Txn] {
         txns.filter { $0.deletedAt == nil && BookScope.matches($0.bookId, raw: currentBookRaw) }
@@ -32,12 +36,23 @@ struct SettingsView: View {
         return "\(version) (\(build))"
     }
 
-    private var iconStyleDisplayName: String {
-        IconStyle(rawValue: iconStyle)?.displayName ?? IconStyle.symbol.displayName
+    
+    /// 固定 4 列「等宽 + 左对齐」：不足 4 个的分区（如 3 个）最后一格留空，不再把 3 个拉宽铺满，
+    /// 这样「记账与预算 / 导入与核对 / 资产与计划 / 数据」四块宫格的图标中心线完全对齐。
+    private var tileColumns: [GridItem] {
+        let spacing = Theme.Spacing.xs
+        // contentWidth 量的是 ScrollView 内带页边距的列宽（含左右各 l）；卡片自身再内缩左右各 s
+        let side = Theme.Spacing.l + Theme.Spacing.s
+        let inner = contentWidth > 0 ? max(contentWidth - side * 2, 240) : 329
+        let count = CGFloat(Self.tileColumnCount)
+        let cell = floor((inner - spacing * (count - 1)) / count)
+        return Array(repeating: GridItem(.fixed(max(cell, 60)), spacing: spacing, alignment: .top), count: Self.tileColumnCount)
     }
 
-    private func gridColumns(_ count: Int) -> [GridItem] {
-        Array(repeating: GridItem(.flexible(), spacing: Theme.Spacing.xs), count: max(count, 1))
+    /// ScrollView 内容列宽回填：只在宽度真正变化时写 @State，避免布局抖动。
+    private func updateContentWidth(_ width: CGFloat) {
+        guard width > 1, abs(width - contentWidth) > 0.5 else { return }
+        contentWidth = width
     }
 
     var body: some View {
@@ -53,7 +68,7 @@ struct SettingsView: View {
                     VStack(alignment: .leading, spacing: Theme.Spacing.xl) {
                         brandRow
 
-                        gridSection("记账与预算", columns: 5) {
+                        gridSection("记账与预算") {
                             settingsTile("账本管理", systemImage: "books.vertical") { BookManageView() }
                             settingsTile("分类管理", systemImage: "square.grid.2x2") { CategoryManageView() }
                             settingsTile("常用组合", systemImage: "bolt") { QuickTemplateListView() }
@@ -61,13 +76,13 @@ struct SettingsView: View {
                             settingsTile("预算", systemImage: "gauge.with.dots.needle.50percent") { BudgetView() }
                         }
 
-                        gridSection("导入与核对", columns: 3) {
+                        gridSection("导入与核对") {
                             settingsTile("截图记账", systemImage: "text.viewfinder") { ScreenshotGuideView() }
                             settingsTile("导入账单", systemImage: "square.and.arrow.down") { ImportView() }
                             settingsTile("账单比对", systemImage: "checklist") { BillCompareView() }
                         }
 
-                        gridSection("资产与计划", columns: 3) {
+                        gridSection("资产与计划") {
                             settingsTile("资金计划", systemImage: "calendar") { CashFlowPlanView() }
                             settingsTile("对账", systemImage: "checkmark.circle") { ReconciliationView() }
                             settingsTile("借入借出", systemImage: "arrow.left.arrow.right") { DebtListView() }
@@ -80,6 +95,13 @@ struct SettingsView: View {
                     }
                     .padding(.horizontal, Theme.Spacing.l)
                     .padding(.top, Theme.Spacing.s)
+                    .background {
+                        GeometryReader { geo in
+                            Color.clear
+                                .onAppear { updateContentWidth(geo.size.width) }
+                                .onChange(of: geo.size.width) { _, width in updateContentWidth(width) }
+                        }
+                    }
                     // 常驻 Tab 页：给底部 Tab 栏和悬浮按钮留足空间，最后一张卡不被压住。
                     .padding(.bottom, 112)
                 }
@@ -113,7 +135,9 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("轻账")
                     .font(.system(size: 20, weight: .bold))
-                Text("把每一笔记成确定性")
+                // 2026-12-23 用户反馈旧宣传语「把每一笔记成确定性」已过时：
+                // 现在产品定位是「个人财务管理大脑」——不只是记下来，还要替用户把账想明白。
+                Text("一本会思考的账")
                     .font(Theme.Fonts.small)
                     .foregroundStyle(Theme.textSecondary)
             }
@@ -125,24 +149,23 @@ struct SettingsView: View {
                 .frame(minHeight: 28)
                 .background(Theme.accentSoft, in: Capsule())
         }
-        .padding(.horizontal, Theme.Spacing.xs)
+        // 与卡片左缘同一条 16pt 页边距，不再额外右缩 4pt
     }
 
     // MARK: - 紧凑网格分区
 
     private func gridSection<Content: View>(
         _ title: String,
-        columns: Int,
         @ViewBuilder content: () -> Content
     ) -> some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s) {
             Text(title)
                 .font(Theme.Fonts.sectionLabel)
                 .foregroundStyle(Theme.textSecondary)
-                .padding(.leading, Theme.Spacing.xs)
-            LazyVGrid(columns: gridColumns(columns), spacing: Theme.Spacing.s) {
+            LazyVGrid(columns: tileColumns, alignment: .leading, spacing: Theme.Spacing.s) {
                 content()
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(Theme.Spacing.s)
             .cardStyle()
         }
@@ -162,7 +185,7 @@ struct SettingsView: View {
                     .font(.system(size: 17, weight: .medium))
                     .foregroundStyle(Theme.accent)
                     .frame(width: 40, height: 40)
-                    .background(Theme.accentSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .background(Theme.accentSoft, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
                 Text(title)
                     .font(Theme.Fonts.small)
                     .foregroundStyle(.primary)
@@ -183,7 +206,6 @@ struct SettingsView: View {
             Text("数据")
                 .font(Theme.Fonts.sectionLabel)
                 .foregroundStyle(Theme.textSecondary)
-                .padding(.leading, Theme.Spacing.xs)
 
             VStack(spacing: 0) {
                 metricsRow
@@ -191,12 +213,13 @@ struct SettingsView: View {
                     .padding(.top, Theme.Spacing.m)
                     .padding(.bottom, Theme.Spacing.s)
                 Divider().padding(.leading, Theme.Spacing.l)
-                LazyVGrid(columns: gridColumns(4), spacing: Theme.Spacing.s) {
+                LazyVGrid(columns: tileColumns, alignment: .leading, spacing: Theme.Spacing.s) {
                     settingsTile("数据健康", systemImage: "heart.text.square") { DataHealthView() }
                     settingsTile("导出分析包", systemImage: "square.and.arrow.up") { ExportView() }
                     settingsTile("备份与恢复", systemImage: "externaldrive") { BackupRestoreView() }
                     settingsTile("回收站", systemImage: "trash") { TrashView() }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(Theme.Spacing.s)
             }
             .cardStyle()
@@ -235,54 +258,25 @@ struct SettingsView: View {
             Text("偏好")
                 .font(Theme.Fonts.sectionLabel)
                 .foregroundStyle(Theme.textSecondary)
-                .padding(.leading, Theme.Spacing.xs)
 
             VStack(spacing: 0) {
-                HStack {
+                HStack(spacing: Theme.Spacing.m) {
                     Text("分类图标")
                         .font(Theme.Fonts.rowTitle)
-                    Spacer()
-                    Menu {
-                        ForEach(IconStyle.allCases) { style in
-                            Button {
-                                iconStyle = style.rawValue
-                                Haptics.selection()
-                            } label: {
-                                if style.rawValue == iconStyle {
-                                    Label(style.displayName, systemImage: "checkmark")
-                                } else {
-                                    Text(style.displayName)
-                                }
-                            }
-                        }
-                    } label: {
-                        HStack(spacing: 4) {
-                            Text(iconStyleDisplayName)
-                                .font(Theme.Fonts.footnote)
-                            Image(systemName: "chevron.up.chevron.down")
-                                .font(.system(size: 11, weight: .semibold))
-                        }
-                        .foregroundStyle(Theme.textSecondary)
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
-                    }
-                    .accessibilityLabel("分类图标，当前 \(iconStyleDisplayName)")
+                    Spacer(minLength: Theme.Spacing.s)
+                    iconStyleSwitch
                 }
                 .frame(minHeight: 50)
                 .padding(.horizontal, Theme.Spacing.l)
 
                 Divider().padding(.leading, Theme.Spacing.l)
 
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text("主题色")
                         .font(Theme.Fonts.rowTitle)
-                    HStack(spacing: 4) {
-                        ForEach(Array(Theme.presets.prefix(4))) { preset in
-                            themeDot(preset)
-                        }
-                    }
-                    HStack(spacing: 4) {
-                        ForEach(Array(Theme.presets.dropFirst(4))) { preset in
+                    // 8 个色点排成一行（每格等宽 44pt 热区），不再折成两行
+                    HStack(spacing: 0) {
+                        ForEach(Theme.presets) { preset in
                             themeDot(preset)
                         }
                     }
@@ -339,8 +333,40 @@ struct SettingsView: View {
                 .font(Theme.Fonts.small)
                 .foregroundStyle(Theme.textTertiary)
                 .lineSpacing(2)
-                .padding(.horizontal, Theme.Spacing.xs)
         }
+    }
+
+    /// 分类图标风格：线条图标 ⇄ Emoji 左右两段直接点，不再收进下拉菜单（1.0.527，用户反馈「收进菜单多一步」）。
+    /// 两段都在同一胶囊里，选中段用主题浅底 + 主题色字，一眼看出当前风格与可切换的另一边。
+    private var iconStyleSwitch: some View {
+        HStack(spacing: 2) {
+            ForEach(IconStyle.allCases) { style in
+                let selected = style.rawValue == iconStyle
+                Button {
+                    guard !selected else { return }
+                    iconStyle = style.rawValue
+                    Haptics.selection()
+                } label: {
+                    Text(style.displayName)
+                        .font(.system(size: 13, weight: selected ? .semibold : .medium))
+                        .foregroundStyle(selected ? Theme.accent : Theme.textSecondary)
+                        .padding(.horizontal, 12)
+                        .frame(height: 32)
+                        .background {
+                            if selected {
+                                Capsule().fill(Theme.accentSoft)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("分类图标：\(style.displayName)")
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .padding(3)
+        .background(Theme.controlBackground, in: Capsule())
+        .overlay(Capsule().strokeBorder(Theme.divider, lineWidth: 0.5))
     }
 
     private func toggleRow(_ title: String, isOn: Binding<Bool>) -> some View {
@@ -363,7 +389,6 @@ struct SettingsView: View {
             Text("维护")
                 .font(Theme.Fonts.sectionLabel)
                 .foregroundStyle(Theme.textSecondary)
-                .padding(.leading, Theme.Spacing.xs)
             NavigationLink {
                 ResetDataView()
                     .hidesLedgerTabBarOnPush()
@@ -394,7 +419,6 @@ struct SettingsView: View {
             Text("关于")
                 .font(Theme.Fonts.sectionLabel)
                 .foregroundStyle(Theme.textSecondary)
-                .padding(.leading, Theme.Spacing.xs)
 
             VStack(spacing: 0) {
                 aboutRow(title: "版本", value: appVersionText)
@@ -406,7 +430,6 @@ struct SettingsView: View {
             Text("全部数据保存在本机，不联网、无广告、无跟踪。")
                 .font(Theme.Fonts.small)
                 .foregroundStyle(Theme.textTertiary)
-                .padding(.horizontal, Theme.Spacing.xs)
         }
     }
 
@@ -433,7 +456,7 @@ struct SettingsView: View {
         } label: {
             Circle()
                 .fill(Color(hex: preset.hex))
-                .frame(width: 24, height: 24)
+                .frame(width: 26, height: 26)
                 .overlay(
                     Circle().stroke(Color.primary.opacity(selected ? 0.55 : 0), lineWidth: 2)
                 )

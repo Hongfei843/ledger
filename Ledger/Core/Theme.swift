@@ -95,16 +95,22 @@ enum Theme {
         static let xxl: CGFloat = 24
     }
 
-    // 圆角
+    // 圆角：2026-12-23 用户真机反馈「各地方圆角边框不一致、不好看」后收成 4 档。
+    // 规则：所有卡片（大卡 HeroCard 与普通卡片）统一 20；卡片里的输入框/按钮/图标统一 12；
+    // 弹层 24；悬浮 Tab 栏取高度一半做成正胶囊 30。不要再在页面里写 14/16/18/26/28 这类散值。
     enum Radius {
-        static let card: CGFloat = 24
-        static let button: CGFloat = 16
-        static let sheet: CGFloat = 28
-        static let icon: CGFloat = 14
-        /// 主卡（HeroCard：今天 / 统计 / 资产 / 月报 / 年度 / 报销 / 预算 / 账户详情等）统一圆角
-        static let hero: CGFloat = 28
-        /// 悬浮 Tab 栏容器
-        static let tabBar: CGFloat = 26
+        /// 全 App 卡片（cardStyle 默认值）
+        static let card: CGFloat = 20
+        /// 卡片内输入框、工具条胶囊、按钮、方格图标
+        static let button: CGFloat = 12
+        static let icon: CGFloat = 12
+        /// 底部/居中弹层
+        static let sheet: CGFloat = 24
+        /// 主卡（HeroCard：今天 / 统计 / 资产 / 月报 / 年度 / 报销 / 预算 / 账户详情等）
+        /// 与普通卡片同一档，避免大卡 28、小卡 24 并排时圆角对不上。
+        static let hero: CGFloat = 20
+        /// 悬浮 Tab 栏容器：高度 60 的一半，正胶囊
+        static let tabBar: CGFloat = 30
     }
 
     /// 底部自定义 Tab 栏、顶部工具栏与悬浮按钮共用布局常量，避免各处零散取值。
@@ -495,7 +501,7 @@ struct LedgerIconButton: View {
 }
 
 /// 主卡（今天 / 统计 / 资产 / 月报 / 年度 / 报销 / 预算 / 账户详情）共用同一外壳：
-/// Cookie 式浅灰绿平面大卡、28pt 圆角、20pt 内边距，去掉深色渐变换和右上角装饰圆。
+/// Cookie 式浅灰绿平面大卡、与普通卡片同一档 20pt 圆角、20pt 内边距，去掉深色渐变换和右上角装饰圆。
 struct HeroCard<Content: View>: View {
     private let content: Content
 
@@ -582,7 +588,7 @@ struct LedgerIconBadge: View {
             .font(.system(size: size * 0.40, weight: .semibold))
             .foregroundStyle(tint)
             .frame(width: size, height: size)
-            .background(tint.opacity(0.11), in: RoundedRectangle(cornerRadius: size * 0.32, style: .continuous))
+            .background(tint.opacity(0.11), in: RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
     }
 }
 

@@ -103,6 +103,11 @@ enum CategoryIcon {
         "转账": "arrow.left.arrow.right",
         "金融": "creditcard",
         "报销": "paperclip",
+        // v12 新增 / 改名的一级分类（必须显式登记，否则会落到兜底 tag）
+        "日用买菜": "basket",
+        "服饰美容": "tshirt",
+        "软件订阅": "bell",
+        "休闲娱乐": "gamecontroller",
         // 收入
         "工资": "banknote",
         "奖金": "trophy",
@@ -136,7 +141,7 @@ struct CategoryIconView: View {
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
+            RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
                 .fill(tint.opacity(0.20))
             if styleRaw == IconStyle.symbol.rawValue {
                 Image(systemName: CategoryIcon.symbol(for: name))

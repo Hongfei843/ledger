@@ -16,9 +16,9 @@ struct EntrySheet: View {
     @Query private var allTxns: [Txn]
 
     @State private var amountText = "0"
-    /// 分类格统一列宽（常用行与全部网格共用，量到容器宽度后才有值）
+    /// 分类格统一列宽（量到容器宽度后才有值）
     @State private var gridColumnWidth: CGFloat = 0
-    /// 每行分类格数：常规 iPhone 5 个、大屏 6 个，由容器宽度决定
+    /// 每行分类格数：常规 iPhone 5 个、大屏 6 个，由容器宽度决定（用户口径「一行 5–6 个」）
     @State private var gridColumns = CategoryGridMetrics.compactColumns
     /// 简易计算器：累积值（分）+ 待执行运算符。金额运算全部走 Int64 且有溢出饱和。
     @State private var accumMinor: Int64?
@@ -427,9 +427,16 @@ struct EntrySheet: View {
 
     // MARK: - Body
 
-    /// 布局口径（1.0.525 起，回到 1.0.501 的清晰结构，用户实机反馈「折叠非常难用」）：
-    /// 顶栏 → 类型 → 金额卡（分类 + 点账户名换账户）→ 常用组合 → 全部分类网格（常用一行 + 全部，直接滚，不弹层）
-    /// → 快捷日期 → 商家/备注/细分类/报销（始终可见，不折叠）→ 数字键盘 + 保存。
+    /// 布局口径（1.0.527 起，用户真机连续两轮反馈后定稿）：
+    /// 顶栏 → 类型 → 金额卡（只放分类与金额）→ 常用组合 → 全部分类网格（不再分「常用 / 全部」，按使用频率动态排序，一行 5 个）
+    /// → 快捷日期 → 商家 / 备注 / 账户切换 / 细分类 / 报销（两行平铺，全部直接可见）
+    /// → 数字键盘 + 保存。
+    ///
+    /// 账户入口：1.0.524 的横滑 chips 被真机反馈「第三颗被截、抢分类注意力」；
+    /// 1.0.526 把入口藏在金额卡分类名下方的小字里，用户仍觉得不明显。
+    /// 用户给了两个方案，最终选「备注区放账户按钮 + 点开完整列表」（Cookie 式）：
+    /// 3 行账户卡片会再吃掉约 150pt，把全展开的分类网格和数字键盘挤到很小；
+    /// 而账户有 11 个、常用 3–5 个，点开后的弹层本身按频率排序 + 搜索 + 分组，找冷门账户更快。
     /// 页面里没有任何「先点开才能用」的折叠区。
     var body: some View {
         NavigationStack {
@@ -602,7 +609,8 @@ struct EntrySheet: View {
         }
     }
 
-    /// 金额卡：分类 + 可选账户 + 大金额同卡，账户点开就是完整列表，不再有横滑条。
+    /// 金额卡：分类 + 大金额同卡。账户入口移到下方「备注区」的账户按钮（见 accountSwitchButton），
+    /// 这里不再叠一行小字入口，卡片更干净、金额更突出。
     private var amountCard: some View {
         HStack(alignment: .center, spacing: Theme.Spacing.m) {
             if selectedType == .transfer {
@@ -621,29 +629,6 @@ struct EntrySheet: View {
                         .font(Theme.Fonts.footnote)
                         .foregroundStyle(Theme.textSecondary)
                         .lineLimit(1)
-                } else {
-                    // 账户名本身就是入口：点开「选择账户」弹层（按使用频率排序 + 搜索 + 分组）。
-                    // 1.0.502 曾在这里加了一行横滑的常用账户 chips，真机上左右两端都被切半截、
-                    // 和分类区抢注意力，1.0.525 起取消，回到「金额卡内点开完整列表」。
-                    Button {
-                        Haptics.selection()
-                        accountSearch = ""
-                        showAccountPicker = true
-                    } label: {
-                        HStack(spacing: 3) {
-                            Text(selectedAccountName)
-                                .font(Theme.Fonts.footnote)
-                                .foregroundStyle(Theme.textSecondary)
-                                .lineLimit(1)
-                            Image(systemName: "chevron.down")
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(Theme.textTertiary)
-                        }
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("选择账户，当前 \(selectedAccountName)")
                 }
             }
 
@@ -718,20 +703,14 @@ struct EntrySheet: View {
         .padding(.bottom, Theme.Spacing.xs)
     }
 
-    /// 分类区：常用一行 + 全部剩余分类，放在同一个滚动容器里连续滚到底。
-    /// 1.0.502–1.0.524 曾把这里收成「常用一行 + 一个全部分类入口 + 弹层选择」，
-    /// 真机反馈「分类折叠非常难用」（用户 IMG_0683/0684）：多一次点击、看不到全貌，已改回直接铺开。
+    /// 分类区：全部一级分类一次铺开，不再单独拆「常用」一行——既然都跟着同一块网格滑，
+    /// 单独一行只会让同一分类出现两次（用户 2026-12-23 反馈）。
+    /// 顺序由 `filteredCategories` 按使用频率动态决定：越常用越靠前，其余按种子顺序兜底。
     private var categoryScroll: some View {
         ScrollView(showsIndicators: false) {
-            LazyVStack(alignment: .leading, spacing: Theme.Spacing.s) {
-                if !frequentCategories.isEmpty {
-                    sectionTitle("常用")
-                    categoryGridContent(frequentCategories)
-                }
-                if !remainingCategories.isEmpty {
-                    sectionTitle("全部")
-                        .padding(.top, Theme.Spacing.xs)
-                    categoryGridContent(remainingCategories)
+            LazyVGrid(columns: categoryColumns, alignment: .leading, spacing: 6) {
+                ForEach(filteredCategories, id: \.id) { category in
+                    categoryCell(category)
                 }
             }
             .padding(.horizontal, Theme.Spacing.l)
@@ -752,13 +731,7 @@ struct EntrySheet: View {
         }
     }
 
-    /// 常用之外剩下的分类（保持 sortOrder 顺序），与「常用」一起组成完整的全部分类网格。
-    private var remainingCategories: [Category] {
-        let ids = Set(frequentCategories.map { $0.id })
-        return filteredCategories.filter { !ids.contains($0.id) }
-    }
-
-    /// 列宽与列数都由容器宽度算出来：常用行与全部网格共用同一套参数
+    /// 列宽与列数都由容器宽度算出来：常规 iPhone 每行 5 个，大屏保持 5 个、格子随之放大
     private func updateGridColumnWidth(containerWidth: CGFloat) {
         let columns = CategoryGridMetrics.columns(for: containerWidth)
         if columns != gridColumns { gridColumns = columns }
@@ -779,33 +752,6 @@ struct EntrySheet: View {
         return Array(repeating: GridItem(.fixed(gridColumnWidth), spacing: Theme.Spacing.xs), count: gridColumns)
     }
 
-    private func sectionTitle(_ text: String) -> some View {
-        Text(text)
-            .font(Theme.Fonts.sectionLabel)
-            .foregroundStyle(Theme.textSecondary)
-            .padding(.leading, Theme.Spacing.xs)
-    }
-
-    private func categoryGridContent(_ items: [Category]) -> some View {
-        LazyVGrid(columns: categoryColumns, alignment: .leading, spacing: 6) {
-            ForEach(items, id: \.id) { category in
-                categoryCell(category)
-            }
-        }
-    }
-
-    /// 常用：按历史使用频次取前 N 个（N = 每行格数，正好一行放满）；都没用过就取默认前 N 个
-    private var frequentCategories: [Category] {
-        let counts = usageCounts
-        let used = filteredCategories
-            .filter { (counts[$0.id] ?? 0) > 0 }
-            .sorted { (counts[$0.id] ?? 0) > (counts[$1.id] ?? 0) }
-        let top = Array(used.prefix(gridColumns))
-        if !top.isEmpty { return top }
-        let fallback = filteredCategories.filter { $0.name != "其他" }
-        return Array((fallback.isEmpty ? filteredCategories : fallback).prefix(gridColumns))
-    }
-
     private func categoryCell(_ category: Category) -> some View {
         let selected = selectedCategoryId == category.id
         return Button {
@@ -815,7 +761,7 @@ struct EntrySheet: View {
             VStack(spacing: 5) {
                 CategoryIconView(category: category, size: 42)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 42 * 0.32, style: .continuous)
+                        RoundedRectangle(cornerRadius: 42 * 0.28, style: .continuous)
                             .strokeBorder(selected ? Theme.accent : Color.clear, lineWidth: 2)
                     )
                 Text(category.name)
@@ -857,7 +803,7 @@ struct EntrySheet: View {
         }
     }
 
-    /// 账户 chip：转账页沿用，普通记账的账户已改到金额卡内点开完整列表选择。
+    /// 账户 chip：仅转账页用来选「转出 / 转入」账户；普通记账的账户入口是备注区下方的 accountSwitchButton。
     private func accountChip(_ account: Account, selection: Binding<UUID?>) -> some View {
         let selected = selection.wrappedValue == account.id
         return Button {
@@ -925,87 +871,148 @@ struct EntrySheet: View {
         return options.map(\.name).first { note == $0 || note.hasPrefix($0 + " · ") }
     }
 
-    /// 商家 / 备注 / 细分类 / 报销：始终平铺在日期条下方，不再收进折叠条。
-    /// 1.0.504 起曾把它们折成一行「备注 / 商家 / 标签 / 报销 ⌄」，用户真机反馈「折叠意义是什么」，
-    /// 1.0.525 起恢复直接可见：想填直接点，不想填它也只占一行 44pt。
+    /// 商家 / 备注 / 账户 / 细分类 / 报销：始终平铺在日期条下方，不再收进折叠条（1.0.504 的折叠行被用户否定）。
+    /// 两行布局：
+    /// - 第一行：商家 / 对方 + 备注（两个等宽输入框，44pt 高）；
+    /// - 第二行：账户切换按钮（银行标 + 账户名 + 下拉箭头，点开按频率排序的完整列表）+ 细分类 + 报销。
+    /// 把账户从金额卡的小字挪到这里，是用户 2026-12-23 给的方案二（Cookie 式）：
+    /// 单行更整洁，也避免账户卡片/横滑条再次抢占分类区的注意力。
     /// 聚焦输入框时底部自绘数字键盘自动让位给系统键盘（见 bottomBar / focusedField）。
     private var inputRow: some View {
-        // 四个控件挤一行时把水平留白收一点：商家/备注还留得住两三个字，
-        // 右边的「细分类」与「报销」也不会把备注压成一条缝。
-        HStack(spacing: 8) {
-            if selectedType != .transfer {
-                TextField("商家 / 对方", text: $payee)
-                    .font(Theme.Fonts.callout)
-                    .focused($focusedField, equals: .payee)
-                    .submitLabel(.done)
-                    .onSubmit { focusedField = nil }
-                    .padding(.horizontal, 10)
-                    .frame(height: 44)
-                    .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous)
-                            .strokeBorder(Theme.divider, lineWidth: 0.5)
+        VStack(spacing: Theme.Spacing.xs) {
+            if selectedType == .transfer {
+                inputField("备注", text: $note, field: .note)
+            } else {
+                HStack(spacing: 8) {
+                    inputField("商家 / 对方", text: $payee, field: .payee)
+                    inputField("备注", text: $note, field: .note)
+                }
+                HStack(spacing: 8) {
+                    accountSwitchButton
+                    Spacer(minLength: 0)
+
+                    if !subcategoryOptions.isEmpty {
+                        subcategoryMenu
                     }
-            }
 
-            TextField("备注", text: $note)
-                .font(Theme.Fonts.callout)
-                .focused($focusedField, equals: .note)
-                .submitLabel(.done)
-                .onSubmit { focusedField = nil }
-                .padding(.horizontal, 10)
-                .frame(height: 44)
-                .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous)
-                        .strokeBorder(Theme.divider, lineWidth: 0.5)
-                }
-
-            if !subcategoryOptions.isEmpty {
-                Menu {
-                    ForEach(subcategoryOptions, id: \.self) { option in
-                        Button(option) { applySubcategory(option) }
+                    if selectedType == .expense {
+                        reimburseButton
                     }
-                } label: {
-                    Image(systemName: "tag")
-                        .font(.caption)
-                        .frame(width: 44, height: 44)
-                        .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous)
-                                .strokeBorder(Theme.divider, lineWidth: 0.5)
-                        }
-                        .foregroundStyle(selectedSubcategoryHint == nil ? Color.secondary : Theme.accent)
                 }
-                .accessibilityLabel("选择细分类")
-            }
-
-            if selectedType == .expense {
-                Button {
-                    isReimbursable.toggle()
-                    Haptics.selection()
-                } label: {
-                    Text("报销")
-                        .font(.caption.weight(.medium))
-                        .padding(.horizontal, 9)
-                        .frame(height: 44)
-                        .background(
-                            isReimbursable ? Theme.accentSoft : Theme.cardBackground,
-                            in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous)
-                        )
-                        .overlay {
-                            RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous)
-                                .strokeBorder(isReimbursable ? Theme.accent.opacity(0.45) : Theme.divider, lineWidth: 0.5)
-                        }
-                        .foregroundStyle(isReimbursable ? Theme.accent : .secondary)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("可报销")
             }
         }
         .padding(.horizontal, Theme.Spacing.l)
         .padding(.top, Theme.Spacing.xs)
         .padding(.bottom, Theme.Spacing.xs)
+    }
+
+    /// 商家 / 备注输入框：统一 44pt 高、图标圆角、细描边，聚焦时主题色描边提示当前输入位置。
+    private func inputField(_ placeholder: String, text: Binding<String>, field: EntryField) -> some View {
+        let focused = focusedField == field
+        return TextField(placeholder, text: text)
+            .font(Theme.Fonts.callout)
+            .focused($focusedField, equals: field)
+            .submitLabel(.done)
+            .onSubmit { focusedField = nil }
+            .padding(.horizontal, 10)
+            .frame(height: 44)
+            .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous)
+                    .strokeBorder(focused ? Theme.accent.opacity(0.75) : Theme.divider, lineWidth: focused ? 1 : 0.5)
+            }
+    }
+
+    /// 账户切换入口：显示当前账户（银行标 + 名称），点按弹出「选择账户」列表。
+    /// 列表按使用频率排序（最常用的在最前）+ 搜索 + 按资产/负债分组，账户多也能两步内找到。
+    private var accountSwitchButton: some View {
+        let account = filteredAccounts.first { $0.id == selectedAccountId }
+        return Button {
+            Haptics.selection()
+            focusedField = nil
+            accountSearch = ""
+            showAccountPicker = true
+        } label: {
+            HStack(spacing: 6) {
+                if let account {
+                    BankMarkView(
+                        bankId: account.bankId,
+                        fallbackEmoji: account.iconEmoji,
+                        fallbackColorHex: account.colorHex,
+                        accountType: account.type,
+                        size: 22
+                    )
+                    Text(account.displayName)
+                        .font(Theme.Fonts.footnoteStrong)
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                } else {
+                    Image(systemName: "wallet.bifold")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(Theme.textSecondary)
+                    Text("选择账户")
+                        .font(Theme.Fonts.footnoteStrong)
+                        .foregroundStyle(Theme.textSecondary)
+                        .lineLimit(1)
+                }
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(Theme.textTertiary)
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 44)
+            .frame(maxWidth: 190, alignment: .leading)
+            .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous)
+                    .strokeBorder(Theme.divider, lineWidth: 0.5)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressableStyle())
+        .accessibilityLabel("切换账户，当前 \(selectedAccountName)")
+    }
+
+    private var subcategoryMenu: some View {
+        Menu {
+            ForEach(subcategoryOptions, id: \.self) { option in
+                Button(option) { applySubcategory(option) }
+            }
+        } label: {
+            Image(systemName: "tag")
+                .font(.system(size: 14, weight: .medium))
+                .frame(width: 44, height: 44)
+                .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous)
+                        .strokeBorder(Theme.divider, lineWidth: 0.5)
+                }
+                .foregroundStyle(selectedSubcategoryHint == nil ? Theme.textSecondary : Theme.accent)
+        }
+        .accessibilityLabel("选择细分类")
+    }
+
+    private var reimburseButton: some View {
+        Button {
+            isReimbursable.toggle()
+            Haptics.selection()
+        } label: {
+            Text("报销")
+                .font(Theme.Fonts.footnoteStrong)
+                .padding(.horizontal, 12)
+                .frame(height: 44)
+                .background(
+                    isReimbursable ? Theme.accentSoft : Theme.cardBackground,
+                    in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous)
+                )
+                .overlay {
+                    RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous)
+                        .strokeBorder(isReimbursable ? Theme.accent.opacity(0.45) : Theme.divider, lineWidth: 0.5)
+                }
+                .foregroundStyle(isReimbursable ? Theme.accent : Theme.textSecondary)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("可报销")
     }
 
     /// 二级细分类是「单选」：再点一次取消，选别的就替换。

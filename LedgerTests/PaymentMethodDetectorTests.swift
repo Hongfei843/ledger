@@ -46,18 +46,23 @@ final class PaymentMethodDetectorTests: XCTestCase {
 }
 
 final class CategorySeedTests: XCTestCase {
-    /// v10（2026-12-01）收敛到 22 个支出一级：这里只守底线（不重名、不回流旧名），
+    /// v12（2026-12-23）收敛到 23 个支出一级：这里只守底线（不重名、不回流旧名），
     /// 具体名单与数量断言归 CategorySchemeTests。
     func testExpenseCategoryNamesUnique() {
         let names = SeedData.expenseCategories.map { $0.name }
         XCTAssertEqual(names.count, Set(names).count, "支出分类不能重名")
-        XCTAssertTrue(names.contains("居住"), "房租/物业水电合并成「居住」")
-        XCTAssertTrue(names.contains("水电燃气"), "v11 起水电燃气独立一级")
-        XCTAssertFalse(names.contains("水费"), "水费并进「水电燃气」")
-        XCTAssertFalse(names.contains("电费"), "电费并进「水电燃气」")
+        XCTAssertTrue(names.contains("居住"), "房租/物业/水电燃气合并成「居住」")
+        XCTAssertTrue(names.contains("日用买菜"), "v12 起日用与买菜鲜食合并为「日用买菜」")
+        XCTAssertTrue(names.contains("服饰美容"), "v12 起服饰从日用拆回独立一级")
+        XCTAssertTrue(names.contains("软件订阅"), "v12 起订阅改名「软件订阅」，覆盖会员/API/证书")
+        XCTAssertFalse(names.contains("水电燃气"), "v12 起水电燃气并入「居住」")
+        XCTAssertFalse(names.contains("装修家居"), "v12 起装修家居并入「居住」")
+        XCTAssertFalse(names.contains("运动健身"), "v12 起运动健身并入「休闲娱乐」")
+        XCTAssertFalse(names.contains("水费"), "水费并进「居住」")
+        XCTAssertFalse(names.contains("电费"), "电费并进「居住」")
         XCTAssertFalse(names.contains("利息支出"), "利息已并入「金融」")
         XCTAssertFalse(names.contains("理发"), "理发已并入「生活服务」")
-        XCTAssertFalse(names.contains("买菜"), "买菜已并入「日用」")
+        XCTAssertFalse(names.contains("买菜"), "买菜已并入「日用买菜」")
         XCTAssertFalse(names.contains("打车"), "打车已并入「交通」")
         XCTAssertFalse(names.contains("房租"), "房租已并入「居住」")
     }

@@ -4,10 +4,11 @@ import XCTest
 final class CategoryMatcherTests: XCTestCase {
     private let bookId = UUID()
 
-    /// v11 的 25 个支出一级里最常用的那批。
+    /// v12 的 23 个支出一级（覆盖全、不过分细）。
     private func categories() -> [Ledger.Category] {
-        ["餐饮", "日用", "交通", "居住", "通讯", "购物", "娱乐", "医疗", "教育", "人情往来", "旅行", "数码",
-         "宠物", "母婴", "保险", "金融", "生活服务", "装修家居", "运动健身", "报销", "转账", "订阅", "水电燃气", "闲置", "其他"]
+        ["餐饮", "日用买菜", "服饰美容", "数码", "交通", "居住", "通讯", "软件订阅", "购物", "医疗",
+         "休闲娱乐", "旅行", "教育", "人情往来", "生活服务", "保险", "金融", "闲置", "宠物",
+         "母婴", "报销", "转账", "其他"]
             .map { Ledger.Category(bookId: bookId, name: $0, kind: .expense) }
     }
 
@@ -20,20 +21,45 @@ final class CategoryMatcherTests: XCTestCase {
     func testKeywordMapping() {
         let pool = categories()
         XCTAssertEqual(CategoryMatcher.match(name: "咖啡奶茶", kind: .expense, categories: pool)?.name, "餐饮")
-        XCTAssertEqual(CategoryMatcher.match(name: "电费", kind: .expense, categories: pool)?.name, "水电燃气")
+        XCTAssertEqual(CategoryMatcher.match(name: "电费", kind: .expense, categories: pool)?.name, "居住")
         XCTAssertEqual(CategoryMatcher.match(name: "网约车", kind: .expense, categories: pool)?.name, "交通")
         XCTAssertEqual(CategoryMatcher.match(name: "理发", kind: .expense, categories: pool)?.name, "生活服务")
         XCTAssertEqual(CategoryMatcher.match(name: "提现手续费", kind: .expense, categories: pool)?.name, "金融")
         XCTAssertEqual(CategoryMatcher.match(name: "手机费", kind: .expense, categories: pool)?.name, "通讯")
-        XCTAssertEqual(CategoryMatcher.match(name: "盒马超市", kind: .expense, categories: pool)?.name, "日用")
-        // 真实账单校准（2026-12-02）：这几条是用户点名要改的
+        XCTAssertEqual(CategoryMatcher.match(name: "盒马超市", kind: .expense, categories: pool)?.name, "日用买菜")
+        // 真实账单校准（2026-12-23）：这几条是用户点名要改的
         XCTAssertEqual(CategoryMatcher.match(name: "Type-C 充电器", kind: .expense, categories: pool)?.name, "数码")
-        XCTAssertEqual(CategoryMatcher.match(name: "iPhone 手机壳 贴膜", kind: .expense, categories: pool)?.name, "购物")
-        XCTAssertEqual(CategoryMatcher.match(name: "DeepSeek API 充值", kind: .expense, categories: pool)?.name, "订阅")
-        XCTAssertEqual(CategoryMatcher.match(name: "自签证书续期", kind: .expense, categories: pool)?.name, "订阅")
-        XCTAssertEqual(CategoryMatcher.match(name: "水费自动缴费", kind: .expense, categories: pool)?.name, "水电燃气")
+        XCTAssertEqual(CategoryMatcher.match(name: "iPhone 手机壳 贴膜", kind: .expense, categories: pool)?.name, "数码")
+        XCTAssertEqual(CategoryMatcher.match(name: "DeepSeek API 充值", kind: .expense, categories: pool)?.name, "软件订阅")
+        XCTAssertEqual(CategoryMatcher.match(name: "自签证书续期", kind: .expense, categories: pool)?.name, "软件订阅")
+        XCTAssertEqual(CategoryMatcher.match(name: "水费自动缴费", kind: .expense, categories: pool)?.name, "居住")
         XCTAssertEqual(CategoryMatcher.match(name: "手枪腿", kind: .expense, categories: pool)?.name, "餐饮")
         XCTAssertEqual(CategoryMatcher.match(name: "闲鱼分账", kind: .expense, categories: pool)?.name, "闲置")
+    }
+
+    /// 2026-12-23 新增：支付宝/银行的粗分类（商业服务 / 充值缴费 / 消费 / 其他）必须让位给明细里的真实线索。
+    func testDetailTextWinsOverCoarseCategoryHint() {
+        let pool = categories()
+        let cases: [(hint: String, detail: String, expected: String)] = [
+            ("商业服务", "杭州深度求索 DeepSeek-API服务", "软件订阅"),
+            ("充值缴费", "南昌水业 水费自动缴费-示例小区", "居住"),
+            ("充值缴费", "国网汇通金财 网上国网", "居住"),
+            ("其他", "示例用户 闲鱼序列号验机报告订单", "闲置"),
+            ("消费", "示例平台支付-示例服饰 4******0000/***服饰", "服饰美容"),
+            ("消费", "示例平台支付-示例生鲜专营店 4******0000/***营店", "日用买菜"),
+            ("消费", "抖音支付-抖音生活服务/所见所得-示例区示例餐饮店", "餐饮"),
+            ("消费", "拼多多-示例饰品小店 4******0000/***店", "购物"),
+            ("缴费", "财付通-微信支付-示例速通科技有限公司", "交通"),
+            ("消费", "示例平台支付-示例数码配件 4******0000/***配件", "数码"),
+            ("消费", "示例酒店管理有限公司", "旅行")
+        ]
+        for item in cases {
+            XCTAssertEqual(
+                CategoryMatcher.match(name: item.hint, kind: .expense, categories: pool, detail: item.detail)?.name,
+                item.expected,
+                "「\(item.hint)」+「\(item.detail)」应该落到「\(item.expected)」"
+            )
+        }
     }
 
     /// 支付宝自带的 16 个分类必须能落到一级，不能靠兜底。
@@ -41,13 +67,13 @@ final class CategoryMatcherTests: XCTestCase {
         let pool = categories()
         let cases: [(String, String)] = [
             ("餐饮美食", "餐饮"),
-            ("日用百货", "日用"),
+            ("日用百货", "日用买菜"),
             ("数码电器", "数码"),
             ("爱车养车", "交通"),
             ("充值缴费", "通讯"),
-            ("文化休闲", "娱乐"),
+            ("文化休闲", "休闲娱乐"),
             ("医疗健康", "医疗"),
-            ("服饰装扮", "购物"),
+            ("服饰装扮", "服饰美容"),
             ("商业服务", "生活服务"),
             ("投资理财", "转账"),
             ("信用借还", "转账"),
@@ -78,7 +104,7 @@ final class CategoryMatcherTests: XCTestCase {
             ("示例物流科技有限公司 闲鱼寄件-寄件费", "生活服务"),
             ("益丰大药房", "医疗"),
             ("中国电信 预存款（不可电话代扣）", "通讯"),
-            ("面膜", "购物")
+            ("面膜", "服饰美容")
         ]
         for (input, expected) in cases {
             XCTAssertEqual(
