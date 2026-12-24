@@ -54,7 +54,7 @@ enum Theme {
     // 浅色收入绿 / 危险红在纸感主卡底（0xF0F1EE）上也必须 ≥4.5:1，已按 WCAG 实测压深；
     // textTertiary 额外留出余量（主卡底 4.64:1），不再贴着 4.50 压线。
     static let income = Color(light: 0x197A50, dark: 0x4CD38C)
-    static let warning = Color(light: 0xC2410C, dark: 0xFF9E64)
+    static let warning = Color(light: 0xBE400B, dark: 0xFF9E64)
     static let danger = Color(light: 0xD41F1F, dark: 0xFF6B6B)
     static let transfer = Color.secondary
 

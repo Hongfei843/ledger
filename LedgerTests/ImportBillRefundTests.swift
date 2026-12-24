@@ -82,7 +82,7 @@ final class ImportBillRefundTests: XCTestCase {
         let refund = try XCTUnwrap(txns.first { $0.id != original.id })
         XCTAssertEqual(refund.type, .income)
         XCTAssertEqual(refund.refundOfTxnId, original.id, "退款必须挂回原支出，否则支出统计不会抵扣")
-        XCTAssertNil(refund.categoryId, "退款不带分类，靠原支出归属")
+        XCTAssertEqual(refund.categoryId, category.id, "退款继承原支出分类，预算按原分类冲减")
         XCTAssertTrue(RefundService.isRefund(refund))
     }
 
