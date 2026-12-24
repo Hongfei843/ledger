@@ -19,11 +19,16 @@ struct ParsedReceipt {
 /// 从截图 OCR 文本里解析金额 / 商户 / 时间 / 付款方式。
 /// 只做规则，不联网；识别不到就返回 nil，交给用户手填。
 enum ScreenshotParser {
-    /// 出现这些词的行，金额不可信（余额、优惠、额度等）
+    /// 出现这些词的行，金额不可信（余额、优惠、额度、单号、时间等）——2026-12-24 审查 P0：
+    /// 此前只按字高挑最大数字，订单号 / 日期 / 方法名会抢走主金额。
     private static let noiseKeywords = [
         "余额", "可用", "额度", "优惠", "红包", "积分", "立减", "抵扣",
-        "手续费", "服务费", "已省", "原价", "抹零", "找零"
+        "手续费", "服务费", "已省", "原价", "抹零", "找零",
+        "单号", "订单号", "流水号", "编号", "时间", "日期", "卡号", "尾号", "手机号", "有效期"
     ]
+
+    /// 主金额通常和这些词同行；有它时抬高权重。
+    private static let amountLabels = ["实付", "实际支付", "实际付款", "付款金额", "支付金额", "合计", "总价", "应付", "共付", "总计"]
 
     private static let payeeKeywords = ["收款方", "商户全称", "商户名称", "付款给", "转账给", "收款人", "商家"]
 
@@ -83,9 +88,16 @@ enum ScreenshotParser {
         for line in lines {
             let text = line.text
             if noiseKeywords.contains(where: { text.contains($0) }) { continue }
+            // 纯长整数（≥6 位、无小数、无货币符号）更像订单号/流水号，不当金额候选
+            let hasCurrency = text.contains("¥") || text.contains("￥") || text.contains("元")
+            let hasDecimal = text.range(of: #"\d+[.,]\d{1,2}(?!\d)"#, options: .regularExpression) != nil
+            if !hasCurrency && !hasDecimal && text.range(of: #"\d{6,}"#, options: .regularExpression) != nil { continue }
             guard let minor = firstAmount(in: text), minor > 0 else { continue }
-            // 字越大越可能是主金额
+            // 字越大越可能是主金额；货币符号 / 元 / 两位小数 / 「实付·合计」标签再加权
             var score = line.height
+            if hasCurrency { score += 0.2 }
+            if hasDecimal { score += 0.12 }
+            if amountLabels.contains(where: { text.contains($0) }) { score += 0.3 }
             if successKeywords.contains(where: { text.contains($0) }) {
                 score += 0.05
             }

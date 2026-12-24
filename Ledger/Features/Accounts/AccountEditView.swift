@@ -90,12 +90,12 @@ struct AccountEditView: View {
 
                 if type == .investment {
                     Section {
-                        TextField("持仓成本（元，可选）", text: $costText)
+                        TextField("起始持仓成本（元，可选）", text: $costText)
                             .keyboardType(.numbersAndPunctuation)
                     } header: {
                         Text("投资持仓")
                     } footer: {
-                        Text("填买入成本后，账户详情和资产页会显示浮动盈亏、收益率；不填则只显示市值。")
+                        Text("填起始买入成本后，账户详情和资产页会显示浮动盈亏、收益率；之后往这个账户的转入/转出会自动加减成本，不用再手动改这里。不填则只显示市值。")
                     }
                 }
 

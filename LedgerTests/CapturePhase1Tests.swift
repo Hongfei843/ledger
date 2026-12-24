@@ -164,12 +164,16 @@ final class CaptureTextParserTests: XCTestCase {
     private func makeCatalog(bookId: UUID = UUID()) -> CaptureCatalog {
         let categories: [Ledger.Category] = [
             Ledger.Category(bookId: bookId, name: "餐饮", kind: .expense),
-            Ledger.Category(bookId: bookId, name: "日用买菜", kind: .expense),
-            Ledger.Category(bookId: bookId, name: "服饰美容", kind: .expense),
+            Ledger.Category(bookId: bookId, name: "日用", kind: .expense),
+            Ledger.Category(bookId: bookId, name: "服饰鞋包", kind: .expense),
             Ledger.Category(bookId: bookId, name: "交通", kind: .expense),
             Ledger.Category(bookId: bookId, name: "购物", kind: .expense),
             Ledger.Category(bookId: bookId, name: "居住", kind: .expense),
-            Ledger.Category(bookId: bookId, name: "休闲娱乐", kind: .expense),
+            Ledger.Category(bookId: bookId, name: "水费", kind: .expense),
+            Ledger.Category(bookId: bookId, name: "电费", kind: .expense),
+            Ledger.Category(bookId: bookId, name: "燃气费", kind: .expense),
+            Ledger.Category(bookId: bookId, name: "娱乐", kind: .expense),
+            Ledger.Category(bookId: bookId, name: "运动", kind: .expense),
             Ledger.Category(bookId: bookId, name: "软件订阅", kind: .expense),
             Ledger.Category(bookId: bookId, name: "工资", kind: .income),
             Ledger.Category(bookId: bookId, name: "兼职", kind: .income)
@@ -300,11 +304,13 @@ final class CaptureTextParserTests: XCTestCase {
             ("滴滴 36.5", 3650, "交通"),
             ("加油 320", 32000, "交通"),
             ("房租 3200", 320000, "居住"),
-            ("水费 58", 5800, "居住"),
-            ("淘宝买鞋 299", 29900, "服饰美容"),
+            ("水费 58", 5800, "水费"),
+            ("淘宝买鞋 299", 29900, "服饰鞋包"),
             ("京东 买耳机 499元", 49900, "购物"),
             ("爱奇艺会员 25", 2500, "软件订阅"),
-            ("健身房 199", 19900, "休闲娱乐"),
+            ("健身房 199", 19900, "运动"),
+            ("燃气费 88", 8800, "燃气费"),
+            ("看电影 45", 4500, "娱乐"),
             ("兼职收入 800", 80000, "兼职")
         ]
         for item in cases {

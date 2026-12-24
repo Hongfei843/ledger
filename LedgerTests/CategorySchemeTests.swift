@@ -1,15 +1,15 @@
 import XCTest
 @testable import Ledger
 
-/// v12 分类体系（2026-12-23 按真实流水二次校准：「覆盖全，但不过分细」）的不变量。
+/// v13 分类体系（2026-12-24 用户第二轮反馈：页面宽松后可增加分类；水电燃气拆开看趋势、娱乐运动分开、买菜归餐饮、服饰鞋包、数码独立）。
 /// 目的：以后再动分类表时，不允许出现「旧名残留 / 目标不存在 / 颜色撞车 / 无图标 / 二级提示指向不存在的一级」五类事故。
 final class CategorySchemeTests: XCTestCase {
-    func testSeedVersionIsTwelve() {
-        XCTAssertEqual(SeedData.currentVersion, 12)
+    func testSeedVersionIsThirteen() {
+        XCTAssertEqual(SeedData.currentVersion, 13)
     }
 
     func testExpenseCategoryCount() {
-        XCTAssertEqual(SeedData.expenseCategories.count, 23, "v12 定为 23 个支出一级（v11 的 25 个合并水电燃气/装修家居/运动健身，拆出服饰美容）")
+        XCTAssertEqual(SeedData.expenseCategories.count, 27, "v13 定为 27 个支出一级（v12 的 23 个 + 拆出水费/电费/燃气费/运动 4 个，日用买菜→日用、买菜归餐饮、服饰美容→服饰鞋包）")
     }
 
     func testIncomeCategoryCount() {

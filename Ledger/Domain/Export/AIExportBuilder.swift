@@ -1,7 +1,8 @@
 import Foundation
 
-/// 生成「AI 分析包」：一个 ZIP，内含摘要、结构化数据、明细与完整备份。
-/// 面向两种用途：① 喂给 AI 分析 ② 灾备恢复。
+/// 生成「AI 分析包」：一个 ZIP，内含摘要、结构化数据、明细与一份脱敏的 JSON 数据副本。
+/// 用途仅为喂给 AI 分析——**不是可恢复的备份**（恢复请走「设置 → 备份与恢复」里的完整备份；
+    /// 审查 2026-12-24 指出此前 README 误称 07-backup.json 可被 App 恢复）。
 enum AIExportBuilder {
     struct Input {
         let accounts: [Account]
@@ -126,7 +127,7 @@ enum AIExportBuilder {
         | 04-monthly.csv | 月度汇总 |
         | 05-category.csv | 分类汇总 |
         | 06-accounts.csv | 账户与负债快照 |
-        | 07-backup.json | 完整备份，可被 App 恢复 |
+        | 07-backup.json | 结构化数据副本（仅用于 AI 分析，**不是**可恢复的备份；恢复请用 App 内「备份与恢复」导出的完整备份文件） |
 
         ## 可以直接问 AI 的问题
 

@@ -318,7 +318,7 @@ enum ImportService {
                 amountMinor: row.amountMinor,
                 accountId: accountId,
                 occurredAt: row.occurredAt,
-                categoryId: row.isRefund ? nil : categoryId,
+                categoryId: row.isRefund ? (original?.categoryId ?? categoryId) : categoryId,
                 payee: row.counterparty,
                 note: row.isRefund ? (row.subject ?? "账单退款") : row.subject,
                 source: .imported
@@ -397,6 +397,45 @@ enum ImportService {
         let note: String?
         /// 原始付款方式，用来认账户。
         let accountRaw: String?
+        /// 银行表格里的「还款/充值/提现/跨行转出」等账户间搬运摘要：kind 为 nil 但仍要落账，
+        /// 否则银行账户余额会跟 App 对不上（审查 P1：注释说落账、代码却当无关行跳过）。
+        let isBankTransfer: Bool
+        /// 该搬运是「转入」（余额增加）：转出用 transfer 扣款，转入用 adjustment 加款，都不进收支统计。
+        let bankTransferIncoming: Bool
+
+        init(
+            occurredAt: Date,
+            externalId: String?,
+            amountMinor: Int64,
+            kind: CategoryKind?,
+            categoryHint: String,
+            payee: String?,
+            note: String?,
+            accountRaw: String?,
+            isBankTransfer: Bool = false,
+            bankTransferIncoming: Bool = false
+        ) {
+            self.occurredAt = occurredAt
+            self.externalId = externalId
+            self.amountMinor = amountMinor
+            self.kind = kind
+            self.categoryHint = categoryHint
+            self.payee = payee
+            self.note = note
+            self.accountRaw = accountRaw
+            self.isBankTransfer = isBankTransfer
+            self.bankTransferIncoming = bankTransferIncoming
+        }
+    }
+
+    /// 交易状态里这些词代表这笔没有真正发生（关闭 / 失败 / 撤销）：导入时直接丢弃，
+    /// 不能记成真实支出。此前支付宝/微信解析出了 status 却没过滤，与 BillCSV 的过滤口径打架（审查 P0）。
+    private static let voidStatusWords = ["交易关闭", "已关闭", "失败", "已取消", "已撤销"]
+
+    static func isVoidStatus(_ status: String) -> Bool {
+        let trimmed = status.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return false }
+        return voidStatusWords.contains { trimmed.contains($0) }
     }
 
     /// 支付宝 CSV → 统一行
@@ -404,6 +443,7 @@ enum ImportService {
         var rows: [ExternalBillRow] = []
         var neutral = 0
         for record in records {
+            if isVoidStatus(record.status) { continue }
             let kind: CategoryKind?
             switch record.direction {
             case .expense: kind = .expense
@@ -451,7 +491,9 @@ enum ImportService {
                         categoryHint: record.summary,
                         payee: BillText.composePayee([record.payee, record.note]),
                         note: BillText.composeNote([record.summary, record.note]),
-                        accountRaw: record.accountRaw
+                        accountRaw: record.accountRaw,
+                        isBankTransfer: true,
+                        bankTransferIncoming: record.isIncome
                     )
                 )
                 neutral += 1
@@ -477,6 +519,7 @@ enum ImportService {
         var rows: [ExternalBillRow] = []
         var neutral = 0
         for record in records {
+            if isVoidStatus(record.status) { continue }
             let kind: CategoryKind?
             switch record.direction {
             case .expense: kind = .expense
@@ -536,7 +579,19 @@ enum ImportService {
         }
 
         for row in rows {
-            guard let kind = row.kind else { continue }
+            // 支付宝/微信的不计收支行（kind == nil 且非银行转账）继续跳过；
+            // 银行表格的搬运摘要（isBankTransfer）要落账才能保证余额对得上，但不进统计、不挂分类。
+            let statisticalKind: CategoryKind?
+            let txnType: TxnType
+            if let kind = row.kind {
+                statisticalKind = kind
+                txnType = kind == .income ? .income : .expense
+            } else if row.isBankTransfer {
+                statisticalKind = nil
+                txnType = row.bankTransferIncoming ? .adjustment : .transfer
+            } else {
+                continue
+            }
             var rowFingerprint: ImportDuplicateDetector.Fingerprint?
             if let externalId = row.externalId, !externalId.isEmpty {
                 if knownExternalIds.contains(externalId) {
@@ -548,7 +603,7 @@ enum ImportService {
                     occurredAt: row.occurredAt,
                     amountMinor: row.amountMinor,
                     payee: row.payee,
-                    isIncome: kind == .income
+                    isIncome: statisticalKind == .income
                 )
                 if let fp = rowFingerprint, knownFingerprints.contains(fp) {
                     summary.skippedDuplicate += 1
@@ -568,25 +623,30 @@ enum ImportService {
             // 分类名（支付宝交易分类 / 微信商户拼接 / 银行摘要）太粗时，用交易对方 + 商品说明/附言补齐线索：
             // 例如支付宝「商业服务」+「DeepSeek-API服务」应该落到软件订阅，而不是生活服务。
             let detailText = [row.payee, row.note].compactMap { $0 }.joined(separator: " ")
-            let category = CategoryMatcher.match(
-                name: row.categoryHint,
-                kind: kind,
-                categories: allCategories,
-                detail: detailText
-            )
-            if category == nil {
+            let category: Category? = statisticalKind.map {
+                CategoryMatcher.match(
+                    name: row.categoryHint,
+                    kind: $0,
+                    categories: allCategories,
+                    detail: detailText
+                )
+            } ?? nil
+            if statisticalKind != nil, category == nil {
                 summary.unmatchedCategory += 1
             }
 
-            let subcategory = SeedData.subcategory(of: category?.name ?? row.categoryHint, text: row.note ?? row.categoryHint)
             var note = row.note ?? ""
+            var subcategory: String?
+            if statisticalKind != nil {
+                subcategory = SeedData.subcategory(of: category?.name ?? row.categoryHint, text: row.note ?? row.categoryHint)
+            }
             if let subcategory, !note.contains(subcategory) {
                 note = note.isEmpty ? subcategory : "\(subcategory) · \(note)"
             }
 
             let txn = Txn(
                 bookId: bookId,
-                type: kind == .income ? .income : .expense,
+                type: txnType,
                 amountMinor: row.amountMinor,
                 accountId: account.id,
                 occurredAt: row.occurredAt,

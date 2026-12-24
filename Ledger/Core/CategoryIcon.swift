@@ -108,6 +108,9 @@ enum CategoryIcon {
         "服饰美容": "tshirt",
         "软件订阅": "bell",
         "休闲娱乐": "gamecontroller",
+        // v13 新增 / 改名的一级分类（水费 / 电费 / 燃气费 / 娱乐 上面已有映射）
+        "服饰鞋包": "tshirt",
+        "运动": "figure.run",
         // 收入
         "工资": "banknote",
         "奖金": "trophy",

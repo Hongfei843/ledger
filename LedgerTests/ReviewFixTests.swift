@@ -178,25 +178,20 @@ final class ReviewFixTests: XCTestCase {
 
     // MARK: - 主题色板与回退（P2-04 / P3-02）
 
-    func testChartPaletteAdjacentBrightnessSeparatedInBothModes() {
+    // 设计语言 v2（2026-12-24）：多系列图表固定使用 8 个数据色（不再按主题色旋转生成），
+// 这里改守「数量、互不重复、全部可解析」。
+    func testChartPaletteUsesFixedDataColors() {
         let palette = Theme.chartPalette(8)
         XCTAssertEqual(palette.count, 8)
-        for style in [UIUserInterfaceStyle.light, .dark] {
-            var brightness: [CGFloat] = []
-            for color in palette {
-                var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-                if resolved(color, style: style).getHue(&h, saturation: &s, brightness: &b, alpha: &a) {
-                    brightness.append(b)
-                }
-            }
-            XCTAssertEqual(brightness.count, 8)
-            for index in 1..<brightness.count {
-                let hi = max(brightness[index], brightness[index - 1])
-                let lo = min(brightness[index], brightness[index - 1])
-                XCTAssertGreaterThanOrEqual(lo, 0.01)
-                XCTAssertGreaterThanOrEqual(hi / lo, 1.15, "相邻色片亮度差不足 15%")
-            }
+        var rgb: Set<String> = []
+        for color in palette {
+            let ui = resolved(color, style: .light)
+            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            XCTAssertTrue(ui.getRed(&r, green: &g, blue: &b, alpha: &a))
+            rgb.insert(String(format: "%.3f-%.3f-%.3f", r, g, b))
         }
+        XCTAssertEqual(rgb.count, 8, "8 个数据色必须互不相同")
+        XCTAssertGreaterThan(Theme.chartPalette(12).count, 8, "超过 8 个时仍要有兜底颜色")
     }
 
     func testInvalidHexFallsBackToDefaultAccent() {

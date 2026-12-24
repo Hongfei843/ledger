@@ -351,7 +351,8 @@ struct SettingsView: View {
                         .font(.system(size: 13, weight: selected ? .semibold : .medium))
                         .foregroundStyle(selected ? Theme.accent : Theme.textSecondary)
                         .padding(.horizontal, 12)
-                        .frame(height: 32)
+                        // 36pt 高（含外框 42pt）接近 44pt 触控下限，不再是 32pt 小目标（审查 P1）
+                        .frame(height: 36)
                         .background {
                             if selected {
                                 Capsule().fill(Theme.accentSoft)

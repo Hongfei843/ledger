@@ -58,18 +58,30 @@ enum Theme {
     static let danger = Color(light: 0xD41F1F, dark: 0xFF6B6B)
     static let transfer = Color.secondary
 
-    // Cookie 式纸感配色：近白底 + 纯白卡片 + 极轻灰绿主卡，弱化容器、突出数字。
-    static let pageBackground = Color(light: 0xF6F6F3, dark: 0x0F1110)
-    static let cardBackground = Color(light: 0xFFFFFF, dark: 0x1A1D1C)
-    static let subtleBackground = Color(light: 0xEDEFEB, dark: 0x242826)
-    static let divider = Color(light: 0xE6E8E4, dark: 0x2C312E)
-    /// 顶部摘要卡（HeroCard）底色：不再用深绿大色块，改成 Cookie 式浅灰绿大卡片。
-    static let heroSurface = Color(light: 0xF0F1EE, dark: 0x222624)
-    /// 圆形工具按钮 / 输入框等独立控件底，和页面底拉开一层。
-    static let controlBackground = Color(light: 0xFFFFFF, dark: 0x1E2220)
-    /// 正文之外的二级/三级文字：统一灰阶，不再到处写 `.secondary` / `.opacity(...)`。
-    static let textSecondary = Color(light: 0x5E6660, dark: 0xB4BBB6)
-    static let textTertiary = Color(light: 0x666E68, dark: 0x909792)
+    // 设计语言 v2（2026-12-24）：借鉴 Echo（Rust/Slint，开源）的「现代 · 精致 · 温暖 · 克制」并落到 token 层——
+    // 暖灰中性色（不用纯白纯黑）、1px 细描边、更紧的圆角阶梯（4/6/8/12/16）、数据色固定 8 色、数字等宽。
+    // 原则见 docs\38：一屏一个主角；强调色只给导航选中/主按钮/焦点/单系列图表；多系列图表只用固定数据色。
+    /// 中性色（暖调）：页面底 / 卡片 / 次级面 / 描边 / 主次文字
+    static let pageBackground = Color(light: 0xF7F5F2, dark: 0x161514)
+    static let cardBackground = Color(light: 0xFFFFFF, dark: 0x201F1D)
+    static let subtleBackground = Color(light: 0xF4F1ED, dark: 0x292725)
+    static let divider = Color(light: 0xE9E5E0, dark: 0x33302D)
+    /// 输入框 / 键盘键帽等可交互控件的强描边
+    static let borderStrong = Color(light: 0xD9D3CC, dark: 0x45413D)
+    /// 顶部摘要卡（HeroCard）底色：比页面底再深一档的暖灰，不抢数字
+    static let heroSurface = Color(light: 0xF1EEE9, dark: 0x262422)
+    /// 圆形工具按钮 / 输入框等独立控件底
+    static let controlBackground = Color(light: 0xFFFFFF, dark: 0x201F1D)
+    /// 正文之外的二级/三级文字：暖灰阶（都保证 ≥4.5:1），不再到处写 `.secondary` / `.opacity(...)`
+    static let textSecondary = Color(light: 0x5F5A55, dark: 0xB5AFA8)
+    static let textTertiary = Color(light: 0x6B6661, dark: 0x9A948D)
+
+    /// 多系列图表用的固定数据色（8 色，柔和和谐；同一实体在所有页面同色）。
+    /// 强调色只用于单系列图表，不参与多系列着色。
+    static let dataColors: [Color] = [
+        Color(hex: 0xF2894E), Color(hex: 0x4FB3A0), Color(hex: 0x5B9BE0), Color(hex: 0xE8B84A),
+        Color(hex: 0xE58FA5), Color(hex: 0x8F86D9), Color(hex: 0x8DB872), Color(hex: 0xB9A089)
+    ]
 
     /// 实心品牌色（保存按钮 / FAB / 品牌徽标底）。
     /// 始终与白字保持 ≥4.5:1；不直接使用 `Theme.accent`，避免深色模式下提亮后白字发糊。
@@ -78,10 +90,10 @@ enum Theme {
         return Color(uiColor: base.adjustedForContrast(against: .white, minimumRatio: 4.5, lighter: false).darkened(by: 0.04))
     }
 
-    /// 底部 Tab 栏底色：实底不透明，内容从栏下滚过时干净利落，不再透出半截图表/文字。
+    /// 底部 Tab 栏底色：实底不透明，暖白/暖黑
     static var tabBarFill: Color {
         Color(uiColor: UIColor { traits in
-            UIColor(hex: traits.userInterfaceStyle == .dark ? 0x141716 : 0xFCFCFA)
+            UIColor(hex: traits.userInterfaceStyle == .dark ? 0x1B1A18 : 0xFAF8F5)
         })
     }
 
@@ -95,20 +107,20 @@ enum Theme {
         static let xxl: CGFloat = 24
     }
 
-    // 圆角：2026-12-23 用户真机反馈「各地方圆角边框不一致、不好看」后收成 4 档。
-    // 规则：所有卡片（大卡 HeroCard 与普通卡片）统一 20；卡片里的输入框/按钮/图标统一 12；
-    // 弹层 24；悬浮 Tab 栏取高度一半做成正胶囊 30。不要再在页面里写 14/16/18/26/28 这类散值。
+    // 圆角阶梯（设计语言 v2，2026-12-24）：借鉴 Echo 的克制几何——卡片 12、控件 8、弹层 16、胶囊半高。
+    // 全 App 只用这 6 档：xs 4（小标签/柱顶）、sm 6、md 8（输入框/按钮/分段内块）、
+    // lg 12（卡片/主卡）、xl 16（弹层）、full（胶囊/开关）。不要再在页面里写 14/18/20/24/26 这类散值。
     enum Radius {
-        /// 全 App 卡片（cardStyle 默认值）
-        static let card: CGFloat = 20
-        /// 卡片内输入框、工具条胶囊、按钮、方格图标
-        static let button: CGFloat = 12
-        static let icon: CGFloat = 12
+        static let xs: CGFloat = 4
+        static let sm: CGFloat = 6
+        /// 输入框、按钮、分段控件内块、方格图标
+        static let button: CGFloat = 8
+        static let icon: CGFloat = 8
+        /// 全 App 卡片（cardStyle 默认值）与主卡 HeroCard 同一档
+        static let card: CGFloat = 12
+        static let hero: CGFloat = 12
         /// 底部/居中弹层
-        static let sheet: CGFloat = 24
-        /// 主卡（HeroCard：今天 / 统计 / 资产 / 月报 / 年度 / 报销 / 预算 / 账户详情等）
-        /// 与普通卡片同一档，避免大卡 28、小卡 24 并排时圆角对不上。
-        static let hero: CGFloat = 20
+        static let sheet: CGFloat = 16
         /// 悬浮 Tab 栏容器：高度 60 的一半，正胶囊
         static let tabBar: CGFloat = 30
     }
@@ -140,14 +152,14 @@ enum Theme {
     /// 字号规范：全 App 只用这一套阶梯（11/12/13/14/15/16/18/28/38/48），
     /// 金额用系统默认字形的粗体 + 等宽数字，克制、清楚，不再混用圆体/系统体与 9–36 的散值。
     enum Fonts {
-        /// 主卡超大金额：净资产、本月结余、本期支出
-        static let amountXL = Font.system(size: 38, weight: .bold)
+        /// 主卡超大金额：净资产、本月结余、本期支出（等宽数字，滚动/刷新时不跳宽）
+        static let amountXL = Font.system(size: 38, weight: .bold).monospacedDigit()
         /// 卡片主金额
-        static let amountL = Font.system(size: 30, weight: .bold)
+        static let amountL = Font.system(size: 30, weight: .bold).monospacedDigit()
         /// 列表/明细金额
-        static let amountM = Font.system(size: 16, weight: .semibold)
+        static let amountM = Font.system(size: 16, weight: .semibold).monospacedDigit()
         /// 辅助金额
-        static let amountS = Font.system(size: 13, weight: .medium)
+        static let amountS = Font.system(size: 13, weight: .medium).monospacedDigit()
 
         /// 页面大标题（今天 / 统计 / 资产 / 设置）
         static let pageTitle = Font.system(size: 28, weight: .bold)
@@ -176,7 +188,7 @@ enum Theme {
 
         /// 自定义金额字号（次级页面沿用，统一系统字形）
         static func amount(_ size: CGFloat, weight: Font.Weight = .semibold) -> Font {
-            .system(size: size, weight: weight)
+            .system(size: size, weight: weight).monospacedDigit()
         }
 
         /// 金额输入框（记一笔）
@@ -226,10 +238,10 @@ enum Theme {
         Preset(id: "lemon", name: "柠檬", hex: 0xB8952E)
     ]
 
-    /// 图表配色：以主题色为起点，按黄金角 0.618 旋转色相，
-    /// 保证相邻扇区颜色差得足够开（之前是线性小步长，颜色太接近）。
+    /// 多系列固定 8 色（Echo 式：数据色固定、不和强调色混用）；超过 8 个再按黄金角兜底生成。
     static func chartPalette(_ count: Int) -> [Color] {
         guard count > 0 else { return [] }
+        if count <= dataColors.count { return Array(dataColors.prefix(count)) }
         let base = UIColor(hexString: accentHex)
         var hue: CGFloat = 0
         var saturation: CGFloat = 0
@@ -388,9 +400,10 @@ extension View {
     }
 }
 
-/// 全 App 唯一的卡片容器：Cookie 式扁平卡片，浅色不描边不投影，仅靠底色与页面分层；
-/// 深色加 0.5pt 极轻描边保证边界清楚。
-private struct CardStyleModifier: ViewModifier {
+/// 全 App 唯一的卡片容器（设计语言 v2）：浅色 = 白底 + 0.5pt 暖灰细描边 + 极轻投影；
+    /// 深色 = 暖黑面 + 0.5pt 细描边（深色下阴影基本不可见，靠明度差与描边分层）。
+    /// 1px 细线 + 轻投影是 Echo 式「几何精确」的质感来源，而不是更重的阴影或更大的圆角。
+    private struct CardStyleModifier: ViewModifier {
     let radius: CGFloat
     let padding: CGFloat?
 
@@ -404,11 +417,10 @@ private struct CardStyleModifier: ViewModifier {
                 in: RoundedRectangle(cornerRadius: radius, style: .continuous)
             )
             .overlay {
-                if scheme == .dark {
-                    RoundedRectangle(cornerRadius: radius, style: .continuous)
-                        .strokeBorder(Theme.divider.opacity(0.55), lineWidth: 0.5)
-                }
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .strokeBorder(Theme.divider.opacity(scheme == .dark ? 0.7 : 1), lineWidth: 0.5)
             }
+            .shadow(color: scheme == .dark ? .clear : Color.black.opacity(0.035), radius: 2, x: 0, y: 1)
     }
 }
 

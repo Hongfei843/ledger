@@ -90,10 +90,7 @@ struct AccountDetailView: View {
                             .hidesLedgerTabBarOnPush()
                     } label: {
                         HStack {
-                            Text(categories.first { $0.id == txn.categoryId }?.iconEmoji ?? "📦")
-                                .font(.system(size: 16))
-                                .frame(width: 28, height: 28)
-                                .background(Theme.subtleBackground, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            CategoryIconView(category: categories.first { $0.id == txn.categoryId }, size: 28)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(txn.note?.isEmpty == false ? (txn.note ?? "") : (categories.first { $0.id == txn.categoryId }?.name ?? txn.type.displayName))
                                     .font(.subheadline)

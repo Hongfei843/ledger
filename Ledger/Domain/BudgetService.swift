@@ -49,9 +49,11 @@ enum BudgetService {
                 guard categoryId == nil || txn.categoryId == categoryId else { continue }
                 total += txn.amountMinor
             case .income:
-                // 退款：挂回原支出，冲减对应分类的花费
-                guard txn.refundOfTxnId != nil else { continue }
-                guard categoryId == nil || txn.categoryId == categoryId else { continue }
+                // 退款：挂回原支出，冲减对应分类的花费。
+                // 退款流水本身可能没带 categoryId（历史 CSV 导入 / 早期数据），以原支出的分类为准（审查 P1）。
+                guard let originalId = txn.refundOfTxnId else { continue }
+                let refundCategory = txns.first { $0.id == originalId }?.categoryId ?? txn.categoryId
+                guard categoryId == nil || refundCategory == categoryId else { continue }
                 total -= txn.amountMinor
             default:
                 continue

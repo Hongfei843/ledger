@@ -12,10 +12,13 @@ final class SeedUpgradeTests: XCTestCase {
         let context = ModelContext(container)
         let book = Book(name: "旧账本")
         context.insert(book)
-        // 模拟 v10/v11 及更早：只有「水费」「餐饮」，没有「居住 / 软件订阅 / 闲置」。
-        context.insert(Ledger.Category(bookId: book.id, name: "水费", kind: .expense, colorHex: "5B7C99"))
+        // 模拟 v12 账本：只有合并前的旧名，没有拆分后的新一级。
+        context.insert(Ledger.Category(bookId: book.id, name: "水电燃气", kind: .expense, colorHex: "5B7C99"))
         context.insert(Ledger.Category(bookId: book.id, name: "餐饮", kind: .expense, colorHex: "B4644A"))
-        context.insert(Ledger.Category(bookId: book.id, name: "娱乐", kind: .expense, colorHex: "8A6FA8"))
+        context.insert(Ledger.Category(bookId: book.id, name: "休闲娱乐", kind: .expense, colorHex: "8A6FA8"))
+        context.insert(Ledger.Category(bookId: book.id, name: "日用买菜", kind: .expense, colorHex: "7E8B54"))
+        context.insert(Ledger.Category(bookId: book.id, name: "服饰美容", kind: .expense, colorHex: "A8768C"))
+        context.insert(Ledger.Category(bookId: book.id, name: "运动健身", kind: .expense, colorHex: "4F8F7A"))
         try context.save()
 
         SeedData.seedCategoriesIfNeeded(context: context, bookId: book.id)
@@ -24,13 +27,21 @@ final class SeedUpgradeTests: XCTestCase {
             .filter { $0.bookId == book.id && $0.deletedAt == nil }
         let names = Set(active.map(\.name))
 
-        XCTAssertFalse(names.contains("水费"), "旧分类应该被合并进「居住」")
-        XCTAssertTrue(names.contains("居住"), "合并目标要自动补出来")
-        XCTAssertFalse(names.contains("娱乐"), "v12 起「娱乐」改名为「休闲娱乐」")
-        XCTAssertTrue(names.contains("休闲娱乐"))
+        XCTAssertFalse(names.contains("水电燃气"), "v13 起旧「水电燃气」拆成 水费/电费/燃气费")
+        XCTAssertTrue(names.contains("水费"), "旧「水电燃气」合并到「水费」")
+        XCTAssertTrue(names.contains("电费"), "拆分后的电费要自动补出来")
+        XCTAssertTrue(names.contains("燃气费"), "拆分后的燃气费要自动补出来")
+        XCTAssertFalse(names.contains("休闲娱乐"), "v13 起「休闲娱乐」拆为 娱乐 + 运动")
+        XCTAssertTrue(names.contains("娱乐"))
+        XCTAssertTrue(names.contains("运动"))
+        XCTAssertFalse(names.contains("日用买菜"), "v13 起「日用买菜」拆为 日用 + 买菜归餐饮")
+        XCTAssertTrue(names.contains("日用"))
+        XCTAssertFalse(names.contains("服饰美容"), "v13 起改名「服饰鞋包」")
+        XCTAssertTrue(names.contains("服饰鞋包"))
+        XCTAssertFalse(names.contains("运动健身"), "v13 起改名「运动」")
+        XCTAssertTrue(names.contains("居住"), "缺失的 seed 要自动补出来")
         XCTAssertTrue(names.contains("软件订阅"))
         XCTAssertTrue(names.contains("闲置"))
-        XCTAssertFalse(names.contains("水电燃气"), "v12 不应再补出已并入居住的旧一级")
         XCTAssertEqual(active.filter { $0.name == "餐饮" }.count, 1, "已有分类不能被 seed 建重复")
         XCTAssertTrue(
             active.filter { $0.name == "餐饮" }.allSatisfy { !$0.iconEmoji.isEmpty },

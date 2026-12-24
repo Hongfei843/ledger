@@ -400,6 +400,11 @@ struct EntrySheet: View {
                 }
             }
             Spacer(minLength: Theme.Spacing.s)
+            Text(balanceCaption(account))
+                .font(Theme.Fonts.small)
+                .monospacedDigit()
+                .foregroundStyle(Theme.textSecondary)
+                .lineLimit(1)
             if selected {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 18, weight: .semibold))
@@ -708,7 +713,7 @@ struct EntrySheet: View {
     /// 顺序由 `filteredCategories` 按使用频率动态决定：越常用越靠前，其余按种子顺序兜底。
     private var categoryScroll: some View {
         ScrollView(showsIndicators: false) {
-            LazyVGrid(columns: categoryColumns, alignment: .leading, spacing: 6) {
+            LazyVGrid(columns: categoryColumns, alignment: .leading, spacing: Self.categoryGridSpacing) {
                 ForEach(filteredCategories, id: \.id) { category in
                     categoryCell(category)
                 }
@@ -738,18 +743,23 @@ struct EntrySheet: View {
         guard let width = CategoryGridMetrics.columnWidth(
             containerWidth: containerWidth,
             horizontalInset: Theme.Spacing.l,
-            spacing: Theme.Spacing.xs,
+            spacing: Self.categoryGridSpacing,
             columns: columns
         ) else { return }
         guard abs(width - gridColumnWidth) > 0.5 else { return }
         gridColumnWidth = width
     }
+
+    /// 分类网格的行/列间距唯一来源：列宽计算与 LazyVGrid 必须用同一个值，
+    /// 否则第 5 列的右缘会被裁掉（审查报告 2026-12-24 指出的 8pt 溢出）。
+    private static let categoryGridSpacing: CGFloat = 6
+
     private var categoryColumns: [GridItem] {
         // 首帧还没量到宽度时先退回弹性列，避免 0 宽把网格压扁
         guard gridColumnWidth > 1 else {
-            return Array(repeating: GridItem(.flexible(), spacing: Theme.Spacing.xs), count: gridColumns)
+            return Array(repeating: GridItem(.flexible(), spacing: Self.categoryGridSpacing), count: gridColumns)
         }
-        return Array(repeating: GridItem(.fixed(gridColumnWidth), spacing: Theme.Spacing.xs), count: gridColumns)
+        return Array(repeating: GridItem(.fixed(gridColumnWidth), spacing: Self.categoryGridSpacing), count: gridColumns)
     }
 
     private func categoryCell(_ category: Category) -> some View {
@@ -889,7 +899,6 @@ struct EntrySheet: View {
                 }
                 HStack(spacing: 8) {
                     accountSwitchButton
-                    Spacer(minLength: 0)
 
                     if !subcategoryOptions.isEmpty {
                         subcategoryMenu
@@ -923,8 +932,18 @@ struct EntrySheet: View {
             }
     }
 
-    /// 账户切换入口：显示当前账户（银行标 + 名称），点按弹出「选择账户」列表。
-    /// 列表按使用频率排序（最常用的在最前）+ 搜索 + 按资产/负债分组，账户多也能两步内找到。
+    /// 账户余额文案：资产显示「余额 ¥x」，负债按欠款显示，避免「余额 ¥-1,200」这种别扭写法。
+    private func balanceCaption(_ account: Account) -> String {
+        let balance = account.cachedBalanceMinor
+        if account.type.isLiability {
+            return balance < 0 ? "欠款 \(Money.format(-balance))" : "余额 \(Money.format(balance))"
+        }
+        return "余额 \(Money.format(balance))"
+    }
+
+    /// 账户切换入口：独占一行（用户 2026-12-24：账户收起后再深化一步）。
+    /// 左侧银行标 + 账户名 + 余额，右侧下箭头提示可改；点按弹出「选择账户」列表。
+    /// 列表按使用频率排序（最常用的在最前）+ 搜索 + 按资产/负债分组；默认选中上次使用的账户（见 prepareDefaults）。
     private var accountSwitchButton: some View {
         let account = filteredAccounts.first { $0.id == selectedAccountId }
         return Button {
@@ -933,35 +952,43 @@ struct EntrySheet: View {
             accountSearch = ""
             showAccountPicker = true
         } label: {
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
                 if let account {
                     BankMarkView(
                         bankId: account.bankId,
                         fallbackEmoji: account.iconEmoji,
                         fallbackColorHex: account.colorHex,
                         accountType: account.type,
-                        size: 22
+                        size: 26
                     )
-                    Text(account.displayName)
-                        .font(Theme.Fonts.footnoteStrong)
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(account.displayName)
+                            .font(Theme.Fonts.footnoteStrong)
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                        Text(balanceCaption(account))
+                            .font(Theme.Fonts.small)
+                            .monospacedDigit()
+                            .foregroundStyle(Theme.textSecondary)
+                            .lineLimit(1)
+                    }
                 } else {
                     Image(systemName: "wallet.bifold")
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(Theme.textSecondary)
                     Text("选择账户")
                         .font(Theme.Fonts.footnoteStrong)
                         .foregroundStyle(Theme.textSecondary)
                         .lineLimit(1)
                 }
+                Spacer(minLength: 4)
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(Theme.textTertiary)
             }
             .padding(.horizontal, 10)
-            .frame(height: 44)
-            .frame(maxWidth: 190, alignment: .leading)
+            .frame(height: 48)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous)
@@ -970,7 +997,7 @@ struct EntrySheet: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle())
-        .accessibilityLabel("切换账户，当前 \(selectedAccountName)")
+        .accessibilityLabel("切换账户，当前 \(selectedAccountName)，\(account.map { balanceCaption($0) } ?? "")")
     }
 
     private var subcategoryMenu: some View {

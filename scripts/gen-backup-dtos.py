@@ -1,6 +1,7 @@
 import os, re
 
-ROOT = r'D:\开发\记账App'
+# 相对脚本自身定位仓库根（脚本在 <repo>/scripts/ 下），不再写死 D:\开发 绝对路径（审查 2026-12-24 P2）
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, 'Ledger', 'Data', 'Models')
 OUT = os.path.join(ROOT, 'Ledger', 'Domain', 'Backup', 'BackupDTOs.swift')
 

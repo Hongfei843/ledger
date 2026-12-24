@@ -554,10 +554,8 @@ struct TodayHomeView: View {
         let isIncome = txn.type == .income
         let subtitleParts = [txn.payee, txn.note].compactMap { $0 }.filter { !$0.isEmpty }
         return HStack(spacing: Theme.Spacing.m) {
-            Text(category?.iconEmoji ?? (isIncome ? "💰" : "📦"))
-                .font(.system(size: 17))
-                .frame(width: 38, height: 38)
-                .background(Theme.subtleBackground, in: Circle())
+            // 用统一的 CategoryIconView，跟随「设置 → 图标风格」的 Emoji / 线条图标切换（审查 P1：此前多处直接渲染 emoji）
+            CategoryIconView(category: category, size: 38)
             VStack(alignment: .leading, spacing: 2) {
                 Text(category?.name ?? (isIncome ? "收入" : "未分类"))
                     .font(Theme.Fonts.rowTitle)

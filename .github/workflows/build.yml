@@ -188,22 +188,22 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
-      - name: Check screenshots for stale-frame duplicates (best effort)
+      - name: Check screenshots for stale-frame duplicates
         if: always()
-        continue-on-error: true
         shell: bash
         run: |
           set -uo pipefail
-          # 渲染器自己只比对「与上一张逐字节相同」，这里按哈希查**任意两张**是否相同，
-          # 顺手把 manifest 里的 WARN 行打印出来。发现重复不判红（截图本来就是尽力而为），
-          # 但日志里能一眼看到，下载产物后也可以本地再跑一遍 scripts/check-screenshots.py。
+          # 审查 2026-12-24：此前 continue-on-error + 末尾 exit 0，截图重复/数量不对也会绿。
+          # 现在把 check-screenshots 的退出码如实交出去（0=无重复；1=发现重复；2=目录或数量异常）。
           if [ -d preview-shots ]; then
             python3 scripts/check-screenshots.py preview-shots --expect 54
-            echo "check-screenshots exit=$?（0=无重复；1=发现重复；2=目录或数量异常）"
+            code=$?
+            echo "check-screenshots exit=$code（0=无重复；1=发现重复；2=目录或数量异常）"
+            exit $code
           else
-            echo "preview-shots/ 不存在，跳过重复检查"
+            echo "preview-shots/ 不存在（渲染步骤未产出截图）"
+            exit 2
           fi
-          exit 0
 
       - name: Verify artifact
         shell: bash
