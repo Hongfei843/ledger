@@ -198,7 +198,7 @@ jobs:
           if [ -d preview-shots ]; then
             python3 scripts/check-screenshots.py preview-shots --expect 54
             code=$?
-            echo "check-screenshots exit=$code（0=无重复；1=发现重复；2=目录或数量异常）"
+            echo "check-screenshots exit=${code}（0=无重复；1=发现重复；2=目录或数量异常）"
             exit $code
           else
             echo "preview-shots/ 不存在（渲染步骤未产出截图）"

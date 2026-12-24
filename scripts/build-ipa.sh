@@ -28,7 +28,7 @@ if [ ! -d "$PROJECT" ]; then
       echo "错误：缺少 xcodegen。macOS 上执行：brew install xcodegen" >&2
       exit 1
     fi
-    echo "==> 未找到 $PROJECT，使用 project.yml 生成"
+    echo "==> 未找到 ${PROJECT}，使用 project.yml 生成"
     xcodegen generate --spec project.yml
   else
     echo "错误：既没有 $PROJECT 也没有 project.yml" >&2
