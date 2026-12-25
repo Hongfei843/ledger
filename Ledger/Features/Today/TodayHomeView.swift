@@ -129,15 +129,19 @@ struct TodayHomeView: View {
 
     private static func daySummaryText(_ txns: [Txn]) -> String {
         var expense: Int64 = 0
+        var refund: Int64 = 0
         var income: Int64 = 0
         for txn in txns {
             if txn.type == .expense && txn.source != .reimbursement { expense += txn.amountMinor }
+            if txn.isRefund { refund += txn.amountMinor }
             if txn.type == .income && !txn.isRefund { income += txn.amountMinor }
         }
+        // 与搜索页日汇总、统计现金流口径一致：退款冲减当日支出，不当作收入。
+        let netExpense = RefundService.netExpense(expenseMinor: expense, refundMinor: refund)
         if income > 0 {
-            return "支出 \(Money.format(expense)) · 收入 \(Money.format(income))"
+            return "支出 \(Money.format(netExpense)) · 收入 \(Money.format(income))"
         }
-        return "支出 \(Money.format(expense))"
+        return "支出 \(Money.format(netExpense))"
     }
 
     /// 缓存失效键（O(1)）：数据修订号 + 各表条数 + 账本/忽略操作。
