@@ -196,7 +196,7 @@ jobs:
           # 审查 2026-12-24：此前 continue-on-error + 末尾 exit 0，截图重复/数量不对也会绿。
           # 现在把 check-screenshots 的退出码如实交出去（0=无重复；1=发现重复；2=目录或数量异常）。
           if [ -d preview-shots ]; then
-            python3 scripts/check-screenshots.py preview-shots --expect 54
+            python3 scripts/check-screenshots.py preview-shots --expect 62
             code=$?
             echo "check-screenshots exit=${code}（0=无重复；1=发现重复；2=目录或数量异常）"
             exit $code

@@ -295,6 +295,27 @@ final class ScreenshotRendererTests: XCTestCase {
         let (container, sampleTxn, creditAccount, sampleCategory) = makeSeededContainer()
         var results: [(String, Bool)] = []
 
+        // 1.0.539 新增预览页的样本：分类选择列表 / 常用组合编辑 / 明细两行顶栏。
+        // 常用组合样本不插入 context，避免改变记一笔等既有页面的快捷模板列表。
+        let previewCategories = ((try? container.mainContext.fetch(FetchDescriptor<Ledger.Category>())) ?? [])
+            .filter { $0.deletedAt == nil && !$0.isArchived }
+            .sorted { $0.sortOrder < $1.sortOrder }
+        let previewExpenseCategories = previewCategories.filter { $0.kind == .expense }
+        let previewIncomeCategories = previewCategories.filter { $0.kind == .income }
+        let previewPickerCategories = previewExpenseCategories + previewIncomeCategories
+        let sampleTemplate = QuickTemplate(
+            bookId: sampleTxn.bookId,
+            name: "工作日午餐",
+            type: .expense,
+            amountMinor: 3_500,
+            accountId: sampleTxn.accountId,
+            categoryId: sampleCategory.id,
+            payee: "示例食堂",
+            note: "工作日",
+            sortOrder: 1
+        )
+        let priorIconStyle = UserDefaults.standard.string(forKey: CategoryIcon.styleKey)
+
         // 页面样本日期（与 makeSeededContainer 里的 day(_:hour:) 同口径）
         let sampleCalendar = AppCalendar.gregorian
         let sampleNow = Date()
@@ -402,6 +423,30 @@ final class ScreenshotRendererTests: XCTestCase {
                     ],
                     fileName: "示例微信账单.xlsx"
                 ))))),
+                // 26–29：1.0.538 新增/收口的交互面进入预览管线，浅色 + 深色共 8 张。
+                ("26-search-category-\(suffix)", withContainer(AnyView(NavigationStack {
+                    CategorySelectionList(
+                        title: "筛选分类",
+                        categories: previewPickerCategories,
+                        selection: Binding.constant(Optional(sampleCategory.id)),
+                        noneTitle: "全部分类"
+                    )
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("取消") {}
+                        }
+                    }
+                }))),
+                ("27-quick-template-\(suffix)", withContainer(AnyView(QuickTemplateEditView(template: sampleTemplate)))),
+                ("28-all-txns-\(suffix)", withContainer(AnyView(NavigationStack { TransactionListView(showsBackButton: true) }))),
+                ("29-category-picker-emoji-\(suffix)", withContainer(AnyView(NavigationStack {
+                    CategorySelectionList(
+                        title: "选择分类",
+                        categories: previewExpenseCategories,
+                        selection: Binding.constant(Optional(sampleCategory.id)),
+                        noneTitle: "不指定"
+                    )
+                }))),
             ]
             // 深色全页覆盖：主路径与全部次级页面都要进看门，不再只抽查 12 页。
             let darkSubset: Set<String> = Set(pages.map { $0.0.replacingOccurrences(of: "-\(suffix)", with: "") })
@@ -410,7 +455,19 @@ final class ScreenshotRendererTests: XCTestCase {
                     let baseName = name.replacingOccurrences(of: "-dark", with: "")
                     if !darkSubset.contains(baseName) { continue }
                 }
+                // 29 页临时切到 Emoji 图标风格，验证分类选择列表跟随 `ui.iconStyle`；渲染完立刻还原。
+                let forceEmoji = name.hasPrefix("29-category-picker-emoji")
+                if forceEmoji {
+                    UserDefaults.standard.set(IconStyle.emoji.rawValue, forKey: CategoryIcon.styleKey)
+                }
                 results.append((name, render(name, scheme: scheme, content: view)))
+                if forceEmoji {
+                    if let priorIconStyle {
+                        UserDefaults.standard.set(priorIconStyle, forKey: CategoryIcon.styleKey)
+                    } else {
+                        UserDefaults.standard.removeObject(forKey: CategoryIcon.styleKey)
+                    }
+                }
             }
         }
 
