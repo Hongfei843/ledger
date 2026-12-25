@@ -33,4 +33,15 @@ final class TxnOrderingTests: XCTestCase {
         XCTAssertEqual(TxnOrdering.newestFirst([a, b, c]).map(\.amountMinor), [300, 200, 100])
         XCTAssertEqual(TxnOrdering.newestFirst([c, a, b]).map(\.amountMinor), [300, 200, 100])
     }
+
+    func testTxnGroupingDayItemsUseDeterministicOrderForSameTimestamp() {
+        let base = Date(timeIntervalSince1970: 1_800_000_000)
+        let day = AppCalendar.gregorian.startOfDay(for: base)
+        let first = txn(100, occurredAt: base, createdAt: base.addingTimeInterval(10), id: UUID(uuidString: "00000000-0000-0000-0000-000000000011")!)
+        let second = txn(200, occurredAt: base, createdAt: base.addingTimeInterval(20), id: UUID(uuidString: "00000000-0000-0000-0000-000000000012")!)
+        let interval = DateInterval(start: day, duration: 86_400)
+        let groups = TxnGrouping.groups(txns: [first, second], interval: interval)
+        XCTAssertEqual(groups.count, 1)
+        XCTAssertEqual(groups.first?.items.map(\.amountMinor), [200, 100])
+    }
 }

@@ -29,7 +29,9 @@ enum TxnGrouping {
         }
 
         return buckets.keys.sorted(by: >).map { key in
-            let items = buckets[key] ?? []
+            // 同一天内同一时刻可能有多笔（如导入流水与手动转账）：用统一确定性排序，
+            // 避免 SwiftData fetch 顺序变化导致明细列表行序在两次渲染/打开之间抖动。
+            let items = TxnOrdering.newestFirst(buckets[key] ?? [])
             var gross: Int64 = 0
             var refund: Int64 = 0
             for txn in items {
