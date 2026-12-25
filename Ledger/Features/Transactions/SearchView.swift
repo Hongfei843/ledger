@@ -36,11 +36,7 @@ struct SearchView: View {
     /// 搜索结果确定性排序：发生时间倒序；同一时刻按创建时间倒序，最后用 id 兜底，
     /// 避免 SwiftData 对同时间条目返回顺序不稳定导致列表与截图抖动。
     static func stableOrdered(_ txns: [Txn]) -> [Txn] {
-        txns.sorted { lhs, rhs in
-            if lhs.occurredAt != rhs.occurredAt { return lhs.occurredAt > rhs.occurredAt }
-            if lhs.createdAt != rhs.createdAt { return lhs.createdAt > rhs.createdAt }
-            return lhs.id.uuidString < rhs.id.uuidString
-        }
+        TxnOrdering.newestFirst(txns)
     }
 
     /// 统一截断口径：列表、分组和汇总都只看前 200 笔，避免「列表 200、汇总全量」自相矛盾。

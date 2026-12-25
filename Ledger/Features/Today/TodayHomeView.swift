@@ -87,7 +87,7 @@ struct TodayHomeView: View {
 
     private func makeRecentGroups(_ txns: [Txn]) -> [RecentDayGroup] {
         let calendar = AppCalendar.gregorian
-        let sorted = txns.sorted { $0.occurredAt > $1.occurredAt }
+        let sorted = TxnOrdering.newestFirst(txns)
         var groups: [RecentDayGroup] = []
         var day: Date?
         var bucket: [Txn] = []
