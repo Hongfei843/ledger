@@ -572,7 +572,7 @@ struct EntrySheet: View {
                         .frame(height: 44)
                         .background {
                             if selected {
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
                                     .fill(Theme.cardBackground)
                             }
                         }
@@ -686,7 +686,7 @@ struct EntrySheet: View {
                     .font(.caption)
                 Text("账户里还没有这张卡，先添加账户或选择其他账户")
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
             }
             Spacer()
             Button("添加") {
@@ -771,7 +771,7 @@ struct EntrySheet: View {
             VStack(spacing: 5) {
                 CategoryIconView(category: category, size: 42)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 42 * 0.28, style: .continuous)
+                        RoundedRectangle(cornerRadius: CategoryIconView.cornerRadius(for: 42), style: .continuous)
                             .strokeBorder(selected ? Theme.accent : Color.clear, lineWidth: 2)
                     )
                 Text(category.name)
@@ -1109,7 +1109,7 @@ struct EntrySheet: View {
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: 50)
                     .background(canSave ? Theme.accentSolid : Theme.subtleBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
-                    .foregroundStyle(canSave ? .white : .secondary)
+                    .foregroundStyle(canSave ? .white : Theme.textTertiary)
             }
             .buttonStyle(PressableStyle())
             .disabled(!canSave)

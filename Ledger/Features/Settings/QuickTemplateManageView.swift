@@ -26,7 +26,7 @@ struct QuickTemplateListView: View {
                 if live.isEmpty {
                     Text("还没有常用组合。\n在「记一笔」里填好金额和分类后，点右上角「···」→ 保存为常用组合。")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                 }
                 ForEach(live, id: \.id) { template in
                     Button {
@@ -108,7 +108,7 @@ struct QuickTemplateListView: View {
             }
             Text(detailLine(template))
                 .font(.caption2)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.textSecondary)
                 .lineLimit(1)
         }
         .padding(.vertical, 2)
@@ -210,10 +210,27 @@ struct QuickTemplateEditView: View {
                         }
                     }
                     if type != .transfer {
-                        Picker("分类", selection: $categoryId) {
-                            Text("不指定").tag(UUID?.none)
-                            ForEach(selectableCategories, id: \.id) { category in
-                                Text("\(category.iconEmoji) \(category.name)").tag(UUID?.some(category.id))
+                        NavigationLink {
+                            CategorySelectionList(
+                                title: "选择分类",
+                                categories: selectableCategories,
+                                selection: $categoryId,
+                                noneTitle: "不指定"
+                            )
+                        } label: {
+                            HStack(spacing: Theme.Spacing.s) {
+                                Text("分类")
+                                    .foregroundStyle(.primary)
+                                Spacer(minLength: Theme.Spacing.s)
+                                if let selected = selectableCategories.first(where: { $0.id == categoryId }) {
+                                    CategoryIconView(category: selected, size: 24)
+                                    Text(selected.name)
+                                        .foregroundStyle(Theme.textSecondary)
+                                        .lineLimit(1)
+                                } else {
+                                    Text("不指定")
+                                        .foregroundStyle(Theme.textSecondary)
+                                }
                             }
                         }
                     }
@@ -226,6 +243,17 @@ struct QuickTemplateEditView: View {
             }
             .scrollContentBackground(.hidden)
             .background(Theme.pageBackground)
+            .onChange(of: type) { _, newValue in
+                guard let id = categoryId else { return }
+                if newValue == .transfer {
+                    categoryId = nil
+                    return
+                }
+                let kind: CategoryKind = newValue == .income ? .income : .expense
+                if categories.first(where: { $0.id == id })?.kind != kind {
+                    categoryId = nil
+                }
+            }
             .navigationTitle(template == nil ? "新建常用组合" : "编辑常用组合")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

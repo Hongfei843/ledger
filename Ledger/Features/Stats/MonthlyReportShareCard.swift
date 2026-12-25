@@ -10,7 +10,7 @@ struct MonthlyReportShareCard: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text("轻账 · 月度报告")
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
                 Text(monthTitle)
                     .font(.system(size: 26, weight: .bold, design: .rounded))
             }
@@ -25,7 +25,7 @@ struct MonthlyReportShareCard: View {
                 HStack(spacing: 14) {
                     Text("储蓄率 \(rate)%")
                         .font(Theme.Fonts.sectionLabel)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                     if let change = report.expenseChangePercent {
                         Text(change >= 0 ? "支出比上月多 \(change)%" : "支出比上月少 \(abs(change))%")
                             .font(Theme.Fonts.sectionLabel)
@@ -46,7 +46,7 @@ struct MonthlyReportShareCard: View {
                             Spacer(minLength: 12)
                             Text("\(Int((category.share * 100).rounded()))%")
                                 .font(.system(size: 12))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Theme.textSecondary)
                             Text(Money.format(category.amountMinor))
                                 .font(.system(size: 14, weight: .semibold, design: .rounded))
                                 .monospacedDigit()
@@ -57,7 +57,7 @@ struct MonthlyReportShareCard: View {
 
             Text("共 \(report.txnsCount) 笔流水 · 由轻账本机生成，未上传任何数据")
                 .font(.system(size: 11))
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(Theme.textTertiary)
                 .padding(.top, 4)
         }
         .padding(24)
@@ -69,7 +69,7 @@ struct MonthlyReportShareCard: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
                 .font(.system(size: 12))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.textSecondary)
             Text(Money.format(minor))
                 .font(.system(size: 20, weight: .semibold, design: .rounded))
                 .foregroundStyle(color)

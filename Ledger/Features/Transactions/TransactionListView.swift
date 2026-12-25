@@ -422,7 +422,7 @@ struct TransactionListView: View {
                             Spacer()
                             Text("去对账")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Theme.textSecondary)
                         }
                     }
                 }
@@ -476,17 +476,17 @@ struct TransactionListView: View {
                             Text(AppCalendar.dayTitle(group.day))
                             Text("\(group.items.count) 笔")
                                 .monospacedDigit()
-                                .foregroundStyle(.tertiary)
+                                .foregroundStyle(Theme.textTertiary)
                             if group.expenseMinor > 0 {
                                 Text("·")
-                                    .foregroundStyle(.tertiary)
+                                    .foregroundStyle(Theme.textTertiary)
                                 Text("支出 \(Money.format(group.expenseMinor))")
                                     .monospacedDigit()
                             }
                             Spacer(minLength: 0)
                         }
                         .font(.caption.weight(.medium))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                     }
                 }
             }
@@ -525,43 +525,49 @@ struct TransactionListView: View {
     // MARK: - 自定义顶部栏
 
     private func topBar() -> some View {
-        HStack(spacing: 0) {
-            // 从「今天」首页 push 进来时没有系统导航栏（.toolbar(.hidden)），返回按钮自己画。
-            if showsBackButton {
-                Button {
-                    Haptics.tap()
-                    dismiss()
-                } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(.primary)
-                        .frame(width: 36, height: 36)
-                        .background(Theme.controlBackground, in: Circle())
-                        .overlay(Circle().strokeBorder(Theme.divider.opacity(0.9), lineWidth: 0.5))
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
+        VStack(spacing: 0) {
+            // 第一行：返回 + 页面标题 + 账户筛选 / 截图 / 搜索；第二行单独放周期切换。
+            // 之前返回按钮、周期胶囊、右侧三键和居中标题全挤在同一行，390pt 宽屏约需 430pt，
+            // 会互相挤压、盖住标题。拆成两行后所有按钮仍保持 44pt 热区，任何周期标题都不会撞车。
+            HStack(spacing: 0) {
+                // 从「今天」首页 push 进来时没有系统导航栏（.toolbar(.hidden)），返回按钮自己画。
+                if showsBackButton {
+                    Button {
+                        Haptics.tap()
+                        dismiss()
+                    } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(.primary)
+                            .frame(width: 36, height: 36)
+                            .background(Theme.controlBackground, in: Circle())
+                            .overlay(Circle().strokeBorder(Theme.divider.opacity(0.9), lineWidth: 0.5))
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressableStyle())
+                    .accessibilityLabel("返回")
+                    .padding(.trailing, Theme.Spacing.xs)
                 }
-                .buttonStyle(PressableStyle())
-                .accessibilityLabel("返回")
-                .padding(.trailing, 4)
-            }
-            periodMenu
-            Spacer(minLength: 8)
-            trailingToolbar
-        }
-        .padding(.horizontal, Theme.Spacing.m)
-        .frame(height: Theme.Layout.topBarHeight)
-        .background(Theme.pageBackground)
-        .overlay {
-            // 自定义区间时左侧胶囊会变宽，居中的「明细」会和它叠在一起，这种状态只保留区间标题。
-            if period.kind != .custom {
                 Text("明细")
                     .font(Theme.Fonts.cardTitle)
                     .foregroundStyle(.primary)
                     .lineLimit(1)
-                    .allowsHitTesting(false)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: Theme.Spacing.s)
+                trailingToolbar
             }
+            .padding(.horizontal, Theme.Spacing.m)
+            .frame(height: Theme.Layout.topBarHeight)
+
+            HStack(spacing: 0) {
+                periodMenu
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, Theme.Spacing.m)
+            .padding(.bottom, Theme.Spacing.s)
         }
+        .background(Theme.pageBackground)
     }
 
     /// 筛选生效时在首页卡片下面留一条「只看某张卡 · 清除」，随时能退出去。
@@ -688,7 +694,7 @@ struct TransactionListView: View {
         Button(action: action) {
             Image(systemName: systemName)
                 .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(isEnabled ? Color.secondary : Color.secondary.opacity(0.38))
+                .foregroundStyle(isEnabled ? Theme.textSecondary : Theme.textTertiary.opacity(0.4))
                 .frame(width: Theme.Layout.chevronButtonSize, height: Theme.Layout.toolbarControlHeight)
                 .contentShape(Rectangle())
         }
@@ -742,7 +748,7 @@ struct TransactionListView: View {
                     .foregroundStyle(Theme.accent)
                 Image(systemName: "chevron.down")
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Color.secondary)
+                    .foregroundStyle(Theme.textTertiary)
                     .frame(width: 12, alignment: .center)
             }
             .frame(height: Theme.Layout.toolbarControlHeight)

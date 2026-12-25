@@ -81,12 +81,12 @@ struct ClaimReportView: View {
                                 Spacer()
                                 Text(claim.status.displayName)
                                     .font(.caption2)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Theme.textSecondary)
                             }
                             HStack {
                                 Text("\(claim.count) 笔")
                                     .font(.caption2)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Theme.textSecondary)
                                 Spacer()
                                 Text(Money.format(claim.totalMinor))
                                     .font(.subheadline)
@@ -105,7 +105,7 @@ struct ClaimReportView: View {
                                 .font(.caption)
                             Text(txn.note ?? "")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Theme.textSecondary)
                                 .lineLimit(1)
                             Spacer()
                             Text(Money.format(txn.amountMinor))

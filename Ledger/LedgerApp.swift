@@ -31,7 +31,7 @@ struct BootErrorView: View {
                 .font(.headline)
             Text("请尝试从备份恢复，或重新安装应用。")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.textSecondary)
         }
         .padding(Theme.Spacing.xl)
     }

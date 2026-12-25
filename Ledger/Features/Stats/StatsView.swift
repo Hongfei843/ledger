@@ -328,7 +328,7 @@ struct StatsView: View {
                         .frame(height: 44)
                         .background {
                             if selected {
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
                                     .fill(Theme.cardBackground)
                                     .matchedGeometryEffect(id: "caliberPill", in: caliberNamespace)
                             }
@@ -871,7 +871,7 @@ struct StatsView: View {
         HStack(spacing: Theme.Spacing.s) {
             Text(title)
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.textSecondary)
                 .frame(width: 32, alignment: .leading)
             Text(Money.format(value))
                 .font(Theme.Fonts.amountS)
@@ -888,7 +888,7 @@ struct StatsView: View {
             } else {
                 Text("—")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
             }
         }
     }

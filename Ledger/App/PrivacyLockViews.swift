@@ -14,7 +14,7 @@ struct PrivacyShieldView: View {
                     .font(.headline)
                 Text("内容已隐藏")
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
             }
         }
     }
@@ -44,7 +44,7 @@ struct LockScreenView: View {
                     .font(.headline)
                 Text("用面容 ID 或设备密码解锁")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
                 Button("解锁") {
                     unlock()
                 }

@@ -52,11 +52,11 @@ struct AccountEditView: View {
                                 size: 36
                             )
                             Text(selectedBank?.name ?? "选择银行或平台")
-                                .foregroundStyle(selectedBank == nil ? .secondary : .primary)
+                                .foregroundStyle(selectedBank == nil ? Theme.textSecondary : .primary)
                             Spacer()
                             Image(systemName: "chevron.right")
                                 .font(.caption2)
-                                .foregroundStyle(.tertiary)
+                                .foregroundStyle(Theme.textTertiary)
                         }
                     }
                     .buttonStyle(.plain)

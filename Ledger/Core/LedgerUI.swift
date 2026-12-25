@@ -18,7 +18,7 @@ extension View {
 }
 
 
-/// 图标底：统一 12pt 圆角 + 12% 同色底，让 emoji/线条图标与品牌色图标看起来是同一套。
+/// 图标底：统一 Theme.Radius.icon + 12% 同色底，让 emoji/线条图标与品牌色图标看起来是同一套。
 struct LedgerIconTile: View {
     let symbol: String
     var tint: Color = Theme.accent
@@ -30,7 +30,7 @@ struct LedgerIconTile: View {
             .font(.system(size: symbolSize, weight: .semibold))
             .foregroundStyle(tint)
             .frame(width: size, height: size)
-            .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: size * 0.32, style: .continuous))
+            .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
     }
 }
 
@@ -43,11 +43,11 @@ struct LedgerSectionLabel: View {
         HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.s) {
             Text(title)
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.textSecondary)
             if let detail {
                 Text(detail)
                     .font(.caption2)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(Theme.textTertiary)
             }
             Spacer(minLength: 0)
         }
@@ -168,7 +168,7 @@ struct LedgerMonthSwitcher: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(disabled ? Color.secondary.opacity(0.35) : Theme.accent)
+                .foregroundStyle(disabled ? Theme.textTertiary.opacity(0.4) : Theme.accent)
                 .frame(width: 32, height: 32)
                 .background(Theme.subtleBackground, in: Circle())
                 .frame(width: 44, height: 44)

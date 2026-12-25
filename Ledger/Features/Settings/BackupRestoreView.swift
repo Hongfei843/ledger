@@ -181,14 +181,14 @@ struct BackupRestoreView: View {
                     .font(.system(size: 17))
                     .foregroundStyle(Theme.accent)
                     .frame(width: 36, height: 36)
-                    .background(Theme.accentSoft, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .background(Theme.accentSoft, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
                 VStack(alignment: .leading, spacing: 3) {
                     Text(receivedName.isEmpty ? "备份文件" : receivedName)
                         .font(.subheadline.weight(.medium))
                         .lineLimit(1)
                     Text(receivedMetaText)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                 }
                 Spacer(minLength: 0)
             }
@@ -293,7 +293,7 @@ struct BackupRestoreView: View {
             if inboxFiles.isEmpty {
                 Text("「轻账 → 导入」里还没有备份文件。")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
                     .listRowSeparator(.hidden)
             } else {
                 ForEach(inboxFiles) { file in
@@ -310,12 +310,12 @@ struct BackupRestoreView: View {
                                     .lineLimit(1)
                                 Text("\(file.sizeText) · \(file.modifiedText)")
                                     .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Theme.textSecondary)
                             }
                             Spacer(minLength: 0)
                             Image(systemName: "chevron.right")
                                 .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(.tertiary)
+                                .foregroundStyle(Theme.textTertiary)
                         }
                     }
                     .buttonStyle(.plain)

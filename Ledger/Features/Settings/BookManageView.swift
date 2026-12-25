@@ -39,7 +39,7 @@ struct BookManageView: View {
                                     .foregroundStyle(.primary)
                                 Text(book.id == currentId ? "当前账本" : "点按切换")
                                     .font(.caption2)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Theme.textSecondary)
                             }
                             Spacer()
                             if book.id == currentId {

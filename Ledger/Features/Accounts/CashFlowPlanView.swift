@@ -51,7 +51,7 @@ struct CashFlowPlanView: View {
                 VStack(alignment: .leading, spacing: Theme.Spacing.m) {
                     Text("当前可用资金")
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                     Text(Money.format(plan.startingBalanceMinor))
                         .font(Theme.Fonts.amountXL)
                         .monospacedDigit()
@@ -77,7 +77,7 @@ struct CashFlowPlanView: View {
                 Section {
                     Text("未来 \(days) 天没有已知的还款或周期支出。")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                 }
             } else {
                 ForEach(groupedEvents, id: \.day) { group in
@@ -112,7 +112,7 @@ struct CashFlowPlanView: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title)
                 .font(.caption2)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.textSecondary)
             Text(value)
                 .font(Theme.Fonts.amountS)
                 .monospacedDigit()
@@ -130,7 +130,7 @@ struct CashFlowPlanView: View {
                 .frame(width: 26, height: 26)
                 .background(
                     (event.amountMinor >= 0 ? Theme.income : Theme.warning).opacity(0.12),
-                    in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous)
                 )
 
             VStack(alignment: .leading, spacing: 2) {
@@ -139,7 +139,7 @@ struct CashFlowPlanView: View {
                     .lineLimit(1)
                 Text(event.kind.displayName)
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
             }
 
             Spacer()

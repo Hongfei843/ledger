@@ -48,7 +48,7 @@ struct CategoryManageView: View {
                         HStack {
                             CategoryIconView(category: category, size: 24)
                             Text(category.name)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Theme.textSecondary)
                             Spacer()
                             Button("恢复") {
                                 category.isArchived = false
@@ -67,22 +67,8 @@ struct CategoryManageView: View {
         .ledgerTabBarClearance()
         .navigationTitle("分类管理")
         .navigationBarTitleDisplayMode(.inline)
-        .task {
-            var counts: [UUID: Int] = [:]
-            var amounts: [UUID: Int64] = [:]
-            let monthRange = AppCalendar.gregorian.dateInterval(of: .month, for: Date())
-            for txn in txns where txn.deletedAt == nil {
-                guard let categoryId = txn.categoryId else { continue }
-                counts[categoryId, default: 0] += 1
-                // 本月花在这个分类上的钱：只算支出，退款已经冲减过 amountMinor。
-                if txn.type == .expense, txn.source != .reimbursement,
-                   let monthRange, monthRange.contains(txn.occurredAt) {
-                    amounts[categoryId, default: 0] += txn.amountMinor
-                }
-            }
-            usageCache = counts
-            monthAmountCache = amounts
-        }
+        .onAppear { reloadUsage() }
+        .onChange(of: txns.count) { _, _ in reloadUsage() }
         .confirmationDialog(
             "归档这个分类？",
             isPresented: $showArchiveConfirm,
@@ -184,6 +170,25 @@ struct CategoryManageView: View {
             }
         }
     }
+    /// 统计各分类的使用次数与本月支出。
+    /// 用 onAppear 同步刷新（而不是异步 task）：首次渲染就带数据，返回本页也不会停留在旧缓存。
+    private func reloadUsage() {
+        var counts: [UUID: Int] = [:]
+        var amounts: [UUID: Int64] = [:]
+        let monthRange = AppCalendar.gregorian.dateInterval(of: .month, for: Date())
+        for txn in txns where txn.deletedAt == nil {
+            guard let categoryId = txn.categoryId else { continue }
+            counts[categoryId, default: 0] += 1
+            // 本月花在这个分类上的钱：只算支出，退款已经冲减过 amountMinor。
+            if txn.type == .expense, txn.source != .reimbursement,
+               let monthRange, monthRange.contains(txn.occurredAt) {
+                amounts[categoryId, default: 0] += txn.amountMinor
+            }
+        }
+        usageCache = counts
+        monthAmountCache = amounts
+    }
+
     private func confirmArchive() {
         guard let category = archiveTarget else { return }
         archiveTarget = nil

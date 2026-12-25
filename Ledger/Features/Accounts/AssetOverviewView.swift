@@ -102,7 +102,7 @@ struct AssetOverviewView: View {
                 VStack(alignment: .leading, spacing: Theme.Spacing.m) {
                     Text("净资产")
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                     Text(Money.format(netWorth))
                         .font(Theme.Fonts.amountXL)
                         .monospacedDigit()
@@ -148,7 +148,7 @@ struct AssetOverviewView: View {
                         HStack(spacing: Theme.Spacing.m) {
                             Text("本月净资产 \(Money.format(latest.netWorthMinor))")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Theme.textSecondary)
                             Spacer()
                             if let delta = latestDelta {
                                 Text(deltaText(delta))
@@ -161,7 +161,7 @@ struct AssetOverviewView: View {
                 } else {
                     Text("数据还太少，记几笔后这里会自动生成趋势。")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                 }
             } header: {
                 Text("净资产趋势")
@@ -230,7 +230,7 @@ struct AssetOverviewView: View {
 
     private func summary(_ title: String, _ value: String, _ color: Color) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.caption2).foregroundStyle(.secondary)
+            Text(title).font(.caption2).foregroundStyle(Theme.textSecondary)
             Text(value)
                 .font(Theme.Fonts.amountS)
                 .monospacedDigit()
@@ -264,11 +264,11 @@ struct AssetOverviewView: View {
             HStack {
                 Text(account.typeSubtitle ?? "占比")
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
                 Spacer()
                 Text(String(format: "%.0f%%", ratio * 100))
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
                     .monospacedDigit()
             }
         }

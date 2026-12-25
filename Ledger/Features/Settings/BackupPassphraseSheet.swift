@@ -50,9 +50,9 @@ struct BackupPassphraseSheet: View {
     }
 
     private var strengthColor: Color {
-        if trimmed.isEmpty { return .secondary }
+        if trimmed.isEmpty { return Theme.textSecondary }
         if trimmed.count < minimumLength { return Theme.danger }
-        if trimmed.count < 10 { return .secondary }
+        if trimmed.count < 10 { return Theme.textSecondary }
         return Theme.accent
     }
 
@@ -77,7 +77,7 @@ struct BackupPassphraseSheet: View {
                             reveal.toggle()
                         } label: {
                             Image(systemName: reveal ? "eye.slash" : "eye")
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Theme.textSecondary)
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(reveal ? "隐藏口令" : "显示口令")
@@ -120,7 +120,7 @@ struct BackupPassphraseSheet: View {
                 Section {
                     Text("口令不保存在 App 里，也不会写进备份文件。忘掉口令＝这份备份永久打不开，请自己记牢或用密码管理器存一份。")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                 }
             }
             .scrollContentBackground(.hidden)

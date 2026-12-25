@@ -54,7 +54,7 @@ struct DuplicateReviewView: View {
                     if group.items.count > Self.itemsPerGroup {
                         Text("另有 \(group.items.count - Self.itemsPerGroup) 笔同组记录（去明细按日期核对）")
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.textSecondary)
                     }
 
                     Button {
@@ -88,7 +88,7 @@ struct DuplicateReviewView: View {
                 Section {
                     Text("还有 \(groups.count - Self.groupsShown) 组重复记录，处理后会自动往前排")
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                 }
             }
         }
@@ -120,7 +120,7 @@ struct DuplicateReviewView: View {
                     .lineLimit(1)
                 Text("\(DateFormatter.ledgerShort.string(from: txn.occurredAt)) · \(accountName(txn))")
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
             }
             Spacer(minLength: 0)
             Text(Money.format(Money.absMinor(txn.amountMinor)))

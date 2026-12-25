@@ -45,7 +45,7 @@ struct ScreenshotGuideView: View {
             Section("说明") {
                 Text("• 截图导入只预填金额、商户和日期，不会自动保存\n• 一张截图只能导入一次，成功导入后会删除「轻账」目录里的原文件\n• 没识别出金额时会照常打开表单，手动补填即可")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
             }
         }
         .scrollContentBackground(.hidden)

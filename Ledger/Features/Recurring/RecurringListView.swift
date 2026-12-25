@@ -207,11 +207,11 @@ struct RecurringListView: View {
             HStack {
                 Text("\(rule.frequency.displayName) · \(rule.templateType.displayName)")
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
                 Spacer()
                 Text(rule.isPaused ? "已暂停" : "下次 \(DateFormatter.ledgerShort.string(from: rule.nextDate))")
                     .font(.caption2)
-                    .foregroundStyle(rule.isPaused ? .secondary : Theme.accent)
+                    .foregroundStyle(rule.isPaused ? Theme.textSecondary : Theme.accent)
             }
             if !rule.autoCreate {
                 Text("未开启自动生成")

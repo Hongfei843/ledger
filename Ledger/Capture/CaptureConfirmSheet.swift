@@ -95,7 +95,7 @@ struct CaptureConfirmSheet: View {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text("¥")
                             .font(Theme.Fonts.amountL)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.textSecondary)
                         TextField("0.00", text: $amountText)
                             .keyboardType(.decimalPad)
                             .font(Theme.Fonts.amountL)
@@ -156,11 +156,11 @@ struct CaptureConfirmSheet: View {
                         HStack {
                             Text(selectedCategoryName ?? "选择分类")
                                 .font(.system(size: 16))
-                                .foregroundStyle(selectedCategoryName == nil ? Color.secondary : Color.primary)
+                                .foregroundStyle(selectedCategoryName == nil ? Theme.textSecondary : Color.primary)
                             Spacer()
                             Image(systemName: "chevron.up.chevron.down")
                                 .font(.caption)
-                                .foregroundStyle(.tertiary)
+                                .foregroundStyle(Theme.textTertiary)
                         }
                         .frame(minHeight: 44)
                         .contentShape(Rectangle())
@@ -195,7 +195,7 @@ struct CaptureConfirmSheet: View {
                             Spacer()
                             Image(systemName: "chevron.up.chevron.down")
                                 .font(.caption)
-                                .foregroundStyle(.tertiary)
+                                .foregroundStyle(Theme.textTertiary)
                         }
                         .frame(minHeight: 44)
                         .contentShape(Rectangle())
@@ -252,7 +252,7 @@ struct CaptureConfirmSheet: View {
                                     .foregroundStyle(Theme.warning)
                                 Text(warning)
                                     .font(Theme.Fonts.small)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Theme.textSecondary)
                             }
                         }
                     }
@@ -263,16 +263,16 @@ struct CaptureConfirmSheet: View {
                     DisclosureGroup(isExpanded: $showRawText) {
                         Text(rawText)
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.textSecondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.top, 4)
                     } label: {
                         Text("查看原文")
                             .font(Theme.Fonts.small)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.textSecondary)
                     }
                     .padding(.horizontal, 4)
-                    .tint(.secondary)
+                    .tint(Theme.textSecondary)
                 }
 
                 if let errorMessage {
@@ -360,7 +360,7 @@ struct CaptureConfirmSheet: View {
                         LedgerBadge(text: draft.source.displayName, tint: Theme.accent)
                         Text(draft.source.privacyNote)
                             .font(Theme.Fonts.micro)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.textSecondary)
                             .lineLimit(1)
                     }
                 }
@@ -386,7 +386,7 @@ struct CaptureConfirmSheet: View {
                 }
                 Text(label)
                     .font(Theme.Fonts.small)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
                 if showsConfidence && level == .medium {
                     Text("请核对")
                         .font(Theme.Fonts.micro)

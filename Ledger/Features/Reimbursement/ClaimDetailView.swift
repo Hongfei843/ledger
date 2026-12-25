@@ -74,20 +74,20 @@ struct ClaimDetailView: View {
                 VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                     Text("合计")
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                     Text(Money.format(totalMinor))
                         .font(Theme.Fonts.amountXL)
                         .monospacedDigit()
                     Text("\(items.count) 笔 · \(claim.periodMonth) · \(claim.status.displayName)")
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                 }
                 .padding(.vertical, Theme.Spacing.s)
             }
 
             Section("按分类小计") {
                 if byCategory.isEmpty {
-                    Text("暂无条目").foregroundStyle(.secondary)
+                    Text("暂无条目").foregroundStyle(Theme.textSecondary)
                 }
                 ForEach(byCategory) { item in
                     HStack {

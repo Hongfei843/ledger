@@ -16,6 +16,8 @@ struct SearchView: View {
     @State private var recentKeywords = SearchHistory.load()
     /// 保存下来的搜索（本机 UserDefaults，最多 8 条）
     @State private var savedSearches = SavedSearchStore.load()
+    /// 分类筛选改为带 CategoryIconView 的选择列表，跟随 Emoji / 线条图标设置。
+    @State private var showCategoryPicker = false
 
     private var results: [Txn] {
         let categoryMap = Dictionary(uniqueKeysWithValues: categories.map { ($0.id, $0.name) })
@@ -113,12 +115,12 @@ struct SearchView: View {
                 HStack {
                     Text(results.count > Self.displayLimit ? "仅显示前 \(Self.displayLimit) / 共 \(results.count) 笔（汇总按前 \(Self.displayLimit) 笔）" : "\(results.count) 笔")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                     Spacer()
                     Text("支出 \(Money.format(expenseTotal)) · 收入 \(Money.format(incomeTotal))")
                         .font(.caption)
                         .monospacedDigit()
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                 }
                 if refundTotal > 0 {
                     Text("已按退款冲减 \(Money.format(refundTotal))")
@@ -130,7 +132,7 @@ struct SearchView: View {
             if results.isEmpty {
                 Section {
                     Text(criteria.isActive ? "没有匹配的记录" : "输入关键词，或点上面的筛选项")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                 }
             }
             ForEach(grouped, id: \.day) { group in
@@ -145,14 +147,14 @@ struct SearchView: View {
                     }
                 } header: {
                     HStack(spacing: Theme.Spacing.xs) {
-                        Text(AppCalendar.dayTitle(group.day)).font(.caption).foregroundStyle(.secondary)
-                        Text("·").font(.caption2).foregroundStyle(.tertiary)
-                        Text("\(group.count) 笔").font(.caption2).foregroundStyle(.tertiary)
+                        Text(AppCalendar.dayTitle(group.day)).font(.caption).foregroundStyle(Theme.textSecondary)
+                        Text("·").font(.caption2).foregroundStyle(Theme.textTertiary)
+                        Text("\(group.count) 笔").font(.caption2).foregroundStyle(Theme.textTertiary)
                         if group.expenseMinor > 0 {
                             Text("· 支出 \(Money.format(group.expenseMinor))")
                                 .font(.caption2)
                                 .monospacedDigit()
-                                .foregroundStyle(.tertiary)
+                                .foregroundStyle(Theme.textTertiary)
                         }
                     }
                     .textCase(nil)
@@ -173,6 +175,21 @@ struct SearchView: View {
         }
         .navigationTitle("搜索")
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $showCategoryPicker) {
+            NavigationStack {
+                CategorySelectionList(
+                    title: "筛选分类",
+                    categories: pickableCategories,
+                    selection: $criteria.categoryId,
+                    noneTitle: "全部分类"
+                )
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("取消") { showCategoryPicker = false }
+                    }
+                }
+            }
+        }
     }
 
     // MARK: - 保存的搜索
@@ -207,7 +224,7 @@ struct SearchView: View {
             }
         } label: {
             Image(systemName: "bookmark")
-                .foregroundStyle(criteria.isActive || savedSearches.isEmpty == false ? Theme.accent : .secondary)
+                .foregroundStyle(criteria.isActive || savedSearches.isEmpty == false ? Theme.accent : Theme.textSecondary)
         }
         .accessibilityLabel("保存的搜索")
     }
@@ -251,7 +268,7 @@ struct SearchView: View {
             HStack(spacing: Theme.Spacing.xs) {
                 Image(systemName: "clock.arrow.circlepath")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
 
                 ForEach(recentKeywords, id: \.self) { keyword in
                     Button {
@@ -278,7 +295,7 @@ struct SearchView: View {
                     recentKeywords = []
                 }
                 .font(.caption2)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.textSecondary)
                 .buttonStyle(.plain)
             }
             .padding(.vertical, 2)
@@ -286,6 +303,13 @@ struct SearchView: View {
     }
 
     // MARK: - 筛选
+
+    /// 分类筛选弹层用的候选：只保留当前账本里可用的一级分类，按种子顺序排列。
+    private var pickableCategories: [Category] {
+        categories
+            .filter { $0.deletedAt == nil && !$0.isArchived && BookScope.matches($0.bookId, raw: currentBookRaw) }
+            .sorted { $0.sortOrder < $1.sortOrder }
+    }
 
     private var filters: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -308,14 +332,13 @@ struct SearchView: View {
                     chip(accountLabel, active: criteria.accountId != nil)
                 }
 
-                Menu {
-                    Button("全部分类") { criteria.categoryId = nil }
-                    ForEach(categories.filter { $0.deletedAt == nil && !$0.isArchived && BookScope.matches($0.bookId, raw: currentBookRaw) }, id: \.id) { category in
-                        Button("\(category.iconEmoji) \(category.name)") { criteria.categoryId = category.id }
-                    }
+                Button {
+                    showCategoryPicker = true
                 } label: {
                     chip(categoryLabel, active: criteria.categoryId != nil)
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel("筛选项：分类，当前 \(categoryLabel)")
 
                 Menu {
                     Button("全部金额") { criteria.minAmountMinor = nil; criteria.maxAmountMinor = nil }
@@ -433,7 +456,7 @@ struct SearchView: View {
                 }
                 Text("\(DateFormatter.ledgerShort.string(from: txn.occurredAt)) · \(account?.displayName ?? "—")\(txn.note.map { " · \($0)" } ?? "")")
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
                     .lineLimit(1)
             }
             Spacer()

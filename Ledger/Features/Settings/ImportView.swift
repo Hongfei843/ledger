@@ -159,10 +159,10 @@ struct ImportView: View {
                 VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                     Text("上次导入")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                     Text(lastReceipt.text)
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                 }
                 .padding(.vertical, 2)
             }
@@ -197,7 +197,7 @@ struct ImportView: View {
                 if inboxFiles.isEmpty {
                     Text("「轻账」文件夹里暂时没有 CSV。")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                         .listRowSeparator(.hidden)
                 } else {
                     ForEach(inboxFiles) { file in
@@ -215,12 +215,12 @@ struct ImportView: View {
                                         .lineLimit(1)
                                     Text("\(file.sizeText) · \(file.modifiedText)")
                                         .font(.caption2)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(Theme.textSecondary)
                                 }
                                 Spacer(minLength: 0)
                                 Image(systemName: "chevron.right")
                                     .font(.system(size: 11, weight: .semibold))
-                                    .foregroundStyle(.tertiary)
+                                    .foregroundStyle(Theme.textTertiary)
                             }
                         }
                         .buttonStyle(.plain)
@@ -266,7 +266,7 @@ struct ImportView: View {
                     }
                     Text("对一下账单页顶部的「支出合计 / 收入合计」，数字一致就说明没漏。")
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                     if externalNeutral > 0 {
                         LabeledContent("不计收支", value: "\(externalNeutral) 条（转账/还款，不导入）")
                     }
@@ -336,7 +336,7 @@ struct ImportView: View {
                 Section {
                     Text(categoryNames.joined(separator: "、"))
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                 } header: {
                     Text("账单里的分类")
                 } footer: {
@@ -349,10 +349,10 @@ struct ImportView: View {
                             HStack(spacing: 6) {
                                 Text(item.source)
                                     .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Theme.textSecondary)
                                 Image(systemName: "arrow.right")
                                     .font(.system(size: 11))
-                                    .foregroundStyle(.tertiary)
+                                    .foregroundStyle(Theme.textTertiary)
                                 Text(item.target)
                                     .font(.caption)
                                 Spacer()
@@ -370,7 +370,7 @@ struct ImportView: View {
                                     .font(.subheadline)
                                 Text("\(dateText(record.occurredAt)) · \(record.primaryCategory)")
                                     .font(.caption2)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Theme.textSecondary)
                             }
                             Spacer()
                             Text(Money.format(record.amountMinor))

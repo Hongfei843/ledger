@@ -241,7 +241,7 @@ struct VoiceCaptureSheet: View {
                     .frame(height: 52)
                     .background(
                         voice.transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                            ? AnyShapeStyle(Color.secondary.opacity(0.4))
+                            ? AnyShapeStyle(Theme.textTertiary.opacity(0.4))
                             : AnyShapeStyle(Theme.accentSolid),
                         in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
                     )
@@ -443,7 +443,7 @@ struct TextCaptureSheet: View {
                         .frame(height: 52)
                         .background(
                             text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                                ? AnyShapeStyle(Color.secondary.opacity(0.4))
+                                ? AnyShapeStyle(Theme.textTertiary.opacity(0.4))
                                 : AnyShapeStyle(Theme.accentSolid),
                             in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
                         )

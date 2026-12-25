@@ -65,7 +65,7 @@ struct OnboardingView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("跳过") { finishOnboarding() }
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                 }
             }
             .sheet(isPresented: $showAddAccount) {
@@ -223,7 +223,7 @@ struct OnboardingView: View {
                 .font(.title3.weight(.semibold))
             Text(creditAccounts.isEmpty ? "你还没有信用卡账户，这一步可以跳过。" : "设置后会自动计算本期账单与还款日，并在到期前提醒你。")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.textSecondary)
 
             if !creditAccounts.isEmpty {
                 VStack(spacing: Theme.Spacing.s) {
@@ -264,7 +264,7 @@ struct OnboardingView: View {
                 Text(preset.name).font(.subheadline)
                 Spacer()
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(selected ? Theme.accent : .secondary)
+                    .foregroundStyle(selected ? Theme.accent : Theme.textSecondary)
             }
             .padding(Theme.Spacing.m)
             .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))

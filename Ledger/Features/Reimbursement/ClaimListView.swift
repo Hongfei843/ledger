@@ -236,7 +236,7 @@ struct ClaimListView: View {
                 HStack {
                     Text("\(aggregate?.count ?? 0) 笔 · \(claim.periodMonth)")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                     Spacer()
                     Text(Money.format(aggregate?.totalMinor ?? 0))
                         .font(Theme.Fonts.amountM)
@@ -261,7 +261,7 @@ struct ClaimListView: View {
         case .draft: return Theme.accent
         case .submitted: return Theme.warning
         case .reimbursed: return Theme.income
-        case .closed: return .secondary
+        case .closed: return Theme.textSecondary
         }
     }
 

@@ -655,11 +655,11 @@ struct LedgerEmptyRow: View {
             if let symbol {
                 Image(systemName: symbol)
                     .font(.caption)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(Theme.textTertiary)
             }
             Text(text)
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.textSecondary)
         }
         .padding(.vertical, Theme.Spacing.s)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -669,7 +669,7 @@ struct LedgerEmptyRow: View {
 /// 状态徽标：全 App 统一的胶囊小标签（草稿 / 已结清 / 退款 / 口径等）。
 struct LedgerBadge: View {
     let text: String
-    var tint: Color = .secondary
+    var tint: Color = Theme.textSecondary
 
     var body: some View {
         Text(text)

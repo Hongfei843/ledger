@@ -262,7 +262,7 @@ struct MonthlyReportView: View {
                     Text(category.emoji)
                         .font(.system(size: 15))
                         .frame(width: 30, height: 30)
-                        .background(barColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                        .background(barColor.opacity(0.14), in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
                             Text(category.name).font(Theme.Fonts.rowTitle)
@@ -320,7 +320,7 @@ struct MonthlyReportView: View {
                     // 只看有记录的天会把日均抬高（一个月只记 3 天时，除以 3 得到的不是日均而是「记账日均」）。
                     RuleMark(y: .value("日均", dailyAverage(report)))
                         .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
-                        .foregroundStyle(Color.secondary.opacity(0.6))
+                        .foregroundStyle(Theme.textTertiary.opacity(0.6))
                         .annotation(position: .top, alignment: .trailing) {
                             Text(String(format: "日均 ¥%.0f", dailyAverage(report)))
                                 .font(Theme.Fonts.micro)

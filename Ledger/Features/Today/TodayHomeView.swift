@@ -403,7 +403,7 @@ struct TodayHomeView: View {
                 handle(card.action)
             } label: {
                 HStack(alignment: .top, spacing: Theme.Spacing.m) {
-                    RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                    Capsule()
                         .fill(tint(for: card.tintKey))
                         .frame(width: 3, height: 34)
                         .padding(.top, 2)
@@ -411,7 +411,7 @@ struct TodayHomeView: View {
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(tint(for: card.tintKey))
                         .frame(width: 36, height: 36)
-                        .background(tint(for: card.tintKey).opacity(0.11), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                        .background(tint(for: card.tintKey).opacity(0.11), in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
                     VStack(alignment: .leading, spacing: 3) {
                         Text(card.title)
                             .font(Theme.Fonts.rowTitleStrong)

@@ -52,7 +52,7 @@ struct RefundSheet: View {
                         Spacer()
                         Text(Money.format(remainingMinor))
                             .monospacedDigit()
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.textSecondary)
                     }
                     .font(.caption)
                     if amountMinor > remainingMinor {

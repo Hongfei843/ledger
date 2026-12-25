@@ -86,7 +86,7 @@ struct BillCompareView: View {
                                     Text(file.name).font(.subheadline).lineLimit(1)
                                     Text("\(file.sizeText) · \(file.modifiedText)")
                                         .font(.caption2)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(Theme.textSecondary)
                                 }
                                 Spacer()
                             }
@@ -148,7 +148,7 @@ struct BillCompareView: View {
                                     .lineLimit(1)
                                 Text(item.occurredAt.formatted(date: .abbreviated, time: .shortened))
                                     .font(.caption2)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Theme.textSecondary)
                             }
                             Spacer()
                             Text(Money.format(item.amountMinor))
@@ -174,7 +174,7 @@ struct BillCompareView: View {
                                         .lineLimit(1)
                                     Text(txn.occurredAt.formatted(date: .abbreviated, time: .shortened))
                                         .font(.caption2)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(Theme.textSecondary)
                                 }
                                 Spacer()
                                 Text(Money.format(Money.absMinor(txn.amountMinor)))
@@ -236,7 +236,7 @@ struct BillCompareView: View {
         HStack {
             Text(title)
             Spacer()
-            Text(value).monospacedDigit().foregroundStyle(.secondary)
+            Text(value).monospacedDigit().foregroundStyle(Theme.textSecondary)
         }
         .font(.subheadline)
     }

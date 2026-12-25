@@ -97,7 +97,7 @@ struct AccountDetailView: View {
                                     .lineLimit(1)
                                 Text(DateFormatter.ledgerShort.string(from: txn.occurredAt))
                                     .font(.caption2)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Theme.textSecondary)
                             }
                             Spacer()
                             Text(Money.format(Money.absMinor(txn.amountMinor)))
@@ -194,11 +194,11 @@ struct AccountDetailView: View {
             } else {
                 Text("去「编辑」填写持仓成本，就能看到浮动盈亏和收益率。")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
             }
             Text("转入/转出该账户（转账）会自动同步持仓成本。")
                 .font(.caption2)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.textSecondary)
         }
     }
 
@@ -244,7 +244,7 @@ struct AccountDetailView: View {
             } else {
                 Text("设置账单日与还款日后显示")
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
             }
 
             // 还款超出未结清账单时，多余部分留在卡上（正余额）而不是丢进账单核销。
@@ -489,7 +489,7 @@ struct StatementRepaySheet: View {
                         .keyboardType(.decimalPad)
                     Text("本期待还 \(Money.format(statement.outstandingMinor))")
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                 }
                 Section {
                     Picker("付款账户", selection: $paymentAccountId) {

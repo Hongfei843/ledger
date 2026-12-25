@@ -34,7 +34,7 @@ struct EntryKeypad: View {
             }
 
             VStack(spacing: Theme.Spacing.s) {
-                keyButton("C", tint: Color.secondary) { onClear() }
+                keyButton("C", tint: Theme.textSecondary) { onClear() }
                 keyButton("+", tint: Theme.accent) { onOperator("+") }
                 keyButton("−", tint: Theme.accent) { onOperator("-") }
                 keyButton("=", tint: Theme.accent) { onEquals() }

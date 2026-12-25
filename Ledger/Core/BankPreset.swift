@@ -125,7 +125,7 @@ struct BankMarkView: View {
                         .fill(Color(uiColor: .tertiarySystemFill))
                     Image(systemName: accountType.iconSymbol)
                         .font(.system(size: size * 0.40, weight: .medium))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                 }
                 .frame(width: size, height: size)
             } else {

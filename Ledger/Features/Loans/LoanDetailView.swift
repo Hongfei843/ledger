@@ -55,7 +55,7 @@ struct LoanDetailView: View {
                                 .font(.subheadline)
                             Text("本金 \(Money.format(next.principalMinor)) · 利息 \(Money.format(next.interestMinor))")
                                 .font(.caption2)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Theme.textSecondary)
                         }
                         Spacer()
                         Text(Money.format(next.totalMinor))
@@ -82,14 +82,14 @@ struct LoanDetailView: View {
                     HStack {
                         Text("\(item.periodIndex)")
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.textSecondary)
                             .frame(width: 24, alignment: .leading)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(DateFormatter.ledgerShort.string(from: item.dueDate))
                                 .font(.subheadline)
                             Text("本金 \(Money.format(item.principalMinor))  利息 \(Money.format(item.interestMinor))")
                                 .font(.caption2)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Theme.textSecondary)
                         }
                         Spacer()
                         if item.isPaid {
@@ -105,7 +105,7 @@ struct LoanDetailView: View {
                 if items.count > 24 {
                     Text("仅显示前 24 期，共 \(items.count) 期")
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                 }
             }
 
@@ -140,7 +140,7 @@ struct LoanDetailView: View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s) {
             Text("剩余本金")
                 .font(.caption2)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.textSecondary)
             Text(Money.format(loan.outstandingPrincipalMinor))
                 .font(Theme.Fonts.amountXL)
                 .monospacedDigit()
@@ -155,7 +155,7 @@ struct LoanDetailView: View {
 
     private func infoItem(_ title: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.caption2).foregroundStyle(.secondary)
+            Text(title).font(.caption2).foregroundStyle(Theme.textSecondary)
             Text(value).font(.caption.weight(.medium))
         }
     }
@@ -283,7 +283,7 @@ struct LoanDetailView: View {
                         .keyboardType(.decimalPad)
                     Text("当前剩余本金 \(Money.format(loan.outstandingPrincipalMinor))")
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                     if prepayMinor > loan.outstandingPrincipalMinor {
                         Text("还款金额不能超过剩余本金")
                             .font(.caption2)

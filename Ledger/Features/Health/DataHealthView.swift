@@ -54,7 +54,7 @@ struct DataHealthView: View {
                             .font(.subheadline.weight(.semibold))
                         Text(summaryText)
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.textSecondary)
                     }
                 }
                 .padding(.vertical, Theme.Spacing.s)
@@ -102,7 +102,7 @@ struct DataHealthView: View {
                     .foregroundStyle(.primary)
                 Text(issue.detail)
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
             }
             Spacer(minLength: 0)
         }

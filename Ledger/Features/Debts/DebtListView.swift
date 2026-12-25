@@ -44,7 +44,7 @@ struct DebtListView: View {
             Section {
                 HStack(spacing: Theme.Spacing.l) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("应收").font(.caption2).foregroundStyle(.secondary)
+                        Text("应收").font(.caption2).foregroundStyle(Theme.textSecondary)
                         Text(Money.format(summary.receivable))
                             .font(Theme.Fonts.amountL)
                             .monospacedDigit()
@@ -53,7 +53,7 @@ struct DebtListView: View {
                     }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 2) {
-                        Text("应付").font(.caption2).foregroundStyle(.secondary)
+                        Text("应付").font(.caption2).foregroundStyle(Theme.textSecondary)
                         Text(Money.format(summary.payable))
                             .font(Theme.Fonts.amountL)
                             .monospacedDigit()
@@ -209,11 +209,11 @@ struct DebtListView: View {
                     Text(DateFormatter.ledgerShort.string(from: debt.occurredAt))
                     if let due = debt.dueDate {
                         Text(debt.isOverdue() ? "逾期" : "至 \(DateFormatter.ledgerShort.string(from: due))")
-                            .foregroundStyle(debt.isOverdue() ? Theme.danger : .secondary)
+                            .foregroundStyle(debt.isOverdue() ? Theme.danger : Theme.textSecondary)
                     }
                 }
                 .font(.caption2)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.textSecondary)
             }
 
             Spacer()

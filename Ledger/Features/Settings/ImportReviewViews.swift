@@ -18,11 +18,11 @@ struct ImportFieldMappingList: View {
                 HStack(spacing: 6) {
                     Text(item.source)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                         .frame(minWidth: 72, alignment: .leading)
                     Image(systemName: "arrow.right")
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(Theme.textTertiary)
                     Text(item.target)
                         .font(.caption.weight(.medium))
                     Spacer(minLength: 0)
@@ -63,7 +63,7 @@ struct ImportPreviewRow: View {
                 }
                 Text("\(dateText) · \(row.categoryHint)\(row.accountRaw.map { " · \($0)" } ?? "")")
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
                     .lineLimit(1)
             }
             Spacer(minLength: 4)
@@ -72,7 +72,7 @@ struct ImportPreviewRow: View {
                     .font(.subheadline.weight(.medium))
                     .monospacedDigit()
                     .foregroundStyle(
-                        row.kind == .income ? Theme.income : (row.kind == nil ? .secondary : .primary)
+                        row.kind == .income ? Theme.income : (row.kind == nil ? Theme.textSecondary : Color.primary)
                     )
                 if isDuplicate {
                     Text("将跳过")
@@ -105,13 +105,13 @@ struct ImportBatchHistoryRow: View {
                         .font(.subheadline.weight(.medium))
                     Text("\(BrainCardEngine.dayText(batch.createdAt)) · \(batch.count) 条\(batch.isRevoked ? " · 已撤销" : "")")
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                 }
                 Spacer(minLength: 0)
                 if batch.isRevoked {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.system(size: 16))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                         .frame(minWidth: 44, minHeight: 44)
                         .accessibilityLabel("这批已撤销")
                 } else {
@@ -131,7 +131,7 @@ struct ImportBatchHistoryRow: View {
             if let message {
                 Text(message)
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
             }
         }
         .padding(.vertical, 2)

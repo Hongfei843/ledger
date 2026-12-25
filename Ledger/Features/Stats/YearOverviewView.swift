@@ -412,7 +412,7 @@ struct YearOverviewView: View {
                         .hidesLedgerTabBarOnPush()
                     } label: {
                     HStack(spacing: Theme.Spacing.m) {
-                        RoundedRectangle(cornerRadius: 3)
+                        Capsule()
                             .fill(Color(hexString: slice.colorHex))
                             .frame(width: 3, height: 26)
                         VStack(alignment: .leading, spacing: 4) {

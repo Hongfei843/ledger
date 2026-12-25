@@ -84,7 +84,7 @@ struct AccountsView: View {
                                     Text(account.displayName).foregroundStyle(.primary)
                                     Text("已隐藏 · 点此可恢复")
                                         .font(.caption2)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(Theme.textSecondary)
                                 }
                                 Spacer()
                                 Image(systemName: "arrow.uturn.backward")

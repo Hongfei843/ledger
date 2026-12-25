@@ -62,7 +62,7 @@ struct ReconciliationView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("未对账账户")
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.textSecondary)
                         Text("\(staleCount) 个")
                             .font(.headline)
                             .foregroundStyle(staleCount > 0 ? Theme.warning : Theme.income)
@@ -71,7 +71,7 @@ struct ReconciliationView: View {
                     VStack(alignment: .trailing, spacing: 2) {
                         Text("已填写")
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.textSecondary)
                         Text("\(pendingCount) 个")
                             .font(.headline)
                     }
@@ -92,7 +92,7 @@ struct ReconciliationView: View {
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .disabled(pendingCount == 0)
-                .foregroundStyle(pendingCount == 0 ? Color.secondary : .white)
+                .foregroundStyle(pendingCount == 0 ? Theme.textTertiary : .white)
                 .listRowBackground(pendingCount == 0 ? Theme.subtleBackground : Theme.accentSolid)
 
                 if let message {
@@ -189,7 +189,7 @@ struct ReconciliationView: View {
                 Text(Money.format(current))
                     .font(.subheadline)
                     .monospacedDigit()
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
             }
             HStack(spacing: Theme.Spacing.s) {
                 TextField(account.type.isLiability ? "实际欠款" : "实际余额", text: binding(for: account.id))
@@ -198,9 +198,9 @@ struct ReconciliationView: View {
                     .font(.subheadline)
                     .padding(.horizontal, 10)
                     .frame(minHeight: 44)
-                    .background(Theme.controlBackground, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .background(Theme.controlBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
                             .strokeBorder(Theme.divider, lineWidth: 0.5)
                     )
 
@@ -214,7 +214,7 @@ struct ReconciliationView: View {
             }
             Text(reconcileHint(account))
                 .font(.caption2)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(Theme.textTertiary)
         }
         .padding(.vertical, 2)
     }

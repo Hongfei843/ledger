@@ -21,7 +21,7 @@ struct ResetDataView: View {
                     .foregroundStyle(Theme.danger)
                 Text("会删除全部账户、流水、报销单、贷款、账单与设置，然后重建默认分类。")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
             }
 
             Section {
@@ -43,7 +43,7 @@ struct ResetDataView: View {
                         Spacer()
                         if let countdown {
                             Text("请稍候 \(countdown) 秒…")
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Theme.textSecondary)
                         } else if done {
                             Label("已清空", systemImage: "checkmark")
                                 .foregroundStyle(Theme.income)

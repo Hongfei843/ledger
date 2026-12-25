@@ -53,7 +53,7 @@ struct IncomingFileBanner: View {
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(Theme.accent)
                 .frame(width: 32, height: 32)
-                .background(Theme.accentSoft, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .background(Theme.accentSoft, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(fileName)
@@ -61,7 +61,7 @@ struct IncomingFileBanner: View {
                     .lineLimit(1)
                 Text(subtitle)
                     .font(Theme.Fonts.small)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
                     .lineLimit(2)
             }
 
@@ -74,7 +74,7 @@ struct IncomingFileBanner: View {
             Button(action: onDismiss) {
                 Image(systemName: "xmark")
                     .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
@@ -85,9 +85,9 @@ struct IncomingFileBanner: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Theme.Radius.sheet, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
+            RoundedRectangle(cornerRadius: Theme.Radius.sheet, style: .continuous)
                 .strokeBorder(Color.primary.opacity(0.05), lineWidth: 0.5)
         )
         .padding(.horizontal, 16)

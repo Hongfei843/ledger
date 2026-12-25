@@ -171,12 +171,12 @@ struct TxnDetailView: View {
                     }
                     Text(accountLine)
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.82)
                     Text(DateFormatter.ledgerDateTime.string(from: txn.occurredAt))
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                         .lineLimit(1)
                 }
 
@@ -249,7 +249,7 @@ struct TxnDetailView: View {
                             .font(.subheadline)
                         Text(DateFormatter.ledgerDateTime.string(from: original.occurredAt))
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.textSecondary)
                     }
                     Spacer()
                     Text(Money.format(original.amountMinor))
@@ -277,7 +277,7 @@ struct TxnDetailView: View {
                     Text(Money.format(remainingRefundableMinor))
                         .font(Theme.Fonts.amountS)
                         .monospacedDigit()
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                 }
             }
             if remainingRefundableMinor > 0 {
@@ -311,7 +311,7 @@ struct TxnDetailView: View {
                                 .font(.subheadline)
                             Text(DateFormatter.ledgerDateTime.string(from: item.occurredAt))
                                 .font(.caption2)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Theme.textSecondary)
                         }
                         Spacer()
                         Text("+" + Money.format(item.amountMinor))
@@ -366,7 +366,7 @@ struct TxnDetailView: View {
                     .lineLimit(1)
                 Text(DateFormatter.ledgerShort.string(from: item.occurredAt))
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
             }
             Spacer()
             Text(Money.format(item.amountMinor))

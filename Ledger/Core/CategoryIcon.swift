@@ -142,9 +142,12 @@ struct CategoryIconView: View {
         Color(hexString: colorHex)
     }
 
+    /// 图标底与选中描边共用的圆角，避免页面里再写一份 `size * 0.28` 魔数。
+    static func cornerRadius(for size: CGFloat) -> CGFloat { size * 0.28 }
+
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
+            RoundedRectangle(cornerRadius: Self.cornerRadius(for: size), style: .continuous)
                 .fill(tint.opacity(0.20))
             if styleRaw == IconStyle.symbol.rawValue {
                 Image(systemName: CategoryIcon.symbol(for: name))

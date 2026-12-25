@@ -31,7 +31,7 @@ struct TrashView: View {
                         .foregroundStyle(Theme.accent)
                     Text("删除的流水会在这里保留 30 天，随时可以恢复；超过 30 天自动清理。")
                         .font(Theme.Fonts.small)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                 }
                 .padding(Theme.Spacing.m)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -72,7 +72,7 @@ struct TrashView: View {
                 if let message {
                     Text(message)
                         .font(Theme.Fonts.small)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                         .padding(.horizontal, 4)
                 }
             }
@@ -112,11 +112,11 @@ struct TrashView: View {
                     .font(.system(size: 14, weight: .medium))
                 Text([txn.payee, txn.note].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(Theme.Fonts.small)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
                     .lineLimit(1)
                 Text("删除于 \(BrainCardEngine.dayText(deletedAt)) · 还剩 \(days) 天")
                     .font(Theme.Fonts.micro)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(Theme.textTertiary)
             }
             Spacer(minLength: 0)
             VStack(alignment: .trailing, spacing: 4) {
@@ -149,7 +149,7 @@ struct TrashView: View {
                     } label: {
                         Image(systemName: "trash")
                             .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.textSecondary)
                             .frame(width: 44, height: 44)
                             .contentShape(Rectangle())
                     }

@@ -58,7 +58,7 @@ struct LoanListView: View {
                 Section("贷款") {
                     if activeLoans.isEmpty {
                         Text("还没有贷款记录，点右上角 + 新建贷款")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.textSecondary)
                     }
                     ForEach(activeLoans, id: \.id) { loan in
                         NavigationLink {
@@ -118,7 +118,7 @@ struct LoanListView: View {
     private var summaryCard: some View {
         HStack(spacing: Theme.Spacing.l) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("总负债").font(.caption2).foregroundStyle(.secondary)
+                Text("总负债").font(.caption2).foregroundStyle(Theme.textSecondary)
                 Text(Money.format(totalDebtMinor))
                     .font(Theme.Fonts.amountL)
                     .monospacedDigit()
@@ -127,13 +127,13 @@ struct LoanListView: View {
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 2) {
-                Text("本月应还").font(.caption2).foregroundStyle(.secondary)
+                Text("本月应还").font(.caption2).foregroundStyle(Theme.textSecondary)
                 Text(Money.format(monthDueMinor))
                     .font(Theme.Fonts.amountS)
                     .monospacedDigit()
                 Text("今年利息 \(Money.format(yearInterestMinor))")
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
             }
         }
         .padding(Theme.Spacing.l)
@@ -153,7 +153,7 @@ struct LoanListView: View {
                 Spacer()
                 Text(loan.type.displayName)
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
             }
             HStack {
                 Text("剩余 \(Money.format(loan.outstandingPrincipalMinor))")
@@ -162,7 +162,7 @@ struct LoanListView: View {
                 Spacer()
                 Text("年利率 \(String(format: "%.2f%%", loan.annualRatePercent))")
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
             }
             ProgressView(value: Double(paid), total: Double(total))
                 .tint(Theme.accent)
@@ -170,11 +170,11 @@ struct LoanListView: View {
                 HStack {
                     Text("\(paid)/\(total) 期")
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                     Spacer()
                     Text("下期 \(DateFormatter.ledgerShort.string(from: next.dueDate)) · \(Money.format(next.totalMinor))")
                         .font(.caption2)
-                        .foregroundStyle(next.isPaid ? .secondary : Theme.warning)
+                        .foregroundStyle(next.isPaid ? Theme.textSecondary : Theme.warning)
                 }
             }
         }
