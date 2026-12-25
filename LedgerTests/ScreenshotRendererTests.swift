@@ -266,7 +266,7 @@ final class ScreenshotRendererTests: XCTestCase {
                     window.drawHierarchy(in: window.bounds, afterScreenUpdates: false)
                 }
             }
-            guard let image, let data = image.pngData() else { return nil }
+            guard let data = image.pngData() else { return nil }
             return (image, data)
         }
 
