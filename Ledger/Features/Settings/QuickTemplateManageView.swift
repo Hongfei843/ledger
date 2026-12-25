@@ -243,16 +243,9 @@ struct QuickTemplateEditView: View {
             }
             .scrollContentBackground(.hidden)
             .background(Theme.pageBackground)
+            .onAppear { categoryId = normalizedCategoryId() }
             .onChange(of: type) { _, newValue in
-                guard let id = categoryId else { return }
-                if newValue == .transfer {
-                    categoryId = nil
-                    return
-                }
-                let kind: CategoryKind = newValue == .income ? .income : .expense
-                if categories.first(where: { $0.id == id })?.kind != kind {
-                    categoryId = nil
-                }
+                categoryId = normalizedCategoryId(for: newValue)
             }
             .navigationTitle(template == nil ? "新建常用组合" : "编辑常用组合")
             .navigationBarTitleDisplayMode(.inline)
@@ -268,8 +261,19 @@ struct QuickTemplateEditView: View {
         }
     }
 
+    /// 当前 state 中仍可用的分类；无效引用（归档/删除/跨类型/跨账本/转账）归为 nil。
+    private func normalizedCategoryId(for type: TxnType? = nil) -> UUID? {
+        QuickTemplateService.validCategoryId(
+            categoryId,
+            type: type ?? self.type,
+            categories: categories,
+            bookId: targetBookId
+        )
+    }
+
     private func save() {
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let savedCategoryId = normalizedCategoryId()
         let amount = Money.parse(amountText)
         let validAmount: Int64? = {
             guard let amount, amount > 0 else { return nil }
@@ -281,7 +285,7 @@ struct QuickTemplateEditView: View {
             template.type = type
             template.amountMinor = validAmount
             template.accountId = accountId
-            template.categoryId = type == .transfer ? nil : categoryId
+            template.categoryId = savedCategoryId
             template.payee = payee.isEmpty ? nil : payee
             template.note = note.isEmpty ? nil : note
             template.updatedAt = Date()
@@ -293,7 +297,7 @@ struct QuickTemplateEditView: View {
                 type: type,
                 amountMinor: validAmount,
                 accountId: accountId,
-                categoryId: type == .transfer ? nil : categoryId,
+                categoryId: savedCategoryId,
                 payee: payee.isEmpty ? nil : payee,
                 note: note.isEmpty ? nil : note,
                 sortOrder: (nextOrder ?? 0) + 1

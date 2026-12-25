@@ -68,7 +68,7 @@ struct CategoryManageView: View {
         .navigationTitle("分类管理")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { reloadUsage() }
-        .onChange(of: txns.count) { _, _ in reloadUsage() }
+        .onChange(of: usageRefreshKey) { _, _ in reloadUsage() }
         .confirmationDialog(
             "归档这个分类？",
             isPresented: $showArchiveConfirm,
@@ -170,20 +170,28 @@ struct CategoryManageView: View {
             }
         }
     }
-    /// 统计各分类的使用次数与本月支出。
+    /// 使用次数 / 本月金额的刷新键。
+    /// 只用 `txns.count` 覆盖不到原地改金额、改分类、改日期或软删除：所以把未删除条数、
+    /// `updatedAt` 时间戳之和与金额之和一起作为键（数据变化时 @Query 会驱动 body 重算）。
+    private var usageRefreshKey: String {
+        let live = txns.filter { $0.deletedAt == nil }
+        let stamp = live.reduce(0.0) { $0 + $1.updatedAt.timeIntervalSince1970 }
+        let amount = live.reduce(Int64(0)) { $0 + $1.amountMinor }
+        return "\(live.count)-\(stamp)-\(amount)"
+    }
+
+    /// 统计各分类的本月支出与本月笔数（净额冲减退款，口径见 CategoryUsageService）。
     /// 用 onAppear 同步刷新（而不是异步 task）：首次渲染就带数据，返回本页也不会停留在旧缓存。
     private func reloadUsage() {
+        let usage = CategoryUsageService.monthlyUsage(
+            txns: txns,
+            period: BudgetService.monthRange(for: Date())
+        )
         var counts: [UUID: Int] = [:]
         var amounts: [UUID: Int64] = [:]
-        let monthRange = AppCalendar.gregorian.dateInterval(of: .month, for: Date())
-        for txn in txns where txn.deletedAt == nil {
-            guard let categoryId = txn.categoryId else { continue }
-            counts[categoryId, default: 0] += 1
-            // 本月花在这个分类上的钱：只算支出，退款已经冲减过 amountMinor。
-            if txn.type == .expense, txn.source != .reimbursement,
-               let monthRange, monthRange.contains(txn.occurredAt) {
-                amounts[categoryId, default: 0] += txn.amountMinor
-            }
+        for (id, item) in usage {
+            counts[id] = item.count
+            amounts[id] = item.spentMinor
         }
         usageCache = counts
         monthAmountCache = amounts

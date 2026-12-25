@@ -181,8 +181,8 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          # 单测里的 ScreenshotRendererTests 会把 8 个页面渲染成 PNG 写到 preview-shots/，
-          # 这里上传成 artifact，供视觉迭代时下载肉眼检查（不参与构建成败）。
+          # 单测里的 ScreenshotRendererTests 会把全部预览页（当前 62 张）渲染成 PNG 写到 preview-shots/，
+          # 这里上传成 artifact，供视觉迭代时下载肉眼检查；截图数量/重复校验见下一步。
           name: preview-screenshots
           path: preview-shots/
           if-no-files-found: warn

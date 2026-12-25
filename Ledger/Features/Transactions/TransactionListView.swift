@@ -497,7 +497,19 @@ struct TransactionListView: View {
         .listSectionSpacing(Theme.Layout.sectionSpacing)
         .contentMargins(.top, 0, for: .scrollContent)
         // 悬浮按钮浮在内容之上，列表底部要留出「按钮底边 + 按钮高度 + 呼吸」的总高度。
-        .contentMargins(.bottom, Theme.Layout.fabClearance, for: .scrollContent)
+        // 被 push 进入时底栏已隐藏，避让高度按 entryButtonBottomInset / listBottomClearance 收紧。
+        .contentMargins(.bottom, listBottomClearance, for: .scrollContent)
+    }
+
+    /// 被 push 进入时底栏已通过 `.hidesLedgerTabBarOnPush()` 收起，FAB 只需离底部安全区 16pt；
+    /// 旧值 `fabBottomOffset`（60 + 16）是给常驻底栏留的，会让 FAB 悬在屏幕中部、压住首行金额。
+    private var entryButtonBottomInset: CGFloat {
+        showsBackButton ? Theme.Spacing.l : Theme.Layout.fabBottomOffset
+    }
+
+    /// 列表底部留白：被 push 时 = FAB 底边 16 + FAB 高 56 + 呼吸 16。
+    private var listBottomClearance: CGFloat {
+        showsBackButton ? Theme.Spacing.l + 56 + Theme.Spacing.l : Theme.Layout.fabClearance
     }
 
     private var entryButton: some View {
@@ -518,8 +530,8 @@ struct TransactionListView: View {
         .buttonStyle(PressableStyle())
         // 与 Tab 栏外缘对齐，避免悬浮按钮比底栏更靠里、看起来没对齐。
         .padding(.trailing, Theme.Spacing.m)
-        // 真机截图已确认：页面铺满到屏幕底部，按钮需显式抬高一个 Tab 栏高度。
-        .padding(.bottom, Theme.Layout.fabBottomOffset)
+        // 被 push 时底栏已隐藏，只需避让底部安全区 + 16pt（不再多让一个 60pt Tab 栏高度）。
+        .padding(.bottom, entryButtonBottomInset)
     }
 
     // MARK: - 自定义顶部栏

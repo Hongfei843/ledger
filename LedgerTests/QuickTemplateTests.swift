@@ -77,4 +77,30 @@ final class QuickTemplateTests: XCTestCase {
         let template = QuickTemplate(bookId: bookId, name: "无金额", type: .expense, amountMinor: 0)
         XCTAssertNil(QuickTemplateService.selection(from: template, accounts: [], categories: [])?.amountMinor)
     }
+
+    func testValidCategoryIdKeepsMatchingLiveCategory() {
+        let (live, _) = makeCategories()
+        XCTAssertEqual(
+            QuickTemplateService.validCategoryId(live.id, type: .expense, categories: [live], bookId: bookId),
+            live.id
+        )
+    }
+
+    func testValidCategoryIdRejectsInvalidReferences() {
+        let (live, deleted) = makeCategories()
+        let archived = Category(bookId: bookId, name: "归档分类", kind: .expense)
+        archived.isArchived = true
+        let income = Category(bookId: bookId, name: "工资", kind: .income)
+        let otherBook = Category(bookId: UUID(), name: "他账本分类", kind: .expense)
+        let all = [live, deleted, archived, income, otherBook]
+
+        XCTAssertNil(QuickTemplateService.validCategoryId(nil, type: .expense, categories: all, bookId: bookId))
+        XCTAssertNil(QuickTemplateService.validCategoryId(deleted.id, type: .expense, categories: all, bookId: bookId))
+        XCTAssertNil(QuickTemplateService.validCategoryId(archived.id, type: .expense, categories: all, bookId: bookId))
+        XCTAssertNil(QuickTemplateService.validCategoryId(income.id, type: .expense, categories: all, bookId: bookId))
+        XCTAssertNil(QuickTemplateService.validCategoryId(live.id, type: .income, categories: all, bookId: bookId))
+        XCTAssertNil(QuickTemplateService.validCategoryId(live.id, type: .transfer, categories: all, bookId: bookId))
+        XCTAssertNil(QuickTemplateService.validCategoryId(otherBook.id, type: .expense, categories: all, bookId: bookId))
+        XCTAssertNil(QuickTemplateService.validCategoryId(live.id, type: .expense, categories: all, bookId: nil))
+    }
 }

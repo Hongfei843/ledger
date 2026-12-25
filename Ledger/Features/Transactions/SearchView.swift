@@ -65,9 +65,14 @@ struct SearchView: View {
         }
         return order.map { day in
             let txns = buckets[day] ?? []
-            let expense = txns
-                .filter { $0.type == .expense && $0.deletedAt == nil }
+            // 与顶部汇总及其「已按退款冲减」说明保持同一口径：不含报销差额补记、退款按日冲减。
+            let gross = txns
+                .filter { $0.type == .expense && $0.source != .reimbursement && $0.deletedAt == nil }
                 .reduce(Int64(0)) { $0 + $1.amountMinor }
+            let refund = txns
+                .filter { RefundService.isRefund($0) && $0.deletedAt == nil }
+                .reduce(Int64(0)) { $0 + $1.amountMinor }
+            let expense = RefundService.netExpense(expenseMinor: gross, refundMinor: refund)
             return SearchDayGroup(day: day, txns: txns, expenseMinor: expense)
         }
     }

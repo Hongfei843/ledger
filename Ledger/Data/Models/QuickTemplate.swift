@@ -88,4 +88,24 @@ enum QuickTemplateService {
             note: template.note
         )
     }
+
+    /// 编辑常用组合时归一分类引用：转账、已删除/归档、类型不匹配或不属于当前账本的分类一律视为未指定。
+    /// 界面展示与保存共用同一判定，避免「显示不指定、保存仍写回旧 categoryId」。
+    static func validCategoryId(
+        _ categoryId: UUID?,
+        type: TxnType,
+        categories: [Category],
+        bookId: UUID?
+    ) -> UUID? {
+        guard type != .transfer, let categoryId, let bookId else { return nil }
+        let kind: CategoryKind = type == .income ? .income : .expense
+        let isValid = categories.contains { category in
+            category.id == categoryId
+                && category.deletedAt == nil
+                && !category.isArchived
+                && category.kind == kind
+                && category.bookId == bookId
+        }
+        return isValid ? categoryId : nil
+    }
 }

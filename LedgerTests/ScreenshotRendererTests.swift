@@ -4,7 +4,7 @@ import SwiftData
 import UIKit
 @testable import Ledger
 
-/// CI 截图管线：在模拟器里用 ImageRenderer 把 10 个关键页面渲染成 PNG，
+/// CI 截图管线：在模拟器里把全部预览页（当前 29 页 + 2 张诊断页，light/dark 共 62 张）渲染成 PNG，
 /// 写到仓库根目录的 preview-shots/（由 workflow 上传为 artifact，供肉眼检查视觉迭代）。
 /// 任何单页渲染失败都不应让测试套件崩掉——记入 manifest，只有「全部失败」才 XCTFail。
 final class ScreenshotRendererTests: XCTestCase {
