@@ -70,6 +70,7 @@ struct QuickTemplateListView: View {
                 } label: {
                     Image(systemName: "plus").toolbarCapsuleLabel()
                 }
+                .accessibilityLabel("新建常用组合")
             }
         }
         .sheet(item: $editing) { template in

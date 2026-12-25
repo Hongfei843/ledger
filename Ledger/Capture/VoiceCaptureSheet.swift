@@ -365,6 +365,8 @@ struct VoiceCaptureSheet: View {
 struct TextCaptureSheet: View {
     let catalog: CaptureCatalog
     var onDraft: (CaptureDraft) -> Void
+    /// 进入后是否自动聚焦输入框；预览截图传 false，避免光标闪烁把不确定帧带进产物。
+    var autoFocus: Bool = true
 
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
@@ -476,6 +478,7 @@ struct TextCaptureSheet: View {
             .padding(Theme.Spacing.m)
         }
         .onAppear {
+            guard autoFocus else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { focused = true }
         }
     }

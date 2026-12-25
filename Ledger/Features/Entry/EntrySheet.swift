@@ -294,7 +294,8 @@ struct EntrySheet: View {
                             Image(systemName: "xmark.circle.fill")
                                 .font(.system(size: 15))
                                 .foregroundStyle(Theme.textTertiary)
-                                .frame(width: 32, height: 32)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("清空搜索")
@@ -1040,6 +1041,8 @@ struct EntrySheet: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("可报销")
+        .accessibilityAddTraits(isReimbursable ? .isSelected : [])
+        .accessibilityValue(isReimbursable ? "已开启" : "未开启")
     }
 
     /// 二级细分类是「单选」：再点一次取消，选别的就替换。

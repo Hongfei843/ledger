@@ -289,10 +289,12 @@ struct TransactionListView: View {
                             }
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Theme.accent)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                         }
                     }
                     .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
+                    .padding(.vertical, toast.actionTitle == nil ? 10 : 2)
                     .background(.regularMaterial, in: Capsule())
                             .padding(.top, 6)
                     .transition(.move(edge: .top).combined(with: .opacity))
@@ -651,7 +653,7 @@ struct TransactionListView: View {
             } label: {
                 Label("全部账户", systemImage: accountFilter == nil ? "checkmark" : "tray.full")
             }
-            let selectable = accounts.filter { $0.deletedAt == nil && !$0.isSystem && bookMatches($0.bookId) }
+            let selectable = AccountOrdering.forPicker(accounts.filter { $0.deletedAt == nil && !$0.isSystem && bookMatches($0.bookId) })
             if !selectable.isEmpty {
                 Divider()
                 ForEach(selectable, id: \.id) { account in
@@ -1178,6 +1180,8 @@ private struct WeeklySpendStrip: View {
             }
         }
         .frame(height: 20, alignment: .bottom)
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel("最近 7 天支出走势")
+        .accessibilityValue(values.map { $0 > 0 ? Money.format($0) : "0 元" }.joined(separator: "，"))
     }
 }

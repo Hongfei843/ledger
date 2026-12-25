@@ -21,7 +21,8 @@ enum AccountUsageService {
             let right = usage[rhs.id] ?? 0
             if left != right { return left > right }
             if lhs.sortOrder != rhs.sortOrder { return lhs.sortOrder < rhs.sortOrder }
-            return lhs.name < rhs.name
+            if lhs.name != rhs.name { return lhs.name < rhs.name }
+            return lhs.id.uuidString < rhs.id.uuidString
         }
     }
 

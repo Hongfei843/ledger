@@ -249,21 +249,16 @@ final class ScreenshotRendererTests: XCTestCase {
             window.isHidden = true
         }
 
-        // 等布局与 @Query 数据就绪
+        // 等布局与 @Query 数据就绪；先 layout 一次触发 onAppear，再给异步状态一个短窗口提交。
         RunLoop.main.run(until: Date().addingTimeInterval(0.8))
         hosting.view.setNeedsLayout()
         hosting.view.layoutIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        hosting.view.setNeedsLayout()
+        hosting.view.layoutIfNeeded()
 
-        // 与上一张逐字节相同就多等一会儿重画，最多 3 次（0.6 / 1.2 / 1.8 秒）。
-        var image: UIImage?
-        var attempt = 0
-        repeat {
-            if attempt > 0 {
-                RunLoop.main.run(until: Date().addingTimeInterval(0.6 * Double(attempt)))
-                hosting.view.setNeedsLayout()
-                hosting.view.layoutIfNeeded()
-            }
-            image = autoreleasepool {
+        func captureFrame() -> (image: UIImage, data: Data)? {
+            let image = autoreleasepool {
                 let format = UIGraphicsImageRendererFormat()
                 format.scale = 2
                 let renderer = UIGraphicsImageRenderer(bounds: window.bounds, format: format)
@@ -271,10 +266,31 @@ final class ScreenshotRendererTests: XCTestCase {
                     window.drawHierarchy(in: window.bounds, afterScreenUpdates: false)
                 }
             }
-            attempt += 1
-        } while image != nil && attempt <= 3 && Self.lastCapture?.data == image?.pngData()
+            guard let image, let data = image.pngData() else { return nil }
+            return (image, data)
+        }
 
-        guard let captured = image, let data = captured.pngData() else { return false }
+        // 单帧可能是动画/焦点尚未提交的中间态：要求「连续两帧一致」且不等于上一页才落盘。
+        // 若始终等于上一页，最多重试 3 次后仍记录 staleNotes（与原逻辑一致）。
+        var image: UIImage?
+        var data: Data?
+        var previousData: Data?
+        for attempt in 0..<4 {
+            if attempt > 0 {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.25 * Double(attempt)))
+                hosting.view.setNeedsLayout()
+                hosting.view.layoutIfNeeded()
+            }
+            guard let shot = captureFrame() else { return false }
+            image = shot.image
+            data = shot.data
+            let isPreviousPage = Self.lastCapture?.data == shot.data
+            if let previousData, previousData == shot.data, !isPreviousPage {
+                break
+            }
+            previousData = isPreviousPage ? nil : shot.data
+        }
+        guard let captured = image, let data else { return false }
         if let last = Self.lastCapture, last.data == data {
             Self.staleNotes.append("\(name) 与 \(last.name) 逐字节相同（疑似陈旧帧）")
         }
@@ -292,6 +308,11 @@ final class ScreenshotRendererTests: XCTestCase {
     func testRenderPreviewScreens() {
         Self.lastCapture = nil
         Self.staleNotes = []
+        // 预览是静态取证：关闭 UIKit 动画，避免系统 toolbar / 弹层转场在不同 run 停在中间帧。
+        UIView.setAnimationsEnabled(false)
+        defer { UIView.setAnimationsEnabled(true) }
+        // 剪贴板是外部态：预览统一置空，保证「粘贴剪贴板」chip 是否出现只由代码决定。
+        UIPasteboard.general.string = nil
         let (container, sampleTxn, creditAccount, sampleCategory) = makeSeededContainer()
         var results: [(String, Bool)] = []
 
@@ -409,7 +430,7 @@ final class ScreenshotRendererTests: XCTestCase {
                 ("21-capture-confirm-\(suffix)", withContainer(AnyView(CaptureConfirmSheet(draft: confirmDraft, onCommitted: { _ in }, onCommittedAndContinue: { _ in })))),
                 ("22-voice-capture-\(suffix)", withContainer(AnyView(VoiceCaptureSheet(catalog: CaptureCatalog.load(context: container.mainContext, bookId: nil), onDraft: { _ in })))),
                 ("23-trash-\(suffix)", withContainer(AnyView(TrashView()))),
-                ("24-text-capture-\(suffix)", withContainer(AnyView(TextCaptureSheet(catalog: CaptureCatalog(), onDraft: { _ in })))),
+                ("24-text-capture-\(suffix)", withContainer(AnyView(TextCaptureSheet(catalog: CaptureCatalog(), onDraft: { _ in }, autoFocus: false)))),
                 ("25-import-preview-\(suffix)", withContainer(AnyView(ImportView(previewSeed: ImportPreviewSeed(
                     rows: [
                         ImportService.ExternalBillRow(occurredAt: day(-1), externalId: "demo-dup-001", amountMinor: 18_90, kind: .expense, categoryHint: "餐饮美食", payee: "瑞幸咖啡", note: "生椰拿铁", accountRaw: "招商银行储蓄卡(0001)"),

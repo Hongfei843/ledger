@@ -62,10 +62,10 @@ struct ClaimDetailView: View {
     }
 
     private var receivableAccounts: [Account] {
-        accounts.filter {
+        AccountOrdering.forPicker(accounts.filter {
             $0.deletedAt == nil && !$0.isArchived && !$0.isSystem
                 && !$0.type.isLiability && $0.bookId == claim.bookId
-        }
+        })
     }
 
     var body: some View {

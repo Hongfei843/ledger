@@ -48,6 +48,16 @@ struct CaptureConfirmSheet: View {
         _accountId = State(initialValue: draft.accountId)
         _note = State(initialValue: draft.note ?? "")
         _confidence = State(initialValue: draft.confidence)
+        // 非键盘焦点字段（分类/账户/日期）的高亮在首帧就确定，不再等 0.35s 的 asyncAfter：
+        // 用户打开确认卡立即看到该核对哪一项，预览截图也不再因定时器先后而有时亮有时不亮。
+        let target = draft.focusField
+        let usesKeyboardFocus: Bool
+        switch target {
+        case .amount: usesKeyboardFocus = !draft.hasValidAmount
+        case .payee: usesKeyboardFocus = draft.confidence.score(.payee) < 0.6
+        default: usesKeyboardFocus = false
+        }
+        _highlightedField = State(initialValue: usesKeyboardFocus ? nil : target)
     }
 
     private var targetBookId: UUID? {
@@ -68,12 +78,10 @@ struct CaptureConfirmSheet: View {
     }
 
     private var activeAccounts: [Account] {
-        accounts
-            .filter {
-                $0.deletedAt == nil && !$0.isArchived && !$0.isSystem
-                    && (targetBookId == nil || $0.bookId == targetBookId)
-            }
-            .sorted { $0.sortOrder < $1.sortOrder }
+        AccountOrdering.forPicker(accounts.filter {
+            $0.deletedAt == nil && !$0.isArchived && !$0.isSystem
+                && (targetBookId == nil || $0.bookId == targetBookId)
+        })
     }
 
     private var selectedCategoryName: String? {
@@ -339,8 +347,7 @@ struct CaptureConfirmSheet: View {
                     focused = .payee
                 default:
                     // 分类 / 账户 / 日期等 Menu、DatePicker 无法直接接收键盘焦点：
-                    // 用 2pt 高亮框 + VoiceOver 播报把注意力落到最低置信字段。
-                    highlightedField = target
+                    // 用 2pt 高亮框（首帧已由 init 设置）+ VoiceOver 播报把注意力落到最低置信字段。
                     UIAccessibility.post(notification: .announcement, argument: "请核对\(target.displayName)")
                 }
             }

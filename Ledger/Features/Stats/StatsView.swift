@@ -336,6 +336,7 @@ struct StatsView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
         .padding(3)
@@ -760,7 +761,8 @@ struct StatsView: View {
                     }
                     .font(Theme.Fonts.smallStrong)
                     .foregroundStyle(Theme.accent)
-                    .frame(minHeight: 32)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
                 }
             }
 

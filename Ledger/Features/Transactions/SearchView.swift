@@ -249,6 +249,8 @@ struct SearchView: View {
                         .padding(.vertical, 5)
                         .background(Theme.accentSoft, in: Capsule())
                         .foregroundStyle(Theme.accent)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .contextMenu {
@@ -282,6 +284,8 @@ struct SearchView: View {
                             .padding(.horizontal, 10)
                             .padding(.vertical, 5)
                             .background(Theme.subtleBackground, in: Capsule())
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .contextMenu {
@@ -297,6 +301,8 @@ struct SearchView: View {
                 }
                 .font(.caption2)
                 .foregroundStyle(Theme.textSecondary)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
                 .buttonStyle(.plain)
             }
             .padding(.vertical, 2)
@@ -326,7 +332,7 @@ struct SearchView: View {
 
                 Menu {
                     Button("全部账户") { criteria.accountId = nil }
-                    ForEach(accounts.filter { $0.deletedAt == nil && !$0.isSystem && BookScope.matches($0.bookId, raw: currentBookRaw) }, id: \.id) { account in
+                    ForEach(AccountOrdering.forPicker(accounts.filter { $0.deletedAt == nil && !$0.isSystem && BookScope.matches($0.bookId, raw: currentBookRaw) }), id: \.id) { account in
                         Button(account.displayName) { criteria.accountId = account.id }
                     }
                 } label: {
@@ -365,6 +371,8 @@ struct SearchView: View {
                     chip("可报销", active: criteria.onlyReimbursable)
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(criteria.onlyReimbursable ? .isSelected : [])
+                .accessibilityValue(criteria.onlyReimbursable ? "已开启" : "未开启")
 
                 Button {
                     criteria.onlyRefunds.toggle()
@@ -372,6 +380,8 @@ struct SearchView: View {
                     chip("退款", active: criteria.onlyRefunds)
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(criteria.onlyRefunds ? .isSelected : [])
+                .accessibilityValue(criteria.onlyRefunds ? "已开启" : "未开启")
 
                 if criteria.isActive {
                     Button {
@@ -426,12 +436,15 @@ struct SearchView: View {
 
     private func chip(_ title: String, active: Bool) -> some View {
         Text(title)
-            .font(.caption)
+            .font(.caption.weight(active ? .semibold : .regular))
             .padding(.horizontal, Theme.Spacing.s)
             .padding(.vertical, 6)
             .background(active ? Theme.accentSoft : Theme.subtleBackground, in: Capsule())
             .overlay(Capsule().strokeBorder(active ? Theme.accent.opacity(0.45) : Theme.divider, lineWidth: 0.5))
             .foregroundStyle(active ? Theme.accent : .primary)
+            // 视觉仍是小胶囊，命中区扩到 44pt（审查 P1：筛选 chip 仅约 28pt）。
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
     }
 
     private func row(_ txn: Txn) -> some View {

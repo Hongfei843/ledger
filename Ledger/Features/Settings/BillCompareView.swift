@@ -28,9 +28,9 @@ struct BillCompareView: View {
     }
 
     private var selectableAccounts: [Account] {
-        accounts.filter {
+        AccountOrdering.forPicker(accounts.filter {
             $0.deletedAt == nil && !$0.isArchived && !$0.isSystem && $0.bookId == targetBookId
-        }
+        })
     }
 
     private var scopedTransactions: [Txn] {

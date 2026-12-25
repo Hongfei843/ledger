@@ -200,10 +200,10 @@ struct NewLoanSheet: View {
 
     private var paymentAccounts: [Account] {
         let bookId = BookScope.currentId ?? books.first?.id
-        return accounts.filter {
+        return AccountOrdering.forPicker(accounts.filter {
             $0.deletedAt == nil && !$0.isArchived && !$0.isSystem && !$0.type.isLiability
                 && $0.bookId == bookId
-        }
+        })
     }
 
     private var previewItems: [ScheduledPayment] {
@@ -391,10 +391,10 @@ struct LoanEditSheet: View {
     }
 
     private var paymentAccounts: [Account] {
-        accounts.filter {
+        AccountOrdering.forPicker(accounts.filter {
             $0.deletedAt == nil && !$0.isArchived && !$0.isSystem && !$0.type.isLiability
                 && $0.bookId == loan.bookId
-        }
+        })
     }
 
     private var canSave: Bool {
