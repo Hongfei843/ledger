@@ -1,0 +1,1521 @@
+import SwiftUI
+import SwiftData
+import PhotosUI
+import UIKit
+
+struct EntrySheet: View {
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    @Query private var accounts: [Account]
+    @Query private var categories: [Category]
+    @Query private var books: [Book]
+    @Query private var claims: [Claim]
+    @Query private var templates: [QuickTemplate]
+    @Query private var statements: [Statement]
+    @Query private var allTxns: [Txn]
+
+    @State private var amountText = "0"
+    /// 分类格统一列宽（量到容器宽度后才有值）
+    @State private var gridColumnWidth: CGFloat = 0
+    /// 每行分类格数：常规 iPhone 5 个、大屏 6 个，由容器宽度决定（用户口径「一行 5–6 个」）
+    @State private var gridColumns = CategoryGridMetrics.compactColumns
+    /// 简易计算器：累积值（分）+ 待执行运算符。金额运算全部走 Int64 且有溢出饱和。
+    @State private var accumMinor: Int64?
+    @State private var pendingOp: String?
+    @State private var expressionHint = ""
+    @State private var selectedType: TxnType = .expense
+    @State private var selectedCategoryId: UUID?
+    @State private var selectedAccountId: UUID?
+    @State private var counterAccountId: UUID?
+    @State private var note = ""
+    /// 当前已选中的二级标签（只存在于本次编辑会话，用来实现「排他」与切分类清理）
+    @State private var appliedSubcategory: String?
+    @State private var payee = ""
+    @State private var occurredAt = Date()
+    @State private var isReimbursable = false
+    @State private var photoItem: PhotosPickerItem?
+    @State private var isRecognizing = false
+    @State private var ocrHint: String?
+    /// 连续记账：保存后留在当前页，只清金额，分类与账户保持不变。
+    @AppStorage("entry.keepGoingAfterSave") private var keepGoingAfterSave = false
+    @State private var showSaveTemplate = false
+    @State private var templateName = ""
+    @State private var saveError: String?
+    @State private var showAddAccount = false
+    @State private var showAccountPicker = false
+    @State private var accountSearch = ""
+    /// 正在用系统键盘编辑的输入框：聚焦时隐藏自绘数字键盘，避免两层键盘叠在一起（1.0.524 真机截图 IMG_0688）。
+    enum EntryField: Hashable { case payee, note }
+    @FocusState private var focusedField: EntryField?
+    @State private var accountUsage: [UUID: Int] = [:]
+    @State private var showAddDetectedAccount = false
+    @AppStorage(BookScope.key) private var currentBookRaw = ""
+
+    /// 传入已有流水表示编辑模式；onSaved 用于父视图展示保存反馈，
+    /// onSavedTxn 把刚保存的流水交给父视图，用来做「撤销刚才这笔」。
+    private let editingTxn: Txn?
+    private let prefill: EntrySheetPrefill?
+    private let onSaved: ((String) -> Void)?
+    private let onSavedTxn: ((Txn) -> Void)?
+
+    init(
+        editingTxn: Txn? = nil,
+        prefill: EntrySheetPrefill? = nil,
+        onSaved: ((String) -> Void)? = nil,
+        onSavedTxn: ((Txn) -> Void)? = nil
+    ) {
+        self.editingTxn = editingTxn
+        self.prefill = prefill
+        self.onSaved = onSaved
+        self.onSavedTxn = onSavedTxn
+
+        let initialAmount: String
+        if let editingTxn {
+            initialAmount = Money.rawText(editingTxn.amountMinor)
+        } else if let prefillAmount = prefill?.amountMinor, prefillAmount > 0 {
+            initialAmount = Money.rawText(prefillAmount)
+        } else {
+            initialAmount = "0"
+        }
+
+        _amountText = State(initialValue: initialAmount)
+        _selectedType = State(initialValue: editingTxn?.type ?? .expense)
+        _selectedCategoryId = State(initialValue: editingTxn?.categoryId)
+        _selectedAccountId = State(initialValue: editingTxn?.accountId ?? prefill?.accountId)
+        _counterAccountId = State(initialValue: editingTxn?.counterAccountId)
+        _note = State(initialValue: editingTxn?.note ?? prefill?.note ?? "")
+        _payee = State(initialValue: editingTxn?.payee ?? prefill?.payee ?? "")
+        _occurredAt = State(initialValue: editingTxn?.occurredAt ?? prefill?.occurredAt ?? Date())
+        _isReimbursable = State(initialValue: editingTxn?.isReimbursable ?? false)
+        _ocrHint = State(initialValue: editingTxn == nil ? prefill?.hint : nil)
+    }
+
+    // MARK: - 顶栏
+
+    /// 自绘顶栏：取消 + 居中标题 + 两个 44pt 线性图标，单层、不带系统玻璃胶囊。
+    private var entryHeader: some View {
+        ZStack {
+            Text(editingTxn == nil ? "记一笔" : "编辑")
+                .font(Theme.Fonts.cardTitle)
+                .foregroundStyle(.primary)
+                .allowsHitTesting(false)
+
+            HStack(spacing: 0) {
+                Button {
+                    dismiss()
+                } label: {
+                    Text("取消")
+                        .font(Theme.Fonts.body)
+                        .foregroundStyle(Theme.textSecondary)
+                        .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("entry.cancel")
+
+                Spacer()
+
+                PhotosPicker(selection: $photoItem, matching: .images, photoLibrary: .shared()) {
+                    ZStack {
+                        if isRecognizing {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Image(systemName: "text.viewfinder")
+                                .font(.system(size: 18, weight: .medium))
+                                .foregroundStyle(Theme.accent)
+                        }
+                    }
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityLabel("从截图识别")
+
+                Menu {
+                    Button {
+                        templateName = defaultTemplateName()
+                        showSaveTemplate = true
+                    } label: {
+                        Label("保存为常用组合", systemImage: "bolt.badge.plus")
+                    }
+                    Divider()
+                    Toggle(isOn: $keepGoingAfterSave) {
+                        Label("连续记账", systemImage: "repeat")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(Theme.accent)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("更多")
+            }
+        }
+        .frame(height: 48)
+        .padding(.horizontal, Theme.Spacing.m)
+    }
+
+    // MARK: - 数据
+
+    private var currentBookId: UUID? { UUID(uuidString: currentBookRaw) }
+    private func bookMatches(_ id: UUID) -> Bool { BookScope.matches(id, raw: currentBookRaw) }
+
+    private var baseAccounts: [Account] {
+        let list = accounts.filter {
+            $0.deletedAt == nil && !$0.isArchived && !$0.isSystem && bookMatches($0.bookId)
+        }
+        return AccountUsageService.orderedAccounts(list, usage: accountUsage)
+    }
+
+    private var filteredAccounts: [Account] {
+        // 信用卡退款、溢缴款也属于收入，不能因为账户是负债就悄悄换掉原账户。
+        baseAccounts
+    }
+
+    private var transferTargets: [Account] {
+        baseAccounts.filter { $0.id != selectedAccountId }
+    }
+
+    /// OCR 识别到的付款方式
+    private var detectedPaymentDraft: DetectedPaymentMethod? {
+        guard let prefill, let bankName = prefill.detectedBankName, !bankName.isEmpty else { return nil }
+        let type = prefill.detectedAccountTypeRaw.flatMap { AccountType(rawValue: $0) } ?? .debit
+        return DetectedPaymentMethod(
+            bankId: prefill.detectedBankId,
+            bankName: bankName,
+            accountType: type,
+            cardTail: prefill.detectedCardTail
+        )
+    }
+
+    /// 账户里是否已经有这张卡
+    private var detectedMatchedAccount: Account? {
+        guard let detected = detectedPaymentDraft else { return nil }
+        if let tail = detected.cardTail, !tail.isEmpty {
+            if let exact = filteredAccounts.first(where: { $0.cardTail == tail }) {
+                return exact
+            }
+        }
+        if let bankId = detected.bankId {
+            return filteredAccounts.first { $0.bankId == bankId && $0.type == detected.accountType }
+                ?? filteredAccounts.first { $0.bankId == bankId }
+        }
+        return nil
+    }
+
+    /// 每个分类的累计记账笔数。只在出现时算一次，避免每次渲染都扫全表。
+    @State private var usageCache: [UUID: Int] = [:]
+
+    private var usageCounts: [UUID: Int] { usageCache }
+
+    /// 同步统计分类使用频次与账户使用次数：打开面板首帧就按频次排序，
+    /// 不再先画 seed 顺序、等 `.task` 回来再整块重排（预览 06-entry-dark 曾因此两版不同）。
+    private func reloadUsage() {
+        var counts: [UUID: Int] = [:]
+        for txn in allTxns where txn.deletedAt == nil {
+            guard let categoryId = txn.categoryId else { continue }
+            counts[categoryId, default: 0] += 1
+        }
+        usageCache = counts
+        accountUsage = AccountUsageService.usageCounts(txns: allTxns)
+    }
+
+    private var filteredCategories: [Category] {
+        let kind: CategoryKind = selectedType == .income ? .income : .expense
+        let counts = usageCounts
+        return categories
+            .filter {
+                $0.deletedAt == nil && !$0.isArchived && $0.kind == kind && bookMatches($0.bookId)
+                    // 「转账」是顶部类型切换，不是消费分类；留在分类网格里容易让人误以为转账还要选分类。
+                    && $0.name != "转账"
+            }
+            .sorted { lhs, rhs in
+                let left = counts[lhs.id] ?? 0
+                let right = counts[rhs.id] ?? 0
+                if left != right { return left > right }
+                // 兜底项「其他」在同样没被用过时沉底，把常用消费分类让到前面。
+                if lhs.name == "其他" { return false }
+                if rhs.name == "其他" { return true }
+                return lhs.sortOrder < rhs.sortOrder
+            }
+    }
+
+    private var amountMinor: Int64 {
+        Money.parse(amountText) ?? 0
+    }
+
+    /// 计入未结算的加减：100 + 20 还没按「=」时，保存应当存 120。
+    private var effectiveAmountMinor: Int64 {
+        if let acc = accumMinor, let op = pendingOp {
+            return EntryInputRules.applyOperation(op, acc: acc, value: amountMinor)
+        }
+        return amountMinor
+    }
+
+    private var selectedCategory: Category? {
+        filteredCategories.first { $0.id == selectedCategoryId }
+    }
+
+    private var selectedAccountName: String {
+        filteredAccounts.first { $0.id == selectedAccountId }?.name ?? "选择账户"
+    }
+
+    private var amountCardSubtitle: String {
+        "\(selectedAccountName) · \(DateFormatter.ledgerShort.string(from: occurredAt))"
+    }
+
+    /// 账户弹层里按关键词过滤后的结果；空搜索返回全部（仍按使用频率排序）。
+    private var pickerAccounts: [Account] {
+        AccountUsageService.filterAccounts(filteredAccounts, keyword: accountSearch)
+    }
+
+    /// 账户弹层按「资产与现金 / 信用与负债」分组，组内保持使用频率顺序；
+    /// 账户多了以后找信用卡、贷款不用在全表里翻。
+    private var pickerAccountGroups: [(title: String, accounts: [Account])] {
+        AccountUsageService.pickerGroups(pickerAccounts)
+    }
+
+    /// 账户选择面板：大高度一次看全，按使用频率排序（最常用的排最前），支持搜索，点一下即选。
+    private var accountPickerSheet: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                HStack(spacing: Theme.Spacing.m) {
+                    Text("选择账户")
+                        .font(Theme.Fonts.sectionTitle)
+                    Spacer()
+                    LedgerIconButton(systemName: "xmark", label: "关闭账户选择") {
+                        accountSearch = ""
+                        showAccountPicker = false
+                    }
+                }
+                .padding(.horizontal, Theme.Spacing.l)
+                .frame(height: 56)
+
+                HStack(spacing: Theme.Spacing.s) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(Theme.textTertiary)
+                    TextField("搜索账户", text: $accountSearch)
+                        .font(Theme.Fonts.body)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    if !accountSearch.isEmpty {
+                        Button {
+                            accountSearch = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 15))
+                                .foregroundStyle(Theme.textTertiary)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("清空搜索")
+                    }
+                }
+                .padding(.horizontal, Theme.Spacing.m)
+                .frame(height: 44)
+                .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                        .strokeBorder(Theme.divider.opacity(0.8), lineWidth: 0.5)
+                )
+                .padding(.horizontal, Theme.Spacing.l)
+                .padding(.bottom, Theme.Spacing.s)
+
+                ScrollView {
+                    VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+                        if pickerAccounts.isEmpty {
+                            VStack(spacing: Theme.Spacing.s) {
+                                Image(systemName: "magnifyingglass")
+                                    .font(.system(size: 20, weight: .medium))
+                                    .foregroundStyle(Theme.textTertiary)
+                                Text("没有匹配的账户")
+                                    .font(Theme.Fonts.footnoteStrong)
+                                    .foregroundStyle(.primary)
+                                Text("换个关键词，或清空搜索查看全部账户")
+                                    .font(Theme.Fonts.small)
+                                    .foregroundStyle(Theme.textSecondary)
+                                    .multilineTextAlignment(.center)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, Theme.Spacing.xxl)
+                        } else {
+                            Text("按使用频率排序，点一下即选")
+                                .font(Theme.Fonts.small)
+                                .foregroundStyle(Theme.textSecondary)
+                                .padding(.horizontal, Theme.Spacing.xs)
+
+                            ForEach(Array(pickerAccountGroups.enumerated()), id: \.offset) { _, group in
+                                VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                                    Text(group.title)
+                                        .font(Theme.Fonts.smallStrong)
+                                        .foregroundStyle(Theme.textSecondary)
+                                        .padding(.horizontal, Theme.Spacing.xs)
+
+                                    VStack(spacing: 0) {
+                                        ForEach(Array(group.accounts.enumerated()), id: \.element.id) { index, account in
+                                            Button {
+                                                selectedAccountId = account.id
+                                                accountSearch = ""
+                                                showAccountPicker = false
+                                                Haptics.selection()
+                                            } label: {
+                                                accountPickerRow(account)
+                                            }
+                                            .buttonStyle(PressableStyle())
+                                            if index < group.accounts.count - 1 {
+                                                Divider()
+                                                    .padding(.leading, 60)
+                                                    .padding(.trailing, Theme.Spacing.m)
+                                            }
+                                        }
+                                    }
+                                    .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+                                    .cardStyle()
+                                }
+                            }
+                        }
+                    }
+                    .padding(.horizontal, Theme.Spacing.l)
+                    .padding(.top, Theme.Spacing.xs)
+                    .padding(.bottom, Theme.Spacing.xxl + Theme.Spacing.l)
+                }
+                .scrollDismissesKeyboard(.interactively)
+            }
+            .background { Theme.pageBackground.ignoresSafeArea() }
+            .toolbar(.hidden, for: .navigationBar)
+        }
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private func accountPickerRow(_ account: Account) -> some View {
+        let selected = selectedAccountId == account.id
+        return HStack(spacing: Theme.Spacing.m) {
+            BankMarkView(
+                bankId: account.bankId,
+                fallbackEmoji: account.iconEmoji,
+                fallbackColorHex: account.colorHex,
+                accountType: account.type,
+                size: 36
+            )
+            VStack(alignment: .leading, spacing: 2) {
+                Text(account.displayName)
+                    .font(selected ? Theme.Fonts.rowTitleStrong : Theme.Fonts.body)
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                if let sub = account.typeSubtitle {
+                    Text(sub)
+                        .font(Theme.Fonts.small)
+                        .foregroundStyle(Theme.textSecondary)
+                        .lineLimit(1)
+                }
+            }
+            Spacer(minLength: Theme.Spacing.s)
+            Text(balanceCaption(account))
+                .font(Theme.Fonts.small)
+                .monospacedDigit()
+                .foregroundStyle(Theme.textSecondary)
+                .lineLimit(1)
+            if selected {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(Theme.accent)
+            }
+        }
+        .padding(.horizontal, Theme.Spacing.m)
+        .frame(minHeight: 56)
+        .background(selected ? Theme.accentSoft : Color.clear)
+        .contentShape(Rectangle())
+    }
+
+    private var canSave: Bool {
+        guard effectiveAmountMinor > 0,
+              let accountId = selectedAccountId,
+              filteredAccounts.contains(where: { $0.id == accountId }) else { return false }
+        if selectedType == .transfer {
+            return counterAccountId != nil && counterAccountId != accountId
+        }
+        // 与 docs30 口径一致：金额 + 分类是支出的必填项；账户已自动带入首个可用账户。
+        guard let categoryId = selectedCategoryId,
+              filteredCategories.contains(where: { $0.id == categoryId }) else { return false }
+        return true
+    }
+
+    // MARK: - Body
+
+    /// 布局口径（1.0.527 起，用户真机连续两轮反馈后定稿）：
+    /// 顶栏 → 类型 → 金额卡（只放分类与金额）→ 常用组合 → 全部分类网格（不再分「常用 / 全部」，按使用频率动态排序，一行 5 个）
+    /// → 快捷日期 → 商家 / 备注 / 账户切换 / 细分类 / 报销（两行平铺，全部直接可见）
+    /// → 数字键盘 + 保存。
+    ///
+    /// 账户入口：1.0.524 的横滑 chips 被真机反馈「第三颗被截、抢分类注意力」；
+    /// 1.0.526 把入口藏在金额卡分类名下方的小字里，用户仍觉得不明显。
+    /// 用户给了两个方案，最终选「备注区放账户按钮 + 点开完整列表」（Cookie 式）：
+    /// 3 行账户卡片会再吃掉约 150pt，把全展开的分类网格和数字键盘挤到很小；
+    /// 而账户有 11 个、常用 3–5 个，点开后的弹层本身按频率排序 + 搜索 + 分组，找冷门账户更快。
+    /// 页面里没有任何「先点开才能用」的折叠区。
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                entryHeader
+                typePicker
+
+                if editingTxn == nil, let detected = detectedPaymentDraft, detectedMatchedAccount == nil {
+                    detectedPaymentBanner(detected)
+                }
+
+                amountCard
+
+                if filteredAccounts.isEmpty {
+                    VStack(spacing: Theme.Spacing.s) {
+                        Label("当前账本还没有可用账户", systemImage: "wallet.bifold")
+                            .font(.subheadline)
+                        Button("先添加账户") { showAddAccount = true }
+                            .buttonStyle(.borderedProminent)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, Theme.Spacing.xl)
+                    Spacer(minLength: 0)
+                    bottomBar
+                } else if selectedType == .transfer {
+                    transferSection
+                    quickDateBar
+                    inputRow
+                    Spacer(minLength: 0)
+                    bottomBar
+                } else {
+                    if !activeTemplates.isEmpty { templateStrip }
+                    categoryScroll
+                    quickDateBar
+                    inputRow
+                    bottomBar
+                }
+            }
+            .background { Theme.pageBackground.ignoresSafeArea() }
+            .interactiveDismissDisabled(true)
+            .toolbar(.hidden, for: .navigationBar)
+            // 系统键盘弹出时给一个「完成」：收起键盘后自绘数字键盘自动回来。
+            .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("完成") { focusedField = nil }
+                        .fontWeight(.semibold)
+                }
+            }
+            .sheet(isPresented: $showAccountPicker) {
+                accountPickerSheet
+            }
+            .onChange(of: photoItem) { _, item in
+                guard let item else { return }
+                Task { await recognize(item) }
+            }
+            .onAppear(perform: prepareDefaults)
+            .sheet(isPresented: $showAddDetectedAccount, onDismiss: {
+                if let matched = detectedMatchedAccount {
+                    selectedAccountId = matched.id
+                }
+            }) {
+                if let detected = detectedPaymentDraft {
+                    AccountEditView(
+                        account: nil,
+                        prefillName: detected.suggestedAccountName,
+                        prefillBankId: detected.bankId,
+                        prefillCardTail: detected.cardTail ?? "",
+                        prefillType: detected.accountType
+                    )
+                }
+            }
+            .sheet(isPresented: $showAddAccount, onDismiss: prepareDefaults) {
+                AccountEditView(account: nil)
+            }
+            .alert("保存为常用组合", isPresented: $showSaveTemplate) {
+                TextField("名称，如 星巴克拿铁", text: $templateName)
+                Button("保存") { saveAsTemplate() }
+                Button("取消", role: .cancel) { templateName = "" }
+            } message: {
+                Text("会记住当前类型、金额、账户、分类、商家和备注，下次一键套用。")
+            }
+            .alert("保存失败", isPresented: Binding(
+                get: { saveError != nil },
+                set: { if !$0 { saveError = nil } }
+            )) {
+                Button("知道了", role: .cancel) {}
+            } message: {
+                Text(saveError ?? "请稍后重试。")
+            }
+            .onAppear { reloadUsage() }
+            .onChange(of: allTxns.count) { _, _ in reloadUsage() }
+        }
+    }
+
+    private func typeTitle(_ type: TxnType) -> String {
+        type.displayName
+    }
+
+    private func selectType(_ type: TxnType) {
+        guard selectedType != type else { return }
+        Haptics.selection()
+        selectedType = type
+    }
+
+    /// 自绘三段切换：与统计页口径切换共用同一套「浅底 + 选中卡片」语言，
+    /// 不用系统 segmented 的灰底，深色下更干净。
+    private var typePicker: some View {
+        HStack(spacing: 2) {
+            ForEach([TxnType.expense, .income, .transfer], id: \.self) { type in
+                let selected = selectedType == type
+                Button {
+                    selectType(type)
+                } label: {
+                    Text(typeTitle(type))
+                        .font(.system(size: 14, weight: selected ? .semibold : .regular))
+                        .foregroundStyle(selected ? Theme.accent : Theme.textSecondary)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 44)
+                        .background {
+                            if selected {
+                                RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                                    .fill(Theme.cardBackground)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .padding(3)
+        .background(Theme.subtleBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
+        .padding(.horizontal, Theme.Spacing.l)
+        .padding(.top, Theme.Spacing.xs)
+        .padding(.bottom, Theme.Spacing.xs)
+        .onChange(of: selectedType) { _, _ in
+            // 只在当前分类不适用新类型时才重置，套用「常用组合」时不会被覆盖
+            if !filteredCategories.contains(where: { $0.id == selectedCategoryId }) {
+                selectedCategoryId = filteredCategories.first?.id
+            }
+            if let current = selectedAccountId,
+               !filteredAccounts.contains(where: { $0.id == current }) {
+                selectedAccountId = filteredAccounts.first?.id
+            }
+            if selectedType == .transfer {
+                if counterAccountId == nil || counterAccountId == selectedAccountId {
+                    counterAccountId = transferTargets.first?.id
+                }
+            }
+            // 注意：不要在这里重置 isReimbursable。
+            // 用户可能只是去看一眼收入分类再切回来，勾选状态应该保留。
+        }
+        .onChange(of: selectedCategoryId) { _, _ in
+            // 换了一级分类，旧二级标签就不属于这一类了，直接摘掉；
+            // 否则会出现「外卖 · 水费」这种两个分类串在一起的名字。
+            if let previous = appliedSubcategory {
+                note = Self.removingSubcategory(previous, from: note)
+                appliedSubcategory = nil
+            }
+        }
+    }
+
+    /// 金额卡：分类 + 大金额同卡。账户入口移到下方「备注区」的账户按钮（见 accountSwitchButton），
+    /// 这里不再叠一行小字入口，卡片更干净、金额更突出。
+    private var amountCard: some View {
+        HStack(alignment: .center, spacing: Theme.Spacing.m) {
+            if selectedType == .transfer {
+                LedgerIconBadge(systemImage: "arrow.left.arrow.right", size: 44)
+            } else {
+                CategoryIconView(category: selectedCategory, size: 44)
+            }
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(selectedType == .transfer ? "转账" : (selectedCategory?.name ?? "选择分类"))
+                    .font(Theme.Fonts.cardTitle)
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                if selectedType == .transfer {
+                    Text(amountCardSubtitle)
+                        .font(Theme.Fonts.footnote)
+                        .foregroundStyle(Theme.textSecondary)
+                        .lineLimit(1)
+                }
+            }
+
+            Spacer(minLength: Theme.Spacing.s)
+
+            VStack(alignment: .trailing, spacing: 0) {
+                HStack(alignment: .firstTextBaseline, spacing: 2) {
+                    Text(Money.symbol)
+                        .font(.system(size: 17, weight: .medium))
+                        .foregroundStyle(Theme.textSecondary)
+                    Text(amountText)
+                        .font(.system(size: 34, weight: .bold))
+                        .foregroundStyle(.primary)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                        .contentTransition(.numericText())
+                }
+                if !expressionHint.isEmpty {
+                    Text(expressionHint)
+                        .font(Theme.Fonts.micro)
+                        .foregroundStyle(Theme.accent)
+                        .monospacedDigit()
+                } else if let ocrHint {
+                    Label(ocrHint, systemImage: "sparkles")
+                        .font(Theme.Fonts.micro)
+                        .foregroundStyle(Theme.warning)
+                        .lineLimit(1)
+                }
+            }
+        }
+        .padding(.horizontal, Theme.Spacing.l)
+        .padding(.vertical, Theme.Spacing.m)
+        .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+                .strokeBorder(Theme.divider.opacity(0.8), lineWidth: 0.5)
+        )
+        .padding(.horizontal, Theme.Spacing.l)
+        .padding(.top, Theme.Spacing.s)
+        .contentTransition(.numericText())
+    }
+
+    private func detectedPaymentBanner(_ detected: DetectedPaymentMethod) -> some View {
+        HStack(spacing: Theme.Spacing.s) {
+            Image(systemName: "creditcard")
+                .foregroundStyle(Theme.warning)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("识别到付款方式：\(detected.displayName)")
+                    .font(.caption)
+                Text("账户里还没有这张卡，先添加账户或选择其他账户")
+                    .font(.caption2)
+                    .foregroundStyle(Theme.textSecondary)
+            }
+            Spacer()
+            Button("添加") {
+                showAddDetectedAccount = true
+            }
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(Theme.accent)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(Theme.accentSoft, in: Capsule())
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, Theme.Spacing.l)
+        .padding(.vertical, Theme.Spacing.s)
+        .background(Theme.subtleBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
+        .padding(.horizontal, Theme.Spacing.l)
+        .padding(.bottom, Theme.Spacing.xs)
+    }
+
+    /// 分类区：全部一级分类一次铺开，不再单独拆「常用」一行——既然都跟着同一块网格滑，
+    /// 单独一行只会让同一分类出现两次（用户 2026-12-23 反馈）。
+    /// 顺序由 `filteredCategories` 按使用频率动态决定：越常用越靠前，其余按种子顺序兜底。
+    private var categoryScroll: some View {
+        ScrollView(showsIndicators: false) {
+            LazyVGrid(columns: categoryColumns, alignment: .leading, spacing: Self.categoryGridSpacing) {
+                ForEach(filteredCategories, id: \.id) { category in
+                    categoryCell(category)
+                }
+            }
+            .padding(.horizontal, Theme.Spacing.l)
+            .padding(.top, Theme.Spacing.xs)
+            .padding(.bottom, Theme.Spacing.m)
+        }
+        .frame(maxHeight: .infinity)
+        // 拖着分类网格下滑时顺手收起系统键盘，不用去找键盘上的「完成」。
+        .scrollDismissesKeyboard(.interactively)
+        .background {
+            GeometryReader { geo in
+                Color.clear
+                    .onAppear { updateGridColumnWidth(containerWidth: geo.size.width) }
+                    .onChange(of: geo.size.width) { _, width in
+                        updateGridColumnWidth(containerWidth: width)
+                    }
+            }
+        }
+    }
+
+    /// 列宽与列数都由容器宽度算出来：常规 iPhone 每行 5 个，大屏保持 5 个、格子随之放大
+    private func updateGridColumnWidth(containerWidth: CGFloat) {
+        let columns = CategoryGridMetrics.columns(for: containerWidth)
+        if columns != gridColumns { gridColumns = columns }
+        guard let width = CategoryGridMetrics.columnWidth(
+            containerWidth: containerWidth,
+            horizontalInset: Theme.Spacing.l,
+            spacing: Self.categoryGridSpacing,
+            columns: columns
+        ) else { return }
+        guard abs(width - gridColumnWidth) > 0.5 else { return }
+        gridColumnWidth = width
+    }
+
+    /// 分类网格的行/列间距唯一来源：列宽计算与 LazyVGrid 必须用同一个值，
+    /// 否则第 5 列的右缘会被裁掉（审查报告 2026-12-24 指出的 8pt 溢出）。
+    private static let categoryGridSpacing: CGFloat = 6
+
+    private var categoryColumns: [GridItem] {
+        // 首帧还没量到宽度时先退回弹性列，避免 0 宽把网格压扁
+        guard gridColumnWidth > 1 else {
+            return Array(repeating: GridItem(.flexible(), spacing: Self.categoryGridSpacing), count: gridColumns)
+        }
+        return Array(repeating: GridItem(.fixed(gridColumnWidth), spacing: Self.categoryGridSpacing), count: gridColumns)
+    }
+
+    private func categoryCell(_ category: Category) -> some View {
+        let selected = selectedCategoryId == category.id
+        return Button {
+            selectedCategoryId = category.id
+            Haptics.selection()
+        } label: {
+            VStack(spacing: 5) {
+                CategoryIconView(category: category, size: 42)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: CategoryIconView.cornerRadius(for: 42), style: .continuous)
+                            .strokeBorder(selected ? Theme.accent : Color.clear, lineWidth: 2)
+                    )
+                Text(category.name)
+                    .font(selected ? Theme.Fonts.smallStrong : Theme.Fonts.small)
+                    .foregroundStyle(selected ? Theme.accent : Theme.textSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.82)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 66)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressableStyle())
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var transferSection: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+                accountGroup(title: "转出账户", accounts: filteredAccounts, selection: $selectedAccountId)
+                accountGroup(title: "转入账户", accounts: transferTargets, selection: $counterAccountId)
+            }
+            .padding(.horizontal, Theme.Spacing.l)
+            .padding(.vertical, Theme.Spacing.m)
+        }
+        .frame(maxHeight: .infinity)
+    }
+
+    private func accountGroup(title: String, accounts list: [Account], selection: Binding<UUID?>) -> some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+            Text(title)
+                .font(Theme.Fonts.footnote)
+                .foregroundStyle(Theme.textSecondary)
+            ChipFlowLayout(spacing: Theme.Spacing.s, lineSpacing: Theme.Spacing.xs) {
+                ForEach(list, id: \.id) { account in
+                    accountChip(account, selection: selection)
+                }
+            }
+        }
+    }
+
+    /// 账户 chip：仅转账页用来选「转出 / 转入」账户；普通记账的账户入口是备注区下方的 accountSwitchButton。
+    private func accountChip(_ account: Account, selection: Binding<UUID?>) -> some View {
+        let selected = selection.wrappedValue == account.id
+        return Button {
+            selection.wrappedValue = account.id
+            Haptics.selection()
+        } label: {
+            HStack(spacing: 6) {
+                BankMarkView(
+                    bankId: account.bankId,
+                    fallbackEmoji: account.iconEmoji,
+                    fallbackColorHex: account.colorHex,
+                    accountType: account.type,
+                    size: 18
+                )
+                Text(account.displayName)
+                    .font(.system(size: 13, weight: selected ? .semibold : .regular))
+                    .lineLimit(1)
+                if account.type.isLiability {
+                    Text("负债")
+                        .font(Theme.Fonts.micro)
+                        .foregroundStyle(selected ? .white.opacity(0.78) : Theme.textSecondary)
+                }
+            }
+            .padding(.horizontal, 12)
+            .frame(minHeight: 44)
+            .background(selected ? Theme.accentSolid : Theme.cardBackground, in: Capsule())
+            .overlay(
+                Capsule()
+                    .strokeBorder(selected ? Color.clear : Theme.divider, lineWidth: 0.6)
+            )
+            .foregroundStyle(selected ? .white : .primary)
+        }
+        .buttonStyle(PressableStyle())
+    }
+
+    /// 快捷日期独占一行；日期选择器留在右侧，随时可改具体某天。
+    private var quickDateBar: some View {
+        HStack(spacing: Theme.Spacing.s) {
+            quickDateChip("今天", daysAgo: 0)
+            quickDateChip("昨天", daysAgo: 1)
+            quickDateChip("前天", daysAgo: 2)
+            Spacer(minLength: 0)
+            DatePicker("日期", selection: $occurredAt, in: ...Date(), displayedComponents: .date)
+                .labelsHidden()
+                .datePickerStyle(.compact)
+                .frame(minHeight: 44)
+        }
+        .padding(.horizontal, Theme.Spacing.l)
+        .padding(.top, Theme.Spacing.xs)
+    }
+
+    /// 商家 / 备注 / 报销挤在一行；转账没有「对方」，只留备注。
+    /// 三个控件高度统一按 32pt（报销是不可输入按钮，但矮一截会显得没对齐）。
+    /// 二级细分类：一级不建父子分类，这里只把「二级名」写进备注前缀，
+    /// 既保留层次感（早餐/午餐/咖啡奶茶……），又不改动统计口径与数据结构。
+    private var subcategoryOptions: [String] {
+        guard selectedType == .expense, let name = selectedCategory?.name else { return [] }
+        return SeedData.subcategoryHints[name]?.map(\.name) ?? []
+    }
+
+    /// 当前备注里挂着的二级标签（只认当前一级分类下的），用来给标签按钮上色。
+    private var selectedSubcategoryHint: String? {
+        guard let name = selectedCategory?.name,
+              let options = SeedData.subcategoryHints[name] else { return nil }
+        return options.map(\.name).first { note == $0 || note.hasPrefix($0 + " · ") }
+    }
+
+    /// 商家 / 备注 / 账户 / 细分类 / 报销：始终平铺在日期条下方，不再收进折叠条（1.0.504 的折叠行被用户否定）。
+    /// 两行布局：
+    /// - 第一行：商家 / 对方 + 备注（两个等宽输入框，44pt 高）；
+    /// - 第二行：账户切换按钮（银行标 + 账户名 + 下拉箭头，点开按频率排序的完整列表）+ 细分类 + 报销。
+    /// 把账户从金额卡的小字挪到这里，是用户 2026-12-23 给的方案二（Cookie 式）：
+    /// 单行更整洁，也避免账户卡片/横滑条再次抢占分类区的注意力。
+    /// 聚焦输入框时底部自绘数字键盘自动让位给系统键盘（见 bottomBar / focusedField）。
+    private var inputRow: some View {
+        VStack(spacing: Theme.Spacing.xs) {
+            if selectedType == .transfer {
+                inputField("备注", text: $note, field: .note)
+            } else {
+                HStack(spacing: 8) {
+                    inputField("商家 / 对方", text: $payee, field: .payee)
+                    inputField("备注", text: $note, field: .note)
+                }
+                HStack(spacing: 8) {
+                    accountSwitchButton
+
+                    if !subcategoryOptions.isEmpty {
+                        subcategoryMenu
+                    }
+
+                    if selectedType == .expense {
+                        reimburseButton
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, Theme.Spacing.l)
+        .padding(.top, Theme.Spacing.xs)
+        .padding(.bottom, Theme.Spacing.xs)
+    }
+
+    /// 商家 / 备注输入框：统一 44pt 高、图标圆角、细描边，聚焦时主题色描边提示当前输入位置。
+    private func inputField(_ placeholder: String, text: Binding<String>, field: EntryField) -> some View {
+        let focused = focusedField == field
+        return TextField(placeholder, text: text)
+            .font(Theme.Fonts.callout)
+            .focused($focusedField, equals: field)
+            .submitLabel(.done)
+            .onSubmit { focusedField = nil }
+            .padding(.horizontal, 10)
+            .frame(height: 44)
+            .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous)
+                    .strokeBorder(focused ? Theme.accent.opacity(0.75) : Theme.divider, lineWidth: focused ? 1 : 0.5)
+            }
+    }
+
+    /// 账户余额文案：资产显示「余额 ¥x」，负债按欠款显示，避免「余额 ¥-1,200」这种别扭写法。
+    private func balanceCaption(_ account: Account) -> String {
+        let balance = account.cachedBalanceMinor
+        if account.type.isLiability {
+            return balance < 0 ? "欠款 \(Money.format(-balance))" : "余额 \(Money.format(balance))"
+        }
+        return "余额 \(Money.format(balance))"
+    }
+
+    /// 账户切换入口：独占一行（用户 2026-12-24：账户收起后再深化一步）。
+    /// 左侧银行标 + 账户名 + 余额，右侧下箭头提示可改；点按弹出「选择账户」列表。
+    /// 列表按使用频率排序（最常用的在最前）+ 搜索 + 按资产/负债分组；默认选中上次使用的账户（见 prepareDefaults）。
+    private var accountSwitchButton: some View {
+        let account = filteredAccounts.first { $0.id == selectedAccountId }
+        return Button {
+            Haptics.selection()
+            focusedField = nil
+            accountSearch = ""
+            showAccountPicker = true
+        } label: {
+            HStack(spacing: 8) {
+                if let account {
+                    BankMarkView(
+                        bankId: account.bankId,
+                        fallbackEmoji: account.iconEmoji,
+                        fallbackColorHex: account.colorHex,
+                        accountType: account.type,
+                        size: 26
+                    )
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(account.displayName)
+                            .font(Theme.Fonts.footnoteStrong)
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                        Text(balanceCaption(account))
+                            .font(Theme.Fonts.small)
+                            .monospacedDigit()
+                            .foregroundStyle(Theme.textSecondary)
+                            .lineLimit(1)
+                    }
+                } else {
+                    Image(systemName: "wallet.bifold")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(Theme.textSecondary)
+                    Text("选择账户")
+                        .font(Theme.Fonts.footnoteStrong)
+                        .foregroundStyle(Theme.textSecondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Theme.textTertiary)
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 48)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous)
+                    .strokeBorder(Theme.divider, lineWidth: 0.5)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressableStyle())
+        .accessibilityLabel("切换账户，当前 \(selectedAccountName)，\(account.map { balanceCaption($0) } ?? "")")
+    }
+
+    private var subcategoryMenu: some View {
+        Menu {
+            ForEach(subcategoryOptions, id: \.self) { option in
+                Button(option) { applySubcategory(option) }
+            }
+        } label: {
+            Image(systemName: "tag")
+                .font(.system(size: 14, weight: .medium))
+                .frame(width: 44, height: 44)
+                .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous)
+                        .strokeBorder(Theme.divider, lineWidth: 0.5)
+                }
+                .foregroundStyle(selectedSubcategoryHint == nil ? Theme.textSecondary : Theme.accent)
+        }
+        .accessibilityLabel("选择细分类")
+    }
+
+    private var reimburseButton: some View {
+        Button {
+            isReimbursable.toggle()
+            Haptics.selection()
+        } label: {
+            Text("报销")
+                .font(Theme.Fonts.footnoteStrong)
+                .padding(.horizontal, 12)
+                .frame(height: 44)
+                .background(
+                    isReimbursable ? Theme.accentSoft : Theme.cardBackground,
+                    in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous)
+                )
+                .overlay {
+                    RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous)
+                        .strokeBorder(isReimbursable ? Theme.accent.opacity(0.45) : Theme.divider, lineWidth: 0.5)
+                }
+                .foregroundStyle(isReimbursable ? Theme.accent : Theme.textSecondary)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("可报销")
+        .accessibilityAddTraits(isReimbursable ? .isSelected : [])
+        .accessibilityValue(isReimbursable ? "已开启" : "未开启")
+    }
+
+    /// 二级细分类是「单选」：再点一次取消，选别的就替换。
+    ///
+    /// 以前是纯前缀追加，连点几次会叠出「外卖 · 水费 · 午餐」这种互相矛盾的组合；
+    /// 现在先剥掉已有二级前缀（旧版本可能叠过好几层），再按「同一个 = 取消、不同 = 替换」处理。
+    private func applySubcategory(_ name: String) {
+        Haptics.selection()
+        let wasSelected = appliedSubcategory == name
+        note = Self.applyingSubcategory(name, to: note, previous: appliedSubcategory)
+        appliedSubcategory = wasSelected ? nil : name
+    }
+
+    static func applyingSubcategory(_ next: String, to raw: String, previous: String?) -> String {
+        EntryInputRules.applyingSubcategory(next, to: raw, previous: previous)
+    }
+
+    static func removingSubcategory(_ name: String, from raw: String) -> String {
+        EntryInputRules.removingSubcategory(name, from: raw)
+    }
+
+    static func removingKnownSubcategoryPrefixes(from raw: String) -> String {
+        EntryInputRules.removingKnownSubcategoryPrefixes(from: raw)
+    }
+    /// 快捷日期：今天 / 昨天 / 前天
+    private func quickDateChip(_ title: String, daysAgo: Int) -> some View {
+        let target = quickDate(daysAgo)
+        let selected = AppCalendar.isSameDay(occurredAt, target)
+        return Button {
+            occurredAt = target
+            Haptics.selection()
+        } label: {
+            Text(title)
+                .font(.system(size: 13, weight: selected ? .semibold : .medium))
+                .lineLimit(1)
+                // 不换行：.xxxLarge 下日期选择器变宽会把三颗 chip 挤成竖排单字。
+                .fixedSize(horizontal: true, vertical: false)
+                // 仅大字号收窄水平内边距，把宽度让给系统 DatePicker；默认 / 小中字号保持 14pt 原有观感。
+                .padding(.horizontal, dynamicTypeSize >= .xxLarge ? 6 : 14)
+                .frame(minHeight: 44)
+                .background(selected ? Theme.accentSolid : Theme.cardBackground, in: Capsule())
+                .overlay {
+                    Capsule().strokeBorder(selected ? Color.clear : Theme.divider, lineWidth: 0.6)
+                }
+                .foregroundStyle(selected ? .white : Color.primary.opacity(0.72))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func quickDate(_ daysAgo: Int) -> Date {
+        AppCalendar.gregorian.date(byAdding: .day, value: -daysAgo, to: Date()) ?? Date()
+    }
+
+    private var bottomBar: some View {
+        VStack(spacing: Theme.Spacing.s) {
+            // 正在用系统键盘写商家/备注时先把自绘数字键盘收起来，两层键盘不叠在一起；
+            // 收起系统键盘（点「完成」、回车或拖分类网格）后自绘键盘自动回来。
+            if focusedField == nil {
+                EntryKeypad(
+                    onDigit: { appendKey($0) },
+                    onDot: { appendKey(".") },
+                    onBackspace: { appendKey("⌫") },
+                    onClear: { appendKey("C") },
+                    onOperator: { pushOperator($0) },
+                    onEquals: { resolveTotal() }
+                )
+            }
+            Button(action: save) {
+                Text(canSave ? "保存 \(Money.format(effectiveAmountMinor))" : "输入金额后保存")
+                    .font(.system(size: 16, weight: .semibold))
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: 50)
+                    .background(canSave ? Theme.accentSolid : Theme.subtleBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+                    .foregroundStyle(canSave ? .white : Theme.textTertiary)
+                    .primaryActionLip(enabled: canSave)
+            }
+            .buttonStyle(PressableStyle())
+            .disabled(!canSave)
+            .accessibilityLabel(canSave ? "保存 \(Money.format(effectiveAmountMinor))" : "输入金额后保存")
+            .padding(.horizontal, Theme.Spacing.l)
+        }
+        .padding(.top, Theme.Spacing.xs)
+        .padding(.bottom, Theme.Spacing.l)
+        // 键盘区只铺页面底色，不再画顶部分隔线：
+        // 那条 0.5pt 的线紧贴备注栏，看着像输入框被切断（1.0.301 用户反馈）。
+        .background(Theme.pageBackground.ignoresSafeArea(edges: .bottom))
+    }
+
+    // MARK: - 常用组合
+
+    private var activeTemplates: [QuickTemplate] {
+        templates
+            .filter { $0.deletedAt == nil && bookMatches($0.bookId) }
+            .sorted { $0.sortOrder < $1.sortOrder }
+    }
+
+    private var templateStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: Theme.Spacing.s) {
+                ForEach(activeTemplates, id: \.id) { template in
+                    Button {
+                        applyTemplate(template)
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "bolt.fill")
+                                .font(.system(size: 11, weight: .semibold))
+                            Text(template.name)
+                                .font(Theme.Fonts.small)
+                                .lineLimit(1)
+                            if let amount = template.amountMinor, amount > 0 {
+                                Text(Money.format(amount))
+                                    .font(Theme.Fonts.smallStrong)
+                                    .monospacedDigit()
+                            }
+                        }
+                        .padding(.horizontal, Theme.Spacing.m)
+                        .padding(.vertical, 6)
+                        .background(Theme.accentSoft, in: Capsule())
+                        .foregroundStyle(Theme.accent)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, Theme.Spacing.l)
+        }
+        .padding(.top, Theme.Spacing.xs)
+    }
+
+    private func applyTemplate(_ template: QuickTemplate) {
+        guard let selection = QuickTemplateService.selection(from: template, accounts: accounts, categories: categories) else { return }
+
+        selectedType = selection.type
+        if let amount = selection.amountMinor {
+            amountText = Money.rawText(amount)
+        }
+        if let accountId = selection.accountId,
+           filteredAccounts.contains(where: { $0.id == accountId }) {
+            selectedAccountId = accountId
+        }
+        if selection.type == .transfer {
+            if counterAccountId == nil || counterAccountId == selectedAccountId {
+                counterAccountId = transferTargets.first?.id
+            }
+        } else if let categoryId = selection.categoryId,
+                  filteredCategories.contains(where: { $0.id == categoryId }) {
+            selectedCategoryId = categoryId
+        }
+        payee = selection.payee ?? ""
+        note = selection.note ?? ""
+        focusedField = nil
+        Haptics.selection()
+    }
+
+    private func defaultTemplateName() -> String {
+        var parts: [String] = []
+        if let category = filteredCategories.first(where: { $0.id == selectedCategoryId }) {
+            parts.append(category.name)
+        } else if selectedType == .transfer {
+            parts.append("转账")
+        }
+        if !payee.isEmpty { parts.append(payee) }
+        if parts.isEmpty, let account = filteredAccounts.first(where: { $0.id == selectedAccountId }) {
+            parts.append(account.name)
+        }
+        return parts.isEmpty ? "常用组合" : parts.joined(separator: " · ")
+    }
+
+    private func saveAsTemplate() {
+        let trimmed = templateName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = trimmed.isEmpty ? defaultTemplateName() : trimmed
+        let nextOrder = ((templates.map { $0.sortOrder }.max()) ?? 0) + 1
+        let template = QuickTemplate(
+            bookId: currentBookId ?? books.first?.id ?? UUID(),
+            name: name,
+            type: selectedType,
+            amountMinor: amountMinor > 0 ? amountMinor : nil,
+            accountId: selectedAccountId,
+            categoryId: selectedType == .transfer ? nil : selectedCategoryId,
+            payee: payee.isEmpty ? nil : payee,
+            note: note.isEmpty ? nil : note,
+            sortOrder: nextOrder
+        )
+        context.insert(template)
+        PersistenceGuard.save(context, "保存记账改动")
+        Haptics.success()
+        templateName = ""
+    }
+
+    // MARK: - 逻辑
+
+    private func prepareDefaults() {
+        if selectedAccountId == nil, let detected = detectedMatchedAccount {
+            selectedAccountId = detected.id
+        }
+        if selectedAccountId == nil {
+            // 优先复用上次用的账户，其次第一个
+            if let raw = UserDefaults.standard.string(forKey: Self.lastAccountKey),
+               let lastId = UUID(uuidString: raw),
+               filteredAccounts.contains(where: { $0.id == lastId }) {
+                selectedAccountId = lastId
+            } else {
+                selectedAccountId = filteredAccounts.first?.id
+            }
+        }
+        if let current = selectedAccountId, !filteredAccounts.contains(where: { $0.id == current }) {
+            selectedAccountId = filteredAccounts.first?.id
+        }
+        if selectedCategoryId == nil && selectedType != .transfer {
+            // 优先复用上次记账用过的分类
+            if let raw = UserDefaults.standard.string(forKey: Self.lastCategoryKey),
+               let lastId = UUID(uuidString: raw),
+               filteredCategories.contains(where: { $0.id == lastId }) {
+                selectedCategoryId = lastId
+            } else {
+                selectedCategoryId = filteredCategories.first?.id
+            }
+        }
+        if selectedType == .transfer && counterAccountId == nil {
+            counterAccountId = transferTargets.first?.id
+        }
+    }
+
+    private static let lastCategoryKey = "entry.lastCategoryId"
+    private static let lastAccountKey = "entry.lastAccountId"
+
+    private func appendKey(_ key: String) {
+        if key == "C" {
+            amountText = "0"
+            accumMinor = nil
+            pendingOp = nil
+            expressionHint = ""
+            Haptics.warning()
+            return
+        }
+        if key == "⌫" {
+            amountText = String(amountText.dropLast())
+            if amountText.isEmpty { amountText = "0" }
+            return
+        }
+        if key == "." {
+            if amountText.contains(".") { return }
+            amountText += "."
+            return
+        }
+        if amountText == "0" {
+            amountText = key
+        } else {
+            amountText += key
+        }
+        Haptics.tap()
+    }
+
+    // MARK: - 简易计算器（加减）
+
+    /// 点「+ / −」：先把当前输入并入累积值，再等下一个数字。
+    private func pushOperator(_ op: String) {
+        let value = amountMinor
+        let acc: Int64
+        if let existing = accumMinor, let pending = pendingOp {
+            acc = EntryInputRules.applyOperation(pending, acc: existing, value: value)
+        } else {
+            acc = value
+        }
+        accumMinor = acc
+        pendingOp = op
+        amountText = "0"
+        expressionHint = "\(Money.format(acc)) \(op == "+" ? "+" : "−")"
+        Haptics.tap()
+    }
+
+    /// 点「=」：结算成最终金额写回输入框。
+    private func resolveTotal() {
+        guard let acc = accumMinor, let op = pendingOp else {
+            expressionHint = ""
+            return
+        }
+        let total = EntryInputRules.applyOperation(op, acc: acc, value: amountMinor)
+        accumMinor = nil
+        pendingOp = nil
+        amountText = Money.rawText(total)
+        expressionHint = ""
+        Haptics.success()
+    }
+
+    private func save() {
+        if pendingOp != nil { resolveTotal() }
+        guard canSave, let accountId = selectedAccountId else { return }
+        let bookId = currentBookId ?? books.first?.id ?? UUID()
+        let previousCreditAccountId = editingTxn?.type == .transfer ? editingTxn?.counterAccountId : nil
+        let editSnapshot = editingTxn.map { TxnEditSnapshot(txn: $0) }
+        let previousCounterAccountId = editingTxn?.counterAccountId
+
+        let txn: Txn
+        if let editingTxn {
+            editingTxn.type = selectedType
+            editingTxn.amountMinor = effectiveAmountMinor
+            editingTxn.accountId = accountId
+            editingTxn.counterAccountId = selectedType == .transfer ? counterAccountId : nil
+            editingTxn.categoryId = selectedType == .transfer ? nil : selectedCategoryId
+            editingTxn.note = note.isEmpty ? nil : note
+            editingTxn.payee = payee.isEmpty ? nil : payee
+            editingTxn.occurredAt = occurredAt
+            applyReimbursable(to: editingTxn, bookId: bookId)
+            editingTxn.updatedAt = Date()
+            txn = editingTxn
+        } else {
+            let newTxn = Txn(
+                bookId: bookId,
+                type: selectedType,
+                amountMinor: effectiveAmountMinor,
+                accountId: accountId,
+                occurredAt: occurredAt,
+                categoryId: selectedType == .transfer ? nil : selectedCategoryId,
+                counterAccountId: selectedType == .transfer ? counterAccountId : nil,
+                payee: payee.isEmpty ? nil : payee,
+                note: note.isEmpty ? nil : note
+            )
+            context.insert(newTxn)
+            applyReimbursable(to: newTxn, bookId: bookId)
+            txn = newTxn
+        }
+
+        var impactedCreditAccounts: Set<UUID> = []
+        if let previousCreditAccountId { impactedCreditAccounts.insert(previousCreditAccountId) }
+        if selectedType == .transfer, let targetId = counterAccountId { impactedCreditAccounts.insert(targetId) }
+        let effectiveTxns = allTxns.filter { $0.id != txn.id } + [txn]
+        for targetId in impactedCreditAccounts {
+            guard let card = accounts.first(where: { $0.id == targetId }), card.type.isCreditLike else { continue }
+            StatementSettlementService.rebuild(
+                accountId: targetId,
+                transactions: effectiveTxns,
+                statements: statements
+            )
+        }
+
+        guard PersistenceGuard.save(context, "保存记账改动") else {
+            saveError = "保存失败，已撤销本次改动"
+            return
+        }
+        refreshBalances()
+
+        Haptics.success()
+        if let categoryId = selectedCategoryId {
+            UserDefaults.standard.set(categoryId.uuidString, forKey: Self.lastCategoryKey)
+        }
+        UserDefaults.standard.set(accountId.uuidString, forKey: Self.lastAccountKey)
+
+        let categoryName = filteredCategories.first { $0.id == selectedCategoryId }?.name ?? "已记录"
+        onSaved?("\(categoryName) \(Money.format(amountMinor))")
+        if let editSnapshot, let edited = editingTxn {
+            let newCounterAccountId = edited.counterAccountId
+            UndoCenter.shared.offer(message: "已修改这笔") { [context] in
+                editSnapshot.apply(to: edited)
+                guard let all = BalanceService.fetchAllTransactions(context) else { return }
+                let fetchedAccounts = (try? context.fetch(FetchDescriptor<Account>())) ?? []
+                BalanceService.refreshAll(accounts: fetchedAccounts, transactions: all)
+                let creditIds = Set([previousCounterAccountId, newCounterAccountId].compactMap { $0 })
+                guard !creditIds.isEmpty else { return }
+                let fetchedStatements = (try? context.fetch(FetchDescriptor<Statement>())) ?? []
+                for targetId in creditIds {
+                    guard let card = fetchedAccounts.first(where: { $0.id == targetId }), card.type.isCreditLike else { continue }
+                    StatementSettlementService.rebuild(accountId: targetId, transactions: all, statements: fetchedStatements)
+                }
+                PersistenceGuard.save(context, "撤销修改流水")
+            }
+        } else {
+            onSavedTxn?(txn)
+        }
+
+        // 连续记账：新建流水时留在本页，保留分类/账户/时间，只清金额与文字。
+        if keepGoingAfterSave, editingTxn == nil, selectedType != .transfer {
+            resetForNextEntry()
+            return
+        }
+        dismiss()
+    }
+
+    /// 连续记账时把「这一笔」的量清掉，其余选择保持不动。
+    private func resetForNextEntry() {
+        amountText = "0"
+        accumMinor = nil
+        pendingOp = nil
+        expressionHint = ""
+        note = ""
+        payee = ""
+        appliedSubcategory = nil
+        isReimbursable = false
+        occurredAt = Date()
+        Haptics.success()
+    }
+
+    /// 勾了「可报销」就挂到当月草稿报销单，没有就新建
+    private func applyReimbursable(to txn: Txn, bookId: UUID) {
+        guard selectedType == .expense, isReimbursable else {
+            txn.isReimbursable = false
+            txn.claimId = nil
+            return
+        }
+        txn.isReimbursable = true
+        if txn.claimId == nil {
+            txn.claimId = draftClaimId(bookId: bookId)
+        }
+    }
+
+    private func draftClaimId(bookId: UUID) -> UUID {
+        let monthKey = AppCalendar.monthKey(occurredAt)
+        if let existing = claims.first(where: {
+            $0.deletedAt == nil && $0.bookId == bookId
+                && $0.status == .draft && $0.periodMonth == monthKey
+        }) {
+            return existing.id
+        }
+        let claim = Claim(bookId: bookId, title: "\(monthKey) 报销", periodMonth: monthKey)
+        context.insert(claim)
+        return claim.id
+    }
+
+    private func refreshBalances() {
+        let all: [Txn]
+        do {
+            all = try context.fetch(FetchDescriptor<Txn>())
+        } catch {
+            // 读不出流水时绝不能按空库重算再落盘：那会把所有账户余额清零（D19/H11）。
+            // 宁可这次不重算，下次打开 App 的启动校准会补上。
+            saveError = "余额暂未重算：读取流水失败，下次打开会自动修正"
+            return
+        }
+        BalanceService.refreshAll(accounts: accounts, transactions: all)
+        PersistenceGuard.save(context, "保存记账改动")
+    }
+
+    // MARK: - 截图识别
+
+    private func recognize(_ item: PhotosPickerItem) async {
+        isRecognizing = true
+        ocrHint = nil
+        defer {
+            isRecognizing = false
+            photoItem = nil
+        }
+
+        guard let data = try? await item.loadTransferable(type: Data.self),
+              let image = UIImage(data: data) else {
+            ocrHint = "读取图片失败"
+            return
+        }
+
+        let lines: [OCRLine] = await withCheckedContinuation { continuation in
+            OCRService.recognize(image) { continuation.resume(returning: $0) }
+        }
+
+        let parsed = ScreenshotParser.parse(lines: lines)
+        if let amount = parsed.amountMinor {
+            amountText = Money.rawText(amount)
+        }
+        if let parsedPayee = parsed.payee, payee.isEmpty {
+            payee = parsedPayee
+        }
+
+        if parsed.amountMinor == nil {
+            ocrHint = "没识别出金额，请手动输入"
+        } else if parsed.confidence < 0.6 {
+            ocrHint = "识别置信度较低，请核对金额"
+        } else {
+            ocrHint = "已识别：\(Money.format(parsed.amountMinor ?? 0))"
+            Haptics.success()
+        }
+    }
+}

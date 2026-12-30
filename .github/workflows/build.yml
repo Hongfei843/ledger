@@ -1,0 +1,295 @@
+name: Build unsigned IPA
+
+# 用法：Actions 页面 → 左侧 "Build unsigned IPA" → Run workflow。
+# 产物：该次运行页面底部 Artifacts → Ledger-unsigned-ipa（解压即 .ipa）
+# 说明：产出的是「未签名」IPA，需要你在本地用 Sideloadly / SideStore 重签后安装。
+#
+# 工程由 project.yml + XcodeGen 生成（不手写 .xcodeproj，避免格式错误）。
+#
+# 2026-11 起只在 workflow_dispatch 触发：push 不再自动跑，避免每次推送产生两份排队。
+# macOS 托管 runner 容量紧张时，job 会排队约 15 分钟后在 0 步执行的情况下被 cancelled，
+# 这不是编译失败：用 .gh/retry-ci.ps1 自动重放，或换 runner 标签（inputs.runner）。
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: "Runner 标签：macos-26（arm64，2026-12-29 run573 实测 16s 单测 + 58s UI 且稳定，默认）/ macos-15-intel（Intel 池，容量紧张时排队取消）/ macos-15 / xcode-27-arm64。别写 macos-15-arm64 这类镜像目录名"
+        required: false
+        default: macos-26
+        type: string
+      version:
+        description: "可选：覆盖 MARKETING_VERSION（例如 1.1.0）。留空则用 1.0.<run_number>（日常开发版）"
+        required: false
+        type: string
+
+jobs:
+  build:
+    # 标准 macOS 托管 runner 的合法标签（见 actions/runner-images README）：
+    #   macos-26        = macOS 26 arm64（= macos-latest；2026-12-29 run573 实测稳定且显著快，设为默认）
+    #   macos-15-intel  = macOS 15 x64（Intel 池；2026-12 后期容量紧张，常排队 15 分钟 0 步取消）
+    #   macos-15        = macOS 15 arm64（2026-11 容量长期紧张，经常排队后被取消）
+    #   xcode-27-arm64  = macOS 27 + Xcode 27 预览
+    # 不要用 macos-15-arm64 / macos-26-arm64 —— 那是镜像目录名，标签不存在，job 会永远排队。
+    runs-on: ${{ inputs.runner }}
+    # 2026-12-27：慢 runner 上 install XcodeGen 8–9 分钟 + 单测 15–17 分钟 + 截图 9 分钟，
+    # 原 40 分钟在 run 546 只差最后两步被截断；现在再加真导航 UI smoke（3–10 分钟），给到 75 分钟。
+    timeout-minutes: 75
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # H13 兜底：源码/测试里出现真实账单特征就直接判红，不让账单原文进入构建产物。
+      # 精确的真实值黑名单只在本机（D:\开发\.gh\deny-real-data.txt，由 _push_now.ps1 拦截），
+      # 仓库里这份脚本只做结构特征判断，因此可以安全入库。
+      - name: Guard against real statement data in sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/guard-real-data.sh
+
+      - name: Show runner info
+        shell: bash
+        run: |
+          uname -m
+          sw_vers
+          echo "runner=${{ inputs.runner }}"
+
+      - name: Select newest Xcode
+        shell: bash
+        run: |
+          set -euo pipefail
+          LATEST=$(ls -d /Applications/Xcode_*.app 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -n "${LATEST:-}" ]; then
+            echo "使用 $LATEST"
+            sudo xcode-select -s "$LATEST"
+          fi
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i iphoneos || true
+
+      - name: Install XcodeGen
+        shell: bash
+        run: |
+          set -euo pipefail
+          if command -v xcodegen >/dev/null 2>&1; then
+            xcodegen --version
+          else
+            brew install xcodegen
+          fi
+
+      - name: Generate Xcode project
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodegen generate --spec project.yml
+          ls -la
+          ls -la Ledger.xcodeproj || true
+
+      - name: Build unsigned IPA
+        shell: bash
+        env:
+          # 每次构建版本号递增，避免装机后分不清是哪一版
+          # 留空 = 日常开发版 1.0.<run_number>；发正式版时 dispatch 里传 version=1.1.0 即可，构建号仍是 run_number。
+          MARKETING_VERSION: "${{ inputs.version || format('1.0.{0}', github.run_number) }}"
+          CURRENT_PROJECT_VERSION: "${{ github.run_number }}"
+        run: |
+          set -euo pipefail
+          chmod +x scripts/build-ipa.sh
+          bash scripts/build-ipa.sh
+
+      # 真正跑一遍单测：金额与摊销算错比编译不过更可怕
+      # 测试正常 90–190 秒；给 15 分钟上限（2026-12 从 25 收紧）：挂起时快速失败，而不是让 job 白占半小时。
+      - name: Run unit tests
+        timeout-minutes: 25
+        shell: bash
+        run: |
+          set -euo pipefail
+          # 取 iOS 18+ 的可用 iPhone；deployment target 是 18.0，旧 runtime 会导致假失败。
+          DEVICE_ID=$(python3 - <<'PY'
+          import json, subprocess
+          data = json.loads(subprocess.check_output(['xcrun', 'simctl', 'list', 'devices', 'available', '-j']))
+          candidates = []
+          for runtime, devices in data.get('devices', {}).items():
+              if 'iOS-' not in runtime:
+                  continue
+              tail = runtime.rsplit('iOS-', 1)[1]
+              nums = [int(x) for x in tail.split('-') if x.isdigit()]
+              major = nums[0] if nums else 0
+              if major < 18:
+                  continue
+              for device in devices:
+                  if device.get('isAvailable') and device.get('name', '').startswith('iPhone'):
+                      candidates.append((major, device['name'], device['udid']))
+          if not candidates:
+              raise SystemExit('ERROR: 没有可用的 iOS 18+ iPhone 模拟器')
+          candidates.sort(key=lambda x: (-x[0], x[1]))
+          print(candidates[0][2])
+          PY
+          )
+          test -n "$DEVICE_ID" || { echo "ERROR: 未取得模拟器 ID"; exit 1; }
+          echo "使用模拟器: $DEVICE_ID"
+          # 说明：2026-12 试过先 simctl boot + bootstatus，结果 bootstatus 在 runner 上整段挂死（436 超时），
+          # 已回退。模拟器起不来时维持原策略：测试步 15 分钟超时 + 重跑一次（433 就是这么过的）。
+          xcodebuild test \
+            -project Ledger.xcodeproj \
+            -scheme Ledger \
+            -destination "id=$DEVICE_ID" \
+            -derivedDataPath build-tests \
+            -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 120 \
+            -maximum-test-execution-time-allowance 300 \
+            -skip-testing:LedgerTests/ScreenshotRendererTests \
+            -skip-testing:LedgerUITests \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+
+      # 真导航 smoke：现有单测与 ScreenshotRendererTests 都不经过 LedgerApp 场景/真实 NavigationStack。
+      # 三条只读路径：首次引导→首页→全部流水→返回；首页 FAB→记一笔→取消；底栏设置→常用组合。
+      - name: Run UI smoke tests
+        # 2026-12-28：macOS hosted runner 偶发 XCTest launch-progress / terminate 超时（非产品回归），
+        # 允许在重置模拟器后重试一次；断言仍是“3 条 UI smoke 必须全绿”，两次都失败才判红。
+        timeout-minutes: 24
+        shell: bash
+        run: |
+          set -euo pipefail
+          DEVICE_ID=$(python3 - <<'PY'
+          import json, subprocess
+          data = json.loads(subprocess.check_output(['xcrun', 'simctl', 'list', 'devices', 'available', '-j']))
+          candidates = []
+          for runtime, devices in data.get('devices', {}).items():
+              if 'iOS-' not in runtime:
+                  continue
+              tail = runtime.rsplit('iOS-', 1)[1]
+              nums = [int(x) for x in tail.split('-') if x.isdigit()]
+              major = nums[0] if nums else 0
+              if major < 18:
+                  continue
+              for device in devices:
+                  if device.get('isAvailable') and device.get('name', '').startswith('iPhone'):
+                      candidates.append((major, device['name'], device['udid']))
+          if not candidates:
+              raise SystemExit('ERROR: 没有可用的 iOS 18+ iPhone 模拟器')
+          candidates.sort(key=lambda x: (-x[0], x[1]))
+          print(candidates[0][2])
+          PY
+          )
+          test -n "$DEVICE_ID" || { echo "ERROR: 未取得模拟器 ID"; exit 1; }
+          echo "使用模拟器: $DEVICE_ID"
+          rm -rf build-tests-ui && mkdir -p build-tests-ui
+          run_ui_smoke() {
+            xcrun simctl boot "$DEVICE_ID" 2>/dev/null || true
+            xcrun simctl terminate "$DEVICE_ID" com.example.ledger 2>/dev/null || true
+            xcrun simctl uninstall "$DEVICE_ID" com.example.ledger 2>/dev/null || true
+            xcodebuild test \
+              -project Ledger.xcodeproj \
+              -scheme Ledger \
+              -destination "id=$DEVICE_ID" \
+              -derivedDataPath build-tests \
+              -only-testing:LedgerUITests/SmokeUITests \
+              -parallel-testing-enabled NO \
+              -test-timeouts-enabled YES \
+              -default-test-execution-time-allowance 180 \
+              -maximum-test-execution-time-allowance 420 \
+              -resultBundlePath build-tests-ui/LedgerUITests.xcresult \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY=""
+          }
+          if ! run_ui_smoke; then
+            echo "UI smoke 首次失败，重置模拟器后重试一次（仍须 3/3 全绿）"
+            xcrun simctl shutdown "$DEVICE_ID" 2>/dev/null || true
+            xcrun simctl boot "$DEVICE_ID" 2>/dev/null || true
+            sleep 5
+            run_ui_smoke
+          fi
+
+      - name: Upload UI test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-test-results
+          path: build-tests-ui/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      # 截图渲染是「尽力而为」：模拟器上 UIHostingController + drawHierarchy 偶发永久阻塞
+      # （275/277/285/290/291/294 都是它），不能让它拖垮产品单测。
+      # 所以主测试用 -skip-testing 排除它，这里单独再跑一遍，失败不判红。
+      - name: Render preview screenshots (best effort)
+        continue-on-error: true
+        timeout-minutes: 14
+        shell: bash
+        run: |
+          set -euo pipefail
+          DEVICE_ID=$(python3 - <<'PY'
+          import json, subprocess
+          data = json.loads(subprocess.check_output(['xcrun', 'simctl', 'list', 'devices', 'available', '-j']))
+          candidates = []
+          for runtime, devices in data.get('devices', {}).items():
+              if 'iOS-' not in runtime:
+                  continue
+              tail = runtime.rsplit('iOS-', 1)[1]
+              nums = [int(x) for x in tail.split('-') if x.isdigit()]
+              major = nums[0] if nums else 0
+              for device in devices:
+                  if device.get('isAvailable') and device.get('name', '').startswith('iPhone'):
+                      candidates.append((major, device['name'], device['udid']))
+          candidates.sort(key=lambda x: (-x[0], x[1]))
+          print(candidates[0][2])
+          PY
+          )
+          xcodebuild test \
+            -project Ledger.xcodeproj \
+            -scheme Ledger \
+            -destination "id=$DEVICE_ID" \
+            -derivedDataPath build-tests \
+            -only-testing:LedgerTests/ScreenshotRendererTests \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+      - name: Upload preview screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          # 单测里的 ScreenshotRendererTests 会把全部预览页（当前 62 张）渲染成 PNG 写到 preview-shots/，
+          # 这里上传成 artifact，供视觉迭代时下载肉眼检查；截图数量/重复校验见下一步。
+          name: preview-screenshots
+          path: preview-shots/
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Check screenshots for stale-frame duplicates
+        if: always()
+        shell: bash
+        run: |
+          set -uo pipefail
+          # 审查 2026-12-24：此前 continue-on-error + 末尾 exit 0，截图重复/数量不对也会绿。
+          # 现在把 check-screenshots 的退出码如实交出去（0=无重复；1=发现重复；2=目录或数量异常）。
+          if [ -d preview-shots ]; then
+            python3 scripts/check-screenshots.py preview-shots --expect 70
+            code=$?
+            echo "check-screenshots exit=${code}（0=无重复；1=发现重复；2=目录或数量异常）"
+            exit $code
+          else
+            echo "preview-shots/ 不存在（渲染步骤未产出截图）"
+            exit 2
+          fi
+
+      - name: Verify artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f dist/Ledger-unsigned.ipa
+          ls -lh dist/Ledger-unsigned.ipa
+          unzip -l dist/Ledger-unsigned.ipa | head -40
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          # 产物名带构建版本号，避免多次构建的 zip 在 Actions 页面里分不清先后
+          name: Ledger-${{ inputs.version || format('1.0.{0}', github.run_number) }}-unsigned-ipa
+          path: dist/Ledger-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 90
