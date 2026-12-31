@@ -273,7 +273,7 @@ struct YearOverviewView: View {
                         y: .value("支出", Double(bucket.expenseMinor) / 100)
                     )
                     .foregroundStyle(pickedMonth == month ? Theme.accent : Theme.accent.opacity(0.82))
-                    .cornerRadius(3)
+                    .cornerRadius(Theme.Radius.xs)
                 }
                 // 点柱子看这个月的数：年报的价值在「对比」，点一下比再翻一遍月报快。
                 .chartOverlay { proxy in

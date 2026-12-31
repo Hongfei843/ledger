@@ -10,8 +10,10 @@ struct SettingsView: View {
     @Query private var scheduleItems: [LoanScheduleItem]
     @Query private var recurringRules: [RecurringRule]
     @Query private var claims: [Claim]
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(CategoryIcon.styleKey) private var iconStyle: String = IconStyle.symbol.rawValue
     @AppStorage(Theme.accentHexKey) private var accentHex: String = Theme.defaultAccentHex
+    @AppStorage(Theme.skinIDKey) private var skinIDRaw: String = Theme.defaultSkin.rawValue
     @AppStorage(NotificationService.enabledKey) private var remindersEnabled = false
     @AppStorage("security.lockEnabled") private var lockEnabled = false
     @AppStorage(Haptics.enabledKey) private var hapticsEnabled = true
@@ -43,25 +45,26 @@ struct SettingsView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: Theme.Spacing.xl) {
                         brandRow
+                        skinSection
 
                         quietListSection("记账与预算") {
                             settingsRow("账本管理", systemImage: "books.vertical") { BookManageView() }
                             settingsRow("分类管理", systemImage: "square.grid.2x2") { CategoryManageView() }
                             settingsRow("常用组合", systemImage: "bolt") { QuickTemplateListView() }
                             settingsRow("周期记账", systemImage: "repeat") { RecurringListView() }
-                            settingsRow("预算", systemImage: "gauge.with.dots.needle.50percent") { BudgetView() }
+                            settingsRow("预算", systemImage: "gauge.with.dots.needle.50percent", showsSeparator: false) { BudgetView() }
                         }
 
                         quietListSection("导入与核对") {
                             settingsRow("截图记账", systemImage: "text.viewfinder") { ScreenshotGuideView() }
                             settingsRow("导入账单", systemImage: "square.and.arrow.down") { ImportView() }
-                            settingsRow("账单比对", systemImage: "checklist") { BillCompareView() }
+                            settingsRow("账单比对", systemImage: "checklist", showsSeparator: false) { BillCompareView() }
                         }
 
                         quietListSection("资产与计划") {
                             settingsRow("资金计划", systemImage: "calendar") { CashFlowPlanView() }
                             settingsRow("对账", systemImage: "checkmark.circle") { ReconciliationView() }
-                            settingsRow("借入借出", systemImage: "arrow.left.arrow.right") { DebtListView() }
+                            settingsRow("借入借出", systemImage: "arrow.left.arrow.right", showsSeparator: false) { DebtListView() }
                         }
 
                         dataSection
@@ -121,9 +124,89 @@ struct SettingsView: View {
         // 与卡片左缘同一条 16pt 页边距，不再额外右缩 4pt
     }
 
-    // MARK: - 紧凑网格分区
+    // MARK: - 多配色皮肤
 
-    /// Echo 式安静列表分区：标题 + 纸面卡片 + 行间 1px 分隔（docs41 §5.4）。
+    /// 2.0 多配色皮肤切换：皮肤换整套表面/描边/字体气质 token（不改布局骨架），并带入该皮肤推荐强调色；
+    /// 下方「主题色」色点仍可在任意皮肤内微调强调色。
+    private var skinSection: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+            Text("外观皮肤")
+                .font(Theme.Fonts.sectionLabel)
+                .foregroundStyle(Theme.textSecondary)
+            let currentSkin = ThemeSkin(rawValue: skinIDRaw) ?? Theme.defaultSkin
+            LazyVGrid(
+                columns: [GridItem(.flexible(), spacing: Theme.Spacing.m), GridItem(.flexible(), spacing: Theme.Spacing.m)],
+                spacing: Theme.Spacing.m
+            ) {
+                ForEach(ThemeSkin.allCases) { skin in
+                    let selected = currentSkin == skin
+                    Button {
+                        selectSkin(skin)
+                    } label: {
+                        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+                            HStack(spacing: Theme.Spacing.xs) {
+                                RoundedRectangle(cornerRadius: Theme.Radius.xs, style: .continuous)
+                                    .fill(Color(hex: skin.lightPalette.page))
+                                    .frame(width: 26, height: 26)
+                                    .overlay(RoundedRectangle(cornerRadius: Theme.Radius.xs).strokeBorder(Color(hex: skin.lightPalette.hairline), lineWidth: 0.5))
+                                RoundedRectangle(cornerRadius: Theme.Radius.xs, style: .continuous)
+                                    .fill(Color(hex: skin.lightPalette.card))
+                                    .frame(width: 26, height: 26)
+                                    .overlay(RoundedRectangle(cornerRadius: Theme.Radius.xs).strokeBorder(Color(hex: skin.lightPalette.hairline), lineWidth: 0.5))
+                                Circle()
+                                    .fill(Color(hexString: skin.defaultAccentHex))
+                                    .frame(width: 22, height: 22)
+                                Spacer(minLength: 0)
+                                if selected {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .font(.system(size: 16, weight: .semibold))
+                                        .foregroundStyle(Theme.accent)
+                                }
+                            }
+                            Text(skin.displayName)
+                                .font(Theme.Fonts.smallStrong)
+                                .foregroundStyle(selected ? Theme.accent : Color.primary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.85)
+                            Text(skin.subtitle)
+                                .font(Theme.Fonts.micro)
+                                .foregroundStyle(Theme.textSecondary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                        }
+                        .padding(Theme.Spacing.m)
+                        .frame(maxWidth: .infinity, minHeight: 92, alignment: .leading)
+                        .background(
+                            selected ? Theme.accentSoft : Theme.cardBackground,
+                            in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+                        )
+                        .overlay {
+                            RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+                                .strokeBorder(selected ? Theme.accent : Theme.hairline, lineWidth: selected ? 1.5 : 0.5)
+                                .allowsHitTesting(false)
+                        }
+                        .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+                    }
+                    .buttonStyle(PressableStyle())
+                    .accessibilityLabel("皮肤：\(skin.displayName)")
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                    .accessibilityIdentifier("settings.skin.\(skin.rawValue)")
+                }
+            }
+        }
+    }
+
+    private func selectSkin(_ skin: ThemeSkin) {
+        guard (ThemeSkin(rawValue: skinIDRaw) ?? Theme.defaultSkin) != skin else { return }
+        Haptics.selection()
+        withAnimation(Theme.Motion.resolved(Theme.Motion.springStandard, reduceMotion: reduceMotion)) {
+            skinIDRaw = skin.rawValue
+            accentHex = skin.defaultAccentHex
+        }
+    }
+
+    // MARK: - 安静列表分区（2.0：分隔线用显式 LedgerHairline，绝不放在 overlay 里用裸 Divider）
+
     private func quietListSection<Content: View>(
         _ title: String,
         @ViewBuilder content: () -> Content
@@ -143,35 +226,38 @@ struct SettingsView: View {
     private func settingsRow<Destination: View>(
         _ title: String,
         systemImage: String,
+        showsSeparator: Bool = true,
         @ViewBuilder destination: @escaping () -> Destination
     ) -> some View {
-        NavigationLink {
-            destination()
-                .hidesLedgerTabBarOnPush()
-        } label: {
-            HStack(spacing: Theme.Spacing.m) {
-                // 中性线性图标，颜色跟随次文字，不用彩色填充或 accent 平铺。
-                Image(systemName: systemImage)
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(Theme.textSecondary)
-                    .frame(width: 26)
-                Text(title)
-                    .font(Theme.Fonts.rowTitle)
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                Spacer(minLength: Theme.Spacing.s)
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Theme.textTertiary)
+        VStack(spacing: 0) {
+            NavigationLink {
+                destination()
+                    .hidesLedgerTabBarOnPush()
+            } label: {
+                HStack(spacing: Theme.Spacing.m) {
+                    Image(systemName: systemImage)
+                        .font(.system(size: 17, weight: .medium))
+                        .foregroundStyle(Theme.textSecondary)
+                        .frame(width: 26)
+                    Text(title)
+                        .font(Theme.Fonts.rowTitle)
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Spacer(minLength: Theme.Spacing.s)
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Theme.textTertiary)
+                }
+                .padding(.horizontal, Theme.Spacing.l)
+                .frame(minHeight: 54)
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, Theme.Spacing.l)
-            .frame(minHeight: 54)
-            .contentShape(Rectangle())
-            .overlay(alignment: .bottom) {
-                Divider().padding(.leading, Theme.Spacing.l + 26 + Theme.Spacing.m)
+            .buttonStyle(PressableStyle())
+
+            if showsSeparator {
+                LedgerHairline(leading: Theme.Spacing.l + 26 + Theme.Spacing.m)
             }
         }
-        .buttonStyle(PressableStyle())
     }
 
     // MARK: - 数据
@@ -187,12 +273,12 @@ struct SettingsView: View {
                     .padding(.horizontal, Theme.Spacing.l)
                     .padding(.top, Theme.Spacing.m)
                     .padding(.bottom, Theme.Spacing.s)
-                Divider().padding(.leading, Theme.Spacing.l)
+                LedgerHairline(leading: Theme.Spacing.l)
                 VStack(spacing: 0) {
                     settingsRow("数据健康", systemImage: "heart.text.square") { DataHealthView() }
                     settingsRow("导出分析包", systemImage: "square.and.arrow.up") { ExportView() }
                     settingsRow("备份与恢复", systemImage: "externaldrive") { BackupRestoreView() }
-                    settingsRow("回收站", systemImage: "trash") { TrashView() }
+                    settingsRow("回收站", systemImage: "trash", showsSeparator: false) { TrashView() }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -203,7 +289,7 @@ struct SettingsView: View {
     private var metricsRow: some View {
         HStack(spacing: Theme.Spacing.l) {
             settingsMetric(title: "有效流水", value: "\(liveTxns.count)", unit: "笔")
-            Divider().frame(height: 28)
+            LedgerHairline(axis: .vertical, length: 28)
             settingsMetric(title: "当前账户", value: "\(liveAccounts.count)", unit: "个")
         }
     }
@@ -243,7 +329,7 @@ struct SettingsView: View {
                 .frame(minHeight: 50)
                 .padding(.horizontal, Theme.Spacing.l)
 
-                Divider().padding(.leading, Theme.Spacing.l)
+                LedgerHairline(leading: Theme.Spacing.l)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text("主题色")
@@ -258,7 +344,7 @@ struct SettingsView: View {
                 .padding(.vertical, Theme.Spacing.s)
                 .padding(.horizontal, Theme.Spacing.l)
 
-                Divider().padding(.leading, Theme.Spacing.l)
+                LedgerHairline(leading: Theme.Spacing.l)
 
                 toggleRow("还款提醒", isOn: $remindersEnabled)
                     .onChange(of: remindersEnabled) { _, enabled in
@@ -280,12 +366,12 @@ struct SettingsView: View {
                         }
                     }
 
-                Divider().padding(.leading, Theme.Spacing.l)
+                LedgerHairline(leading: Theme.Spacing.l)
 
                 toggleRow("触感反馈", isOn: $hapticsEnabled)
                     .accessibilityHint("关闭后记账、保存、删除等操作不再震动")
 
-                Divider().padding(.leading, Theme.Spacing.l)
+                LedgerHairline(leading: Theme.Spacing.l)
 
                 toggleRow("面容 ID / 密码锁", isOn: $lockEnabled)
                     .onChange(of: lockEnabled) { _, enabled in
@@ -399,7 +485,7 @@ struct SettingsView: View {
 
             VStack(spacing: 0) {
                 aboutRow(title: "版本", value: appVersionText)
-                Divider().padding(.leading, Theme.Spacing.l)
+                LedgerHairline(leading: Theme.Spacing.l)
                 aboutRow(title: "数据存储", value: "仅本机，不上传")
             }
             .cardStyle()
@@ -428,26 +514,39 @@ struct SettingsView: View {
         let hex = String(format: "%06X", preset.hex)
         let selected = accentHex.uppercased() == hex
         return Button {
-            accentHex = hex
+            withAnimation(Theme.Motion.resolved(Theme.Motion.springStandard, reduceMotion: reduceMotion)) {
+                accentHex = hex
+            }
             Haptics.selection()
         } label: {
-            Circle()
-                .fill(Color(hex: preset.hex))
-                .frame(width: 26, height: 26)
-                .overlay(
-                    Circle().stroke(Color.primary.opacity(selected ? 0.55 : 0), lineWidth: 2)
-                )
-                .overlay(
+            ZStack {
+                Circle()
+                    .fill(Color(hex: preset.hex))
+                    .frame(width: 26, height: 26)
+                // 选中态在彩色点外再画一圈可见外环（原实现白勾画在浅色柠檬点上几乎看不见）
+                Circle()
+                    .strokeBorder(selected ? Theme.accent : Color.clear, lineWidth: 2)
+                    .frame(width: 32, height: 32)
+                if selected {
+                    Circle()
+                        .fill(Color(hex: preset.hex))
+                        .frame(width: 24, height: 24)
                     Image(systemName: "checkmark")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(.white)
-                        .opacity(selected ? 1 : 0)
-                )
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .contentShape(Rectangle())
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(contrastCheckmarkColor(on: preset.hex))
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(preset.name)
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private func contrastCheckmarkColor(on hex: UInt32) -> Color {
+        let ui = UIColor(hex: hex)
+        let white = UIColor.white
+        return ui.contrastRatio(against: white) >= 3.5 ? .white : Color(hex: 0x222624)
     }
 }

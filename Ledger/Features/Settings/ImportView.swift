@@ -184,6 +184,7 @@ struct ImportView: View {
                         Spacer()
                     }
                 }
+                .accessibilityIdentifier("import.chooseFile")
                 if let errorMessage {
                     Text(errorMessage)
                         .font(.caption)

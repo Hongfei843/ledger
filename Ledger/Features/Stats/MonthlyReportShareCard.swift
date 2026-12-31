@@ -35,7 +35,7 @@ struct MonthlyReportShareCard: View {
             }
 
             if !report.categories.isEmpty {
-                Divider()
+                LedgerHairline()
                 VStack(spacing: 10) {
                     ForEach(Array(report.categories.prefix(5))) { category in
                         HStack(spacing: 10) {

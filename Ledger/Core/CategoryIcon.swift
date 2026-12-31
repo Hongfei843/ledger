@@ -111,6 +111,13 @@ enum CategoryIcon {
         // v13 新增 / 改名的一级分类（水费 / 电费 / 燃气费 / 娱乐 上面已有映射）
         "服饰鞋包": "tshirt",
         "运动": "figure.run",
+        // 预留 v14 一级名称（M3 启用，提前登记避免落兜底 tag）
+        "交通出行": "tram",
+        "养车用车": "fuelpump",
+        "家用电器": "tv",
+        "美妆护肤": "sparkles",
+        "宽带网络": "wifi",
+        "服饰鞋包美妆": "tshirt",
         // 收入
         "工资": "banknote",
         "奖金": "trophy",
@@ -146,12 +153,13 @@ struct CategoryIconView: View {
     static func cornerRadius(for size: CGFloat) -> CGFloat { size * 0.28 }
 
     var body: some View {
+        // 2.0 D4：图标符号本身保留清爽分类识别色（布卡式小点缀），底衬从 20% 重色块降到 9% 极浅衬底，不再灰脏成一片。
         ZStack {
             RoundedRectangle(cornerRadius: Self.cornerRadius(for: size), style: .continuous)
-                .fill(tint.opacity(0.20))
+                .fill(tint.opacity(0.09))
             if styleRaw == IconStyle.symbol.rawValue {
                 Image(systemName: CategoryIcon.symbol(for: name))
-                    .font(.system(size: size * 0.44, weight: .semibold))
+                    .font(.system(size: size * 0.45, weight: .semibold))
                     .foregroundStyle(tint)
             } else {
                 Text(emoji)

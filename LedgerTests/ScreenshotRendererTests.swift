@@ -4,7 +4,7 @@ import SwiftData
 import UIKit
 @testable import Ledger
 
-/// CI 截图管线：在模拟器里把全部预览页（当前 29 页 + 2 张诊断页，light/dark 共 62 张）渲染成 PNG，
+/// CI 截图管线：在模拟器里把全部预览页（2.0 M1 起 39 个业务/专项页 + 2 个诊断页 = 41 页，light/dark 共 82 张）渲染成 PNG，
 /// 写到仓库根目录的 preview-shots/（由 workflow 上传为 artifact，供肉眼检查视觉迭代）。
 /// 任何单页渲染失败都不应让测试套件崩掉——记入 manifest，只有「全部失败」才 XCTFail。
 final class ScreenshotRendererTests: XCTestCase {
@@ -181,6 +181,9 @@ final class ScreenshotRendererTests: XCTestCase {
         recurring.note = "每月房租"
         context.insert(recurring)
 
+        // 2.0 首页 Hero 第 2 页「本月预算剩余与日均可用」样本：播种一条本月总预算。
+        context.insert(Budget(bookId: book.id, categoryId: nil, limitMinor: 80_000_00))
+
         let allTxns = (try? context.fetch(FetchDescriptor<Txn>())) ?? []
         BalanceService.refreshAll(accounts: accounts, transactions: allTxns)
         try? context.save()
@@ -313,6 +316,16 @@ final class ScreenshotRendererTests: XCTestCase {
         defer { UIView.setAnimationsEnabled(true) }
         // 剪贴板是外部态：预览统一置空，保证「粘贴剪贴板」chip 是否出现只由代码决定。
         UIPasteboard.general.string = nil
+        // 预览默认固定为松墨绿皮肤 + 默认强调色，防止本机模拟器残留的 UserDefaults 污染常规预览；
+        // 37–39 皮肤专项页在各自渲染闭包内临时切换并立即还原。
+        let priorSkin = UserDefaults.standard.string(forKey: Theme.skinIDKey)
+        let priorAccent = UserDefaults.standard.string(forKey: Theme.accentHexKey)
+        UserDefaults.standard.set(Theme.defaultSkin.rawValue, forKey: Theme.skinIDKey)
+        UserDefaults.standard.set(Theme.defaultAccentHex, forKey: Theme.accentHexKey)
+        defer {
+            if let priorSkin { UserDefaults.standard.set(priorSkin, forKey: Theme.skinIDKey) } else { UserDefaults.standard.removeObject(forKey: Theme.skinIDKey) }
+            if let priorAccent { UserDefaults.standard.set(priorAccent, forKey: Theme.accentHexKey) } else { UserDefaults.standard.removeObject(forKey: Theme.accentHexKey) }
+        }
         let (container, sampleTxn, creditAccount, sampleCategory) = makeSeededContainer()
         var results: [(String, Bool)] = []
 
@@ -356,6 +369,32 @@ final class ScreenshotRendererTests: XCTestCase {
 
         func withContainer(_ content: AnyView) -> AnyView {
             AnyView(content.modelContainer(container))
+        }
+
+        func makeToday(initialReelOpen: Bool = false, initialHeroPage: Int = 0) -> TodayHomeView {
+            TodayHomeView(
+                onQuickEntry: {},
+                onVoice: {},
+                onText: {},
+                onScreenshot: {},
+                onImport: {},
+                onSwitchTab: { _ in },
+                initialReelOpen: initialReelOpen,
+                initialHeroPage: initialHeroPage
+            )
+        }
+
+        func renderSkinPreview(_ skin: ThemeSkin, name: String, scheme: ColorScheme, content: AnyView) -> Bool {
+            let defaults = UserDefaults.standard
+            let savedSkin = defaults.string(forKey: Theme.skinIDKey)
+            let savedAccent = defaults.string(forKey: Theme.accentHexKey)
+            defaults.set(skin.rawValue, forKey: Theme.skinIDKey)
+            defaults.set(skin.defaultAccentHex, forKey: Theme.accentHexKey)
+            defer {
+                if let savedSkin { defaults.set(savedSkin, forKey: Theme.skinIDKey) } else { defaults.removeObject(forKey: Theme.skinIDKey) }
+                if let savedAccent { defaults.set(savedAccent, forKey: Theme.accentHexKey) } else { defaults.removeObject(forKey: Theme.accentHexKey) }
+            }
+            return render(name, scheme: scheme, content: content)
         }
 
         // —— 诊断组：验证快照管线（纯色 + 纯 List）——
@@ -474,6 +513,13 @@ final class ScreenshotRendererTests: XCTestCase {
                 // 32–33：.accessibility2 极限字号检查（docs41 §4.3 / docs43 DEF-04）。
                 ("32-today-a11y2-\(suffix)", withContainer(tabPage(.today, AnyView(todayView.environment(\.dynamicTypeSize, .accessibility2))))),
                 ("33-entry-a11y2-\(suffix)", withContainer(AnyView(EntrySheet().environment(\.dynamicTypeSize, .accessibility2)))),
+                // 34–39：2.0 M1 新增交互与皮肤预览（月份胶片展开 / 预算 Hero 第 2 页 / 洞察日历热力 / 三套非默认皮肤），各浅深共 12 张，总预览 82 张。
+                ("34-today-reel-open-\(suffix)", withContainer(tabPage(.today, AnyView(makeToday(initialReelOpen: true))))),
+                ("35-today-budget-hero-\(suffix)", withContainer(tabPage(.today, AnyView(makeToday(initialHeroPage: 1))))),
+                ("36-insights-calendar-\(suffix)", withContainer(tabPage(.insights, AnyView(StatsView(initialTrendModeIsCalendar: true, initialSelectedDay: AppCalendar.startOfDay(Date())))))),
+                ("37-skin-silver-\(suffix)", withContainer(tabPage(.insights, AnyView(StatsView())))),
+                ("38-skin-latte-\(suffix)", withContainer(tabPage(.today, AnyView(makeToday())))),
+                ("39-skin-slate-\(suffix)", withContainer(tabPage(.insights, AnyView(StatsView())))),
             ]
             // 深色全页覆盖：主路径与全部次级页面都要进看门，不再只抽查 12 页。
             let darkSubset: Set<String> = Set(pages.map { $0.0.replacingOccurrences(of: "-\(suffix)", with: "") })
@@ -487,7 +533,15 @@ final class ScreenshotRendererTests: XCTestCase {
                 if forceEmoji {
                     UserDefaults.standard.set(IconStyle.emoji.rawValue, forKey: CategoryIcon.styleKey)
                 }
-                results.append((name, render(name, scheme: scheme, content: view)))
+                if name.hasPrefix("37-skin-silver") {
+                    results.append((name, renderSkinPreview(.silverSky, name: name, scheme: scheme, content: view)))
+                } else if name.hasPrefix("38-skin-latte") {
+                    results.append((name, renderSkinPreview(.warmLatte, name: name, scheme: scheme, content: view)))
+                } else if name.hasPrefix("39-skin-slate") {
+                    results.append((name, renderSkinPreview(.slateMist, name: name, scheme: scheme, content: view)))
+                } else {
+                    results.append((name, render(name, scheme: scheme, content: view)))
+                }
                 if forceEmoji {
                     if let priorIconStyle {
                         UserDefaults.standard.set(priorIconStyle, forKey: CategoryIcon.styleKey)

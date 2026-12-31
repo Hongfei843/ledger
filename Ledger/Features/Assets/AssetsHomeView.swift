@@ -311,7 +311,7 @@ struct AssetsHomeView: View {
                 }
                 .buttonStyle(.plain)
                 if index < displayAccounts.count - 1 {
-                    Divider()
+                    LedgerHairline()
                         .padding(.leading, 52)
                 }
             }

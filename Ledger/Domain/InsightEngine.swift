@@ -60,13 +60,14 @@ enum InsightEngine {
         }
         jumps.sort { $0.delta > $1.delta }
         for jump in jumps.prefix(1) {
+            // 2.0 去惊吓：基数小也不甩四位数百分比，只陈述多花差额，语气与颜色中性（.info）。
             results.append(
                 Insight(
                     id: "jump-\(jump.name)",
-                    title: "\(jump.name)涨了 \(Int(jump.ratio * 100))%",
-                    detail: "比上月多花 \(Money.format(jump.delta))",
-                    symbol: "arrow.up.right",
-                    level: .warning
+                    title: InsightCopy.jumpTitle(categoryName: jump.name, deltaMinor: jump.delta),
+                    detail: InsightCopy.jumpDetail(deltaMinor: jump.delta),
+                    symbol: "chart.bar",
+                    level: .info
                 )
             )
         }
@@ -83,14 +84,14 @@ enum InsightEngine {
             categoryCount[categoryId, default: 0] += 1
         }
 
-        var outliers: [(txn: Txn, ratio: Double)] = []
+        var outliers: [(txn: Txn, ratio: Double, averageMinor: Int64)] = []
         for txn in live where txn.type == .expense && txn.source != .reimbursement && thisRange.contains(txn.occurredAt) {
             guard let categoryId = txn.categoryId,
                   let count = categoryCount[categoryId], count >= 3,
                   let total = categoryAverage[categoryId] else { continue }
             let average = total / Int64(count)
             guard average > 0, txn.amountMinor >= average * 3, txn.amountMinor >= 30_000 else { continue }
-            outliers.append((txn, Double(txn.amountMinor) / Double(average)))
+            outliers.append((txn, Double(txn.amountMinor) / Double(average), average))
         }
         outliers.sort { $0.txn.amountMinor > $1.txn.amountMinor }
         if let outlier = outliers.first {
@@ -98,10 +99,13 @@ enum InsightEngine {
             results.append(
                 Insight(
                     id: "outlier-\(outlier.txn.id.uuidString)",
-                    title: "一笔\(name)明显偏高",
-                    detail: "\(Money.format(outlier.txn.amountMinor))，是近期平均的 \(String(format: "%.1f", outlier.ratio)) 倍",
-                    symbol: "exclamationmark.triangle",
-                    level: .warning
+                    title: InsightCopy.outlierTitle(categoryName: name),
+                    detail: InsightCopy.outlierDetail(
+                        amountMinor: outlier.txn.amountMinor,
+                        averageMinor: outlier.averageMinor
+                    ),
+                    symbol: "magnifyingglass.circle",
+                    level: .info
                 )
             )
         }
@@ -131,7 +135,7 @@ enum InsightEngine {
             results.append(
                 Insight(
                     id: "subscription-\(subscription.key)",
-                    title: "可能是固定订阅：\(subscription.key)",
+                    title: InsightCopy.subscriptionTitle(note: subscription.key),
                     detail: "已连续 \(months) 个月出现，金额基本不变，可考虑是否还需要",
                     symbol: "arrow.triangle.2.circlepath",
                     level: .info
@@ -151,43 +155,29 @@ enum InsightEngine {
             results.append(
                 Insight(
                     id: "overdue-claim",
-                    title: "有垫付超过 45 天没提交",
-                    detail: "\(overdue.count) 笔，合计 \(Money.format(total))",
-                    symbol: "clock.badge.exclamationmark",
-                    level: .warning
+                    title: InsightCopy.overdueClaimTitle(count: overdue.count),
+                    detail: InsightCopy.overdueClaimDetail(count: overdue.count, totalMinor: total),
+                    symbol: "clock",
+                    level: .info
                 )
             )
         }
 
         // 5. 储蓄率：沿用现金流口径，退款冲减支出且不计收入。
         //    统计页调用时会把已经算好的现金流汇总传进来，避免同帧再扫一遍全量流水。
+        //    2.0 去惊吓：消除 -0%，超支只说差额，不用「几乎没存下钱」这类评判性措辞。
         let summary = cashFlowSummary
             ?? StatsEngine.summary(range: thisRange, caliber: .cashFlow, txns: live, claims: claims)
-        let income = summary.incomeMinor
-        let expense = summary.expenseMinor
-        if income > 0 {
-            let rate = Double(income - expense) / Double(income)
-            if rate < 0.1 {
-                results.append(
-                    Insight(
-                        id: "saving-rate-low",
-                        title: "本月几乎没存下钱",
-                        detail: "储蓄率 \(String(format: "%.0f%%", rate * 100))，收入 \(Money.format(income))、支出 \(Money.format(expense))",
-                        symbol: "chart.line.downtrend.xyaxis",
-                        level: .warning
-                    )
+        if let note = InsightCopy.savingNote(incomeMinor: summary.incomeMinor, expenseMinor: summary.expenseMinor) {
+            results.append(
+                Insight(
+                    id: note.id,
+                    title: note.title,
+                    detail: note.detail,
+                    symbol: note.positive ? "checkmark.seal" : "info.circle",
+                    level: note.positive ? .positive : .info
                 )
-            } else if rate > 0.3 {
-                results.append(
-                    Insight(
-                        id: "saving-rate-good",
-                        title: "本月储蓄率 \(String(format: "%.0f%%", rate * 100))",
-                        detail: "存下 \(Money.format(income - expense))，保持住",
-                        symbol: "checkmark.seal",
-                        level: .positive
-                    )
-                )
-            }
+            )
         }
 
         let priority: [InsightLevel: Int] = [.warning: 0, .positive: 1, .info: 2]

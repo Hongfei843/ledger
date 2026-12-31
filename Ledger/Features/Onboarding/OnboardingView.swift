@@ -290,7 +290,7 @@ struct OnboardingView: View {
             .buttonStyle(.borderedProminent)
         }
         .padding(Theme.Spacing.xl)
-        .background(.regularMaterial)
+        .background(Theme.cardBackground)
     }
 
     private func advance() {

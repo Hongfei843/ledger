@@ -85,7 +85,7 @@ struct IncomingFileBanner: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Theme.Radius.sheet, style: .continuous))
+        .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.sheet, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: Theme.Radius.sheet, style: .continuous)
                 .strokeBorder(Color.primary.opacity(0.05), lineWidth: 0.5)

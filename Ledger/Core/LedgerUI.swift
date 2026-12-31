@@ -55,13 +55,10 @@ struct LedgerSectionLabel: View {
     }
 }
 
-/// 按压反馈：0.97 缩放 + 轻微降透明度，替代默认的灰色高亮，点击手感更「有回应」。
-/// 全 App 唯一的按压样式（1.1 起合并了原来的 SoftPressButtonStyle）。
-/// 数值取原 SoftPress 那一档：卡片和宫格 tile 面积大，缩放 0.975 已足够"按下去"，
-/// 用 0.97 会连相邻元素一起晃。
+/// 按压反馈：2.0 改为纯轻缩放 + 轻微降透明度，去掉旧版 2px 垂直下移（无底唇时位移会让文字看着发虚）。
 struct PressableStyle: ButtonStyle {
-    var scale: CGFloat = 0.975
-    var pressedOpacity: CGFloat = 0.88
+    var scale: CGFloat = 0.98
+    var pressedOpacity: CGFloat = 0.9
 
     func makeBody(configuration: Configuration) -> some View {
         PressableBody(configuration: configuration, scale: scale, pressedOpacity: pressedOpacity)
@@ -76,11 +73,16 @@ struct PressableStyle: ButtonStyle {
         var body: some View {
             configuration.label
                 .scaleEffect(reduceMotion ? 1 : (configuration.isPressed ? scale : 1))
-                .offset(y: reduceMotion ? 0 : (configuration.isPressed ? 2 : 0))
                 .opacity(configuration.isPressed ? pressedOpacity : 1)
                 .animation(Theme.Motion.resolved(Theme.Motion.press, reduceMotion: reduceMotion), value: configuration.isPressed)
         }
     }
+}
+
+/// 子视图横滑（如首页 Hero 翻页 / 月份胶片搓动）与根层切页手势的互斥信号：
+/// 子视图正在横滑时置 true，根层禁止横滑切 Tab，松手复位。
+final class TabSwipeArbiter: ObservableObject {
+    @Published var childHorizontalActive = false
 }
 
 /// 数值列：中等字重 + 等宽数字，金额行统一走这个，避免各页面字重乱跳。

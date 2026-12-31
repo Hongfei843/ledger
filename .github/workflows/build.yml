@@ -19,7 +19,7 @@ on:
         default: macos-26
         type: string
       version:
-        description: "可选：覆盖 MARKETING_VERSION（例如 1.1.0）。留空则用 1.0.<run_number>（日常开发版）"
+        description: "可选：覆盖 MARKETING_VERSION（例如 2.0.0）。留空则用 2.0.<run_number>（日常开发版）"
         required: false
         type: string
 
@@ -86,13 +86,35 @@ jobs:
           ls -la
           ls -la Ledger.xcodeproj || true
 
+      # 2.0 版本线（M0/M1 拍板锁定）：
+      # - 日常留空默认 2.0.<run_number>；M1 首里程碑封版显式传 version=2.0.0。
+      # - CURRENT_PROJECT_VERSION 保证 ≥586 且单调递增：若删库重建 run_number 从 1 重算，取 585 + run_number 防关于页构建号倒退。
+      - name: Compute 2.0 marketing and monotonic build number
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          RUN="${{ github.run_number }}"
+          if [ "$RUN" -lt 586 ]; then
+            BUILD_NUM=$((585 + RUN))
+          else
+            BUILD_NUM=$RUN
+          fi
+          INPUT_VER="${{ inputs.version }}"
+          if [ -n "$INPUT_VER" ]; then
+            MARKETING="$INPUT_VER"
+          else
+            MARKETING="2.0.${RUN}"
+          fi
+          echo "marketing=$MARKETING" >> "$GITHUB_OUTPUT"
+          echo "build=$BUILD_NUM" >> "$GITHUB_OUTPUT"
+          echo "2.0 versioning: marketing=$MARKETING build=$BUILD_NUM (run=$RUN)"
+
       - name: Build unsigned IPA
         shell: bash
         env:
-          # 每次构建版本号递增，避免装机后分不清是哪一版
-          # 留空 = 日常开发版 1.0.<run_number>；发正式版时 dispatch 里传 version=1.1.0 即可，构建号仍是 run_number。
-          MARKETING_VERSION: "${{ inputs.version || format('1.0.{0}', github.run_number) }}"
-          CURRENT_PROJECT_VERSION: "${{ github.run_number }}"
+          MARKETING_VERSION: "${{ steps.version.outputs.marketing }}"
+          CURRENT_PROJECT_VERSION: "${{ steps.version.outputs.build }}"
         run: |
           set -euo pipefail
           chmod +x scripts/build-ipa.sh
@@ -146,10 +168,10 @@ jobs:
             CODE_SIGN_IDENTITY=""
 
       # 真导航 smoke：现有单测与 ScreenshotRendererTests 都不经过 LedgerApp 场景/真实 NavigationStack。
-      # 三条只读路径：首次引导→首页→全部流水→返回；首页 FAB→记一笔→取消；底栏设置→常用组合。
+      # 只读路径：首次引导→首页；底栏中央记一笔→取消；底栏设置→常用组合；底栏设置→导入账单入口。
       - name: Run UI smoke tests
         # 2026-12-28：macOS hosted runner 偶发 XCTest launch-progress / terminate 超时（非产品回归），
-        # 允许在重置模拟器后重试一次；断言仍是“3 条 UI smoke 必须全绿”，两次都失败才判红。
+        # 允许在重置模拟器后重试一次；断言仍是“全部 UI smoke 必须全绿”，两次都失败才判红。
         timeout-minutes: 24
         shell: bash
         run: |
@@ -198,7 +220,7 @@ jobs:
               CODE_SIGN_IDENTITY=""
           }
           if ! run_ui_smoke; then
-            echo "UI smoke 首次失败，重置模拟器后重试一次（仍须 3/3 全绿）"
+            echo "UI smoke 首次失败，重置模拟器后重试一次（仍须 4/4 全绿）"
             xcrun simctl shutdown "$DEVICE_ID" 2>/dev/null || true
             xcrun simctl boot "$DEVICE_ID" 2>/dev/null || true
             sleep 5
@@ -253,7 +275,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          # 单测里的 ScreenshotRendererTests 会把全部预览页（当前 62 张）渲染成 PNG 写到 preview-shots/，
+          # 单测里的 ScreenshotRendererTests 会把全部预览页（2.0 M1 起 82 张）渲染成 PNG 写到 preview-shots/，
           # 这里上传成 artifact，供视觉迭代时下载肉眼检查；截图数量/重复校验见下一步。
           name: preview-screenshots
           path: preview-shots/
@@ -268,7 +290,7 @@ jobs:
           # 审查 2026-12-24：此前 continue-on-error + 末尾 exit 0，截图重复/数量不对也会绿。
           # 现在把 check-screenshots 的退出码如实交出去（0=无重复；1=发现重复；2=目录或数量异常）。
           if [ -d preview-shots ]; then
-            python3 scripts/check-screenshots.py preview-shots --expect 70
+            python3 scripts/check-screenshots.py preview-shots --expect 82
             code=$?
             echo "check-screenshots exit=${code}（0=无重复；1=发现重复；2=目录或数量异常）"
             exit $code
@@ -289,7 +311,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           # 产物名带构建版本号，避免多次构建的 zip 在 Actions 页面里分不清先后
-          name: Ledger-${{ inputs.version || format('1.0.{0}', github.run_number) }}-unsigned-ipa
+          name: Ledger-${{ steps.version.outputs.marketing }}-unsigned-ipa
           path: dist/Ledger-unsigned.ipa
           if-no-files-found: error
           retention-days: 90

@@ -216,7 +216,7 @@ struct BillCompareView: View {
                     .font(.subheadline)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 10)
-                    .background(.regularMaterial, in: Capsule())
+                    .background(Theme.cardBackground, in: Capsule())
                     .padding(.bottom, 16)
                     .transition(.opacity)
             }

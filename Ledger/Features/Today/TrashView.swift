@@ -50,7 +50,7 @@ struct TrashView: View {
                         ForEach(Array(trashed.enumerated()), id: \.element.id) { index, txn in
                             trashRow(txn)
                             if index < trashed.count - 1 {
-                                Divider().padding(.leading, Theme.Spacing.m)
+                                LedgerHairline().padding(.leading, Theme.Spacing.m)
                             }
                         }
                     }

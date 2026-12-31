@@ -282,7 +282,7 @@ struct TransactionListView: View {
                         Text(toast.message)
                             .font(.subheadline.weight(.medium))
                         if let title = toast.actionTitle {
-                            Divider().frame(height: 16)
+                            LedgerHairline(axis: .vertical, length: 16)
                             Button(title) {
                                 toastAction?()
                                 dismissToast()
@@ -295,7 +295,7 @@ struct TransactionListView: View {
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, toast.actionTitle == nil ? 10 : 2)
-                    .background(.regularMaterial, in: Capsule())
+                    .background(Theme.cardBackground, in: Capsule())
                             .padding(.top, 6)
                     .transition(.move(edge: .top).combined(with: .opacity))
                 }

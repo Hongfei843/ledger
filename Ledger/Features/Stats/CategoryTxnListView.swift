@@ -132,10 +132,10 @@ struct CategoryTxnListView: View {
     private var summaryCard: some View {
         VStack(spacing: 0) {
             metricRow("合计", value: Money.format(totalMinor), emphasized: true)
-            Divider().padding(.vertical, 2)
+            LedgerHairline().padding(.vertical, 2)
             metricRow("笔数", value: "\(expenseItems.count)")
             if expenseItems.count > 1 {
-                Divider().padding(.vertical, 2)
+                LedgerHairline().padding(.vertical, 2)
                 metricRow("单笔均值", value: Money.format(totalMinor / Int64(expenseItems.count)))
             }
         }
@@ -168,7 +168,7 @@ struct CategoryTxnListView: View {
                     y: .value("支出", Double(value) / 100)
                 )
                 .foregroundStyle(Theme.accent)
-                .cornerRadius(4)
+                .cornerRadius(Theme.Radius.xs)
             }
             .chartXAxis {
                 AxisMarks(values: .stride(by: .month)) { _ in
@@ -205,7 +205,7 @@ struct CategoryTxnListView: View {
                 }
                 .frame(minHeight: 36)
                 if index < subcategoryBreakdown.count - 1 {
-                    Divider()
+                    LedgerHairline()
                 }
             }
         }
@@ -231,7 +231,7 @@ struct CategoryTxnListView: View {
                     }
                     .buttonStyle(.plain)
                     if index < items.count - 1 {
-                        Divider().padding(.leading, 2)
+                        LedgerHairline().padding(.leading, 2)
                     }
                 }
             }

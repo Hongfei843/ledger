@@ -20,7 +20,7 @@ enum LedgerTab: Int, Hashable, CaseIterable {
     var systemImage: String {
         switch self {
         case .today: "sun.max"
-        case .insights: "chart.pie"
+        case .insights: "chart.bar"
         case .assets: "building.columns"
         case .settings: "gearshape"
         }
@@ -31,6 +31,7 @@ struct RootTabView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(Theme.accentHexKey) private var accentHex: String = Theme.defaultAccentHex
+    @AppStorage(Theme.skinIDKey) private var skinIDRaw: String = Theme.defaultSkin.rawValue
     @AppStorage("onboarding.completed") private var onboardingCompleted = false
     @AppStorage("security.lockEnabled") private var lockEnabled = false
 
@@ -52,6 +53,11 @@ struct RootTabView: View {
     @StateObject private var tabRouter = TabRouter.shared
     /// 二级页 push 时收起自定义底栏（按 Tab 独立计数），由各 Tab 栈内二级页通过修饰器上报。
     @StateObject private var tabBarState = LedgerTabBarState()
+    /// Hero 横滑 / 月份胶片搓动与根层切页手势的互斥协调器。
+    @StateObject private var swipeArbiter = TabSwipeArbiter()
+    /// 根层横滑速度采样（单位 pt/s）。
+    @State private var rootSwipeVelocityX = PanVelocityEstimator()
+    @State private var lastTabSwitchAdjacent = true
     /// 跨页撤销（软删 / 状态流转 / 编辑快照），由根视图统一显示 5 秒撤销条。
     @ObservedObject private var undoCenter = UndoCenter.shared
 
@@ -101,7 +107,8 @@ struct RootTabView: View {
                     onText: { showTextCapture = true },
                     onScreenshot: { showPhotoPicker = true },
                     onImport: { showImport = true },
-                    onSwitchTab: { tab in selectedTab = tab }
+                    onSwitchTab: { tab in switchToTab(tab) },
+                    swipeArbiter: swipeArbiter
                 )
             }
             .environment(\.ledgerOwnerTab, .today)
@@ -123,6 +130,50 @@ struct RootTabView: View {
                 .environment(\.ledgerTabBarState, tabBarState)
                 .environment(\.ledgerIsActiveTab, selectedTab == .settings)
         }
+        .simultaneousGesture(rootTabSwipeGesture)
+    }
+
+    /// 根层横滑切页手势：只在根页（无 push 详情页）、无弹层、无子视图横滑时响应，且要求明显横向偏置不抢竖滑。
+    private var rootTabSwipeGesture: some Gesture {
+        DragGesture(minimumDistance: 24, coordinateSpace: .local)
+            .onChanged { value in
+                rootSwipeVelocityX.record(time: value.time.timeIntervalSince1970, value: value.translation.width)
+            }
+            .onEnded { value in
+                let vx = rootSwipeVelocityX.velocityPerSecond
+                rootSwipeVelocityX.reset()
+                let dx = Double(value.translation.width)
+                let dy = Double(value.translation.height)
+                guard abs(dx) > abs(dy) * 1.4 else { return }
+                let sheetOpen = showQuickEntry || showImport || showVoice || showTextCapture || showOnboarding || confirmDraft != nil
+                guard TabTransitionPlan.canSwipeTabs(
+                    detailOpen: tabBarState.hiddenTabs.contains(selectedTab),
+                    sheetOpen: sheetOpen,
+                    childHorizontalDragActive: swipeArbiter.childHorizontalActive
+                ) else { return }
+                if let target = TabTransitionPlan.targetTabOnSwipe(current: selectedTab, translationX: dx, velocityX: vx) {
+                    switchToTab(target)
+                }
+            }
+    }
+
+    /// 统一跨页切换：相邻走短弹簧过渡，跨多页直接瞬移不横扫中间页；支持 TabRouter / 页内关联按钮共用。
+    private func switchToTab(_ tab: LedgerTab) {
+        guard tab != selectedTab else { return }
+        let adjacent = TabTransitionPlan.isAdjacent(selectedTab, to: tab)
+        lastTabSwitchAdjacent = adjacent
+        visitedTabs.insert(tab)
+        if adjacent && !reduceMotion {
+            withAnimation(Theme.Motion.springStandard) {
+                selectedTab = tab
+            }
+        } else {
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                selectedTab = tab
+            }
+        }
     }
 
     var body: some View { bodyStage2 }
@@ -132,17 +183,21 @@ struct RootTabView: View {
         tabsView
             .tint(Theme.accent)
             .dynamicTypeSize(.xSmall ... .accessibility2)
-            // 底栏浮在内容之上：告诉首页 FAB 要自己让出一个底栏高度（见 Theme 里的环境键说明）。
-            .environment(\.ledgerTabBarFloatsOverContent, true)
             .onChange(of: tabRouter.pending) { _, pending in
                 guard let pending else { return }
-                selectedTab = pending
+                switchToTab(pending)
                 tabRouter.consume()
             }
-        // 自定义 Tab 栏占据底部安全区；子页面底栏收起时自动把这段安全区还给内容。
+        // 自定义 5 槽 Tab 栏占据底部安全区；子页面 push 二级页底栏收起时自动把这段安全区还给内容。
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !tabBarState.hiddenTabs.contains(selectedTab) {
-                LedgerFloatingTabBar(selection: $selectedTab)
+                LedgerFloatingTabBar(
+                    selection: Binding(
+                        get: { selectedTab },
+                        set: { newTab in switchToTab(newTab) }
+                    ),
+                    onEntry: { presentEntry() }
+                )
             }
         }
         .onChange(of: accentHex) { _, _ in Haptics.selection() }
@@ -254,18 +309,20 @@ struct RootTabView: View {
             .fullScreenCover(isPresented: $showOnboarding) {
                 OnboardingView()
             }
-            .fullScreenCover(isPresented: $showQuickEntry, onDismiss: {
+            // 中央记一笔：圆角底部弹窗（不切 Tab），M2 再做面板内布局完全重做。
+            .sheet(isPresented: $showQuickEntry, onDismiss: {
                 extendUndoWindow()
                 takePendingCaptureDrafts()
             }) {
                 EntrySheet(
                     onSaved: { entrySavedMessage = $0 },
                     onSavedTxn: { txn in
-                        // 手动记一笔同样享受 5 秒撤销，不再只有列表页入口有。
                         let detail = entrySavedMessage.isEmpty ? "已记一笔" : "已记一笔 · \(entrySavedMessage)"
                         handleCommitted(AutoCommitReceipt(txnId: txn.id, message: detail, createdAt: Date()))
                     }
                 )
+                .presentationDetents([.large])
+                .presentationDragIndicator(.hidden)
             }
     }
 
@@ -404,8 +461,8 @@ struct RootTabView: View {
         .padding(.leading, 16)
         .padding(.trailing, 6)
         .frame(minHeight: 52)
-        .background(.regularMaterial, in: Capsule())
-        .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
+        .background(Theme.cardBackground, in: Capsule())
+        .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 1))
         .padding(.horizontal, Theme.Spacing.l)
         .transition(.move(edge: .bottom).combined(with: .opacity))
         .accessibilityElement(children: .combine)
@@ -439,10 +496,9 @@ struct RootTabView: View {
                     .foregroundStyle(.primary)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 10)
-                    // Echo 纸面胶囊：不用 .regularMaterial 玻璃材质，1px 描边 + 2px 实色底唇。
+                    // 2.0 实色纸面胶囊：单层细边、零阴影零底唇，文字零重影。
                     .background(Theme.cardBackground, in: Capsule())
-                    .overlay(Capsule().strokeBorder(Theme.divider, lineWidth: 1))
-                    .shadow(color: Theme.divider, radius: 0, x: 0, y: 2)
+                    .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 1))
                     .accessibilityLabel(toast)
             }
         }
@@ -699,7 +755,7 @@ struct RootTabView: View {
             }
         }
             .opacity(selectedTab == tab ? 1 : 0)
-            .animation(Theme.Motion.resolved(selectedTab == tab ? .easeInOut(duration: 0.12) : nil, reduceMotion: reduceMotion), value: selectedTab)
+            .animation(Theme.Motion.resolved(lastTabSwitchAdjacent ? Theme.Motion.quick : nil, reduceMotion: reduceMotion), value: selectedTab)
             .allowsHitTesting(selectedTab == tab)
             // 不整层隐藏：切 Tab 后 VoiceOver 仍能进入当前页；不可见层由透明度与命中测试隔离。
             .accessibilityElement(children: selectedTab == tab ? .contain : .ignore)

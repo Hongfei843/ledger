@@ -247,8 +247,8 @@ struct MonthlyReportView: View {
 
     private func categorySection(_ report: MonthlyReport) -> some View {
         sectionCard("钱花在哪") {
-            ForEach(Array(report.categories.enumerated()), id: \.element.id) { index, category in
-                let barColor = Theme.chartPalette(max(report.categories.count, 1))[index]
+            ForEach(Array(report.categories.enumerated()), id: \.element.id) { _, category in
+                let barColor = Color(hex: CategoryBarPalette.hex(forCategoryName: category.name))
                 NavigationLink {
                     CategoryTxnListView(
                         categoryId: category.id,
@@ -277,10 +277,10 @@ struct MonthlyReportView: View {
                         }
                         GeometryReader { proxy in
                             ZStack(alignment: .leading) {
-                                Capsule().fill(Color(.tertiarySystemFill))
+                                Capsule().fill(Theme.subtleBackground)
                                 Capsule()
                                     .fill(barColor)
-                                    .frame(width: max(4, proxy.size.width * category.share))
+                                    .frame(width: max(4, proxy.size.width * min(max(category.share, 0), 1)))
                             }
                         }
                         .frame(height: 5)
@@ -311,7 +311,7 @@ struct MonthlyReportView: View {
                     y: .value("支出", Double(day.expenseMinor) / 100)
                 )
                 .foregroundStyle(Theme.accent)
-                .cornerRadius(2)
+                .cornerRadius(Theme.Radius.xs)
 
                 // 日均参考线：叠一条虚线，回答「这个月平均一天花多少」，比只看柱子更好读。
                 // 空月不画，否则会贴着 0 轴画一条没意义的线。

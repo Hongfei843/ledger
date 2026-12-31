@@ -367,9 +367,7 @@ struct EntrySheet: View {
                                             }
                                             .buttonStyle(PressableStyle())
                                             if index < group.accounts.count - 1 {
-                                                Divider()
-                                                    .padding(.leading, 60)
-                                                    .padding(.trailing, Theme.Spacing.m)
+                                                LedgerHairline(leading: 60, trailing: Theme.Spacing.m)
                                             }
                                         }
                                     }

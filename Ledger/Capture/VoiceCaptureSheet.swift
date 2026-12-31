@@ -273,13 +273,13 @@ struct VoiceCaptureSheet: View {
 
             VStack(spacing: 0) {
                 previewRow("金额", Money.format(previewDraft.amountMinor ?? 0), filled: previewDraft.hasValidAmount)
-                Divider()
+                LedgerHairline()
                 previewRow("分类", categoryName, filled: previewDraft.categoryId != nil)
-                Divider()
+                LedgerHairline()
                 previewRow("商家", previewDraft.payee ?? "—", filled: previewDraft.payee != nil)
-                Divider()
+                LedgerHairline()
                 previewRow("账户", accountName, filled: previewDraft.accountId != nil)
-                Divider()
+                LedgerHairline()
                 previewRow("日期", BrainCardEngine.dayText(previewDraft.occurredAt ?? Date()), filled: previewDraft.occurredAt != nil)
             }
             .padding(.horizontal, Theme.Spacing.m)
