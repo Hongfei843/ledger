@@ -57,7 +57,7 @@ struct SettingsView: View {
 
                         quietListSection("导入与核对") {
                             settingsRow("截图记账", systemImage: "text.viewfinder") { ScreenshotGuideView() }
-                            settingsRow("导入账单", systemImage: "square.and.arrow.down") { ImportView() }
+                            settingsRow("导入账单", systemImage: "square.and.arrow.down", accessibilityID: "settings.importEntry") { ImportView() }
                             settingsRow("账单比对", systemImage: "checklist", showsSeparator: false) { BillCompareView() }
                         }
 
@@ -227,6 +227,7 @@ struct SettingsView: View {
         _ title: String,
         systemImage: String,
         showsSeparator: Bool = true,
+        accessibilityID: String? = nil,
         @ViewBuilder destination: @escaping () -> Destination
     ) -> some View {
         VStack(spacing: 0) {
@@ -253,6 +254,7 @@ struct SettingsView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(PressableStyle())
+            .accessibilityIdentifier(accessibilityID ?? "settings.row.\(title)")
 
             if showsSeparator {
                 LedgerHairline(leading: Theme.Spacing.l + 26 + Theme.Spacing.m)

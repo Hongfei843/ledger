@@ -141,10 +141,14 @@ final class SmokeUITests: XCTestCase {
         waitForHittable(settingsTab, timeout: 30, "底栏设置 Tab")
         settingsTab.tap()
 
-        let importRow = app.buttons.matching(
-            NSPredicate(format: "label CONTAINS %@", "导入账单")
-        ).firstMatch
-        waitForHittable(importRow, timeout: 25, "设置页导入账单入口")
+        // 设置页顶部有 4 套皮肤卡后「导入账单」位于首屏下方折叠区外：先按需下滑直到进入可点击视野。
+        let importRow = element("settings.importEntry", in: app)
+        var swipes = 0
+        while (!importRow.exists || !importRow.isHittable) && swipes < 5 {
+            app.swipeUp()
+            swipes += 1
+        }
+        waitForHittable(importRow, timeout: 20, "设置页导入账单入口（下滑后）")
         importRow.tap()
 
         waitForExist(app.navigationBars["导入账单"], timeout: 20, "导入账单页导航栏")

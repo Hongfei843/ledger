@@ -201,6 +201,8 @@ jobs:
           echo "使用模拟器: $DEVICE_ID"
           rm -rf build-tests-ui && mkdir -p build-tests-ui
           run_ui_smoke() {
+            # 每次运行前清掉上一次的 xcresult：否则首次失败后 retry 会因 'Existing file at -resultBundlePath' 秒败。
+            rm -rf build-tests-ui/LedgerUITests.xcresult
             xcrun simctl boot "$DEVICE_ID" 2>/dev/null || true
             xcrun simctl terminate "$DEVICE_ID" com.example.ledger 2>/dev/null || true
             xcrun simctl uninstall "$DEVICE_ID" com.example.ledger 2>/dev/null || true
