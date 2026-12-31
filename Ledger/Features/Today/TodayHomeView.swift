@@ -297,8 +297,10 @@ struct TodayHomeView: View {
                     .padding(.top, Theme.Spacing.m)
                     .padding(.bottom, Theme.Spacing.xxl)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .scrollIndicators(.hidden)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.pageBackground.ignoresSafeArea())
             .revealsLedgerTabBarOnRoot()
             .toolbar(.hidden, for: .navigationBar)

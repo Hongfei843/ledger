@@ -44,17 +44,14 @@ enum MonthlyReportPDF {
             draw("收支汇总", font: .boldSystemFont(ofSize: 15), spacing: 8)
             draw("本月 \(report.txnsCount) 笔流水", font: .systemFont(ofSize: 12))
             draw("收入 \(Money.format(report.incomeMinor))　支出 \(Money.format(report.expenseMinor))", font: .systemFont(ofSize: 12))
-            if report.netMinor >= 0 {
-                draw("结余 \(Money.format(report.netMinor))", font: .systemFont(ofSize: 12))
-            } else {
-                draw("超支 \(Money.format(-report.netMinor))", font: .systemFont(ofSize: 12), color: .systemRed)
-            }
+            // 2.0 去惊吓与结余中性：结余不分红、环比大幅变化说差额且不红绿。
+            draw("结余 \(Money.format(report.netMinor))", font: .systemFont(ofSize: 12))
             if let rate = report.savingsRatePercent {
                 draw("储蓄率 \(rate)%", font: .systemFont(ofSize: 12))
             }
-            if let change = report.expenseChangePercent {
-                let text = change >= 0 ? "支出比上月多 \(change)%" : "支出比上月少 \(abs(change))%"
-                draw(text, font: .systemFont(ofSize: 12), color: change >= 0 ? .systemOrange : .systemGreen)
+            if report.previousExpenseMinor > 0 {
+                let text = "支出\(InsightCopy.monthChangePhrase(current: report.expenseMinor, previous: report.previousExpenseMinor))"
+                draw(text, font: .systemFont(ofSize: 12))
             }
             y += 10
 

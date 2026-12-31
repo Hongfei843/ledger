@@ -257,18 +257,13 @@ struct TransactionListView: View {
         // 这里不再包 NavigationStack：本页由「今天」首页 push 进来，栈里套栈在真机上会
         // 先闪回根页、再点直接闪退（1.0.524 用户实机反馈）；返回按钮改由 topBar 自己画。
         return VStack(spacing: 0) {
-                topBar()
-
-                ZStack(alignment: .bottomTrailing) {
-                    VStack(spacing: 0) {
-                        homeHeader(snap)
-                        filterBanner
-                        contentArea(snap)
-                    }
-
-                    entryButton
-                }
+            topBar()
+            VStack(spacing: 0) {
+                homeHeader(snap)
+                filterBanner
+                contentArea(snap)
             }
+        }
             .task(id: snapshotKey) {
                 // 快照必须随键变化重算：之前只在首次（缓存为空）算一次，
                 // 换月份、换账户筛选都不会生效，表现为「要重启 App 才切换」。
@@ -471,9 +466,7 @@ struct TransactionListView: View {
                             }
                         }
                     } header: {
-                        // 日汇总不再靠右：右下角常驻「记一笔」悬浮按钮，靠右的
-                        // 「支出 ¥45.50」会被按钮压住（截图上肉眼可见）。
-                        // 改成紧跟日期，任何滚动位置都不会被挡。
+                        // 2.0 右下角悬浮按钮已移除，日汇总紧跟日期排列，不再被任何悬浮层遮挡。
                         HStack(spacing: 6) {
                             Text(AppCalendar.dayTitle(group.day))
                             Text("\(group.items.count) 笔")
@@ -498,42 +491,32 @@ struct TransactionListView: View {
         .background(Theme.pageBackground)
         .listSectionSpacing(Theme.Layout.sectionSpacing)
         .contentMargins(.top, 0, for: .scrollContent)
-        // 悬浮按钮浮在内容之上，列表底部要留出「按钮底边 + 按钮高度 + 呼吸」的总高度。
-        // 被 push 进入时底栏已隐藏，避让高度按 entryButtonBottomInset / listBottomClearance 收紧。
+        // 2.0 右下角悬浮按钮已取消，底部只需常规留白（由 listBottomClearance 给出）。
         .contentMargins(.bottom, listBottomClearance, for: .scrollContent)
     }
 
-    /// 被 push 进入时底栏已通过 `.hidesLedgerTabBarOnPush()` 收起，FAB 只需离底部安全区 16pt；
-    /// 旧值 `fabBottomOffset`（60 + 16）是给常驻底栏留的，会让 FAB 悬在屏幕中部、压住首行金额。
-    private var entryButtonBottomInset: CGFloat {
-        showsBackButton ? Theme.Spacing.l : Theme.Layout.fabBottomOffset
-    }
-
-    /// 列表底部留白：被 push 时 = FAB 底边 16 + FAB 高 56 + 呼吸 16。
+    /// 2.0 取消右下悬浮「记一笔」按钮（与全局去 FAB 一致，不再遮挡流水金额）：列表底部只留常规呼吸留白。
     private var listBottomClearance: CGFloat {
-        showsBackButton ? Theme.Spacing.l + 56 + Theme.Spacing.l : Theme.Layout.fabClearance
+        Theme.Spacing.xxl
     }
 
-    private var entryButton: some View {
+    /// 明细页记一笔入口移至顶栏右侧 44pt 圆钮（保留从明细页一键记账，但不再浮在金额上方）。
+    private var entryToolbarButton: some View {
         Button {
+            Haptics.tap()
             showEntry = true
         } label: {
-            HStack(spacing: 8) {
-                Image(systemName: "plus")
-                    .font(.system(size: 17, weight: .bold))
-                Text("记一笔")
-                    .font(Theme.Fonts.cardTitle)
-            }
-            .foregroundStyle(.white)
-            .padding(.horizontal, 22)
-            .frame(height: 56)
-            .background(Theme.accentSolid, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
-            }
+            Image(systemName: "plus")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(.primary)
+                .frame(width: 44, height: 44)
+                .background(Theme.controlBackground, in: Circle())
+                .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 0.5))
+                .contentShape(Circle())
+        }
         .buttonStyle(PressableStyle())
-        // 与 Tab 栏外缘对齐，避免悬浮按钮比底栏更靠里、看起来没对齐。
-        .padding(.trailing, Theme.Spacing.m)
-        // 被 push 时底栏已隐藏，只需避让底部安全区 + 16pt（不再多让一个 60pt Tab 栏高度）。
-        .padding(.bottom, entryButtonBottomInset)
+        .accessibilityLabel("记一笔")
+        .accessibilityIdentifier("transactions.entry")
     }
 
     // MARK: - 自定义顶部栏
@@ -570,6 +553,8 @@ struct TransactionListView: View {
                     .lineLimit(1)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: Theme.Spacing.s)
+                entryToolbarButton
+                    .padding(.trailing, Theme.Spacing.s)
                 trailingToolbar
             }
             .padding(.horizontal, Theme.Spacing.m)
@@ -814,18 +799,16 @@ struct TransactionListView: View {
         .background(Theme.pageBackground)
     }
 
-    private func monthOverMonth(_ snap: Snapshot) -> Double? {
-        guard snap.previousExpenseMinor > 0 else { return nil }
-        return Double(snap.totals.expenseMinor - snap.previousExpenseMinor) / Double(snap.previousExpenseMinor)
-    }
-
     private func monthSummaryCard(_ snap: Snapshot) -> some View {
         let netWorth = snap.netWorthMinor
-        let changeText: String? = monthOverMonth(snap).map { change in
-            change >= 0
-                ? String(format: "较上期 +%.0f%%", change * 100)
-                : String(format: "较上期 %.0f%%", change * 100)
-        }
+        // 2.0 去惊吓：上期基数小造成的大幅比例改说差额，不显示「较上期 +10444%」。
+        let changeText: String? = {
+            guard snap.previousExpenseMinor > 0 else { return nil }
+            let t = InsightCopy.comparisonChangeText(current: snap.totals.expenseMinor, previous: snap.previousExpenseMinor)
+            if t.hasPrefix("多") || t.hasPrefix("少") { return "较上期\(t)" }
+            if t == "持平" { return "较上期持平" }
+            return "较上期 \(t)"
+        }()
         return HeroCard {
             VStack(alignment: .leading, spacing: Theme.Spacing.m) {
                 HeroCardHeader(
@@ -917,10 +900,8 @@ struct TransactionListView: View {
         PremiumEmptyState(
             systemImage: "square.and.pencil",
             title: "\(greeting)，从第一笔开始",
-            message: "每一笔都清楚，月底自然心里有数。\n点击右下角「记一笔」开始。"
+            message: "每一笔都清楚，月底自然心里有数。\n点击右上角「＋」记一笔。"
         )
-        // 右下角常驻「记一笔」悬浮按钮会压住最后一行文案，留出它的高度。
-        .padding(.bottom, 72)
     }
 
     /// 按当前时段打招呼（借鉴 Cookie 的时间感知设计）

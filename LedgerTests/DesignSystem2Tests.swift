@@ -231,6 +231,15 @@ final class DesignSystem2Tests: XCTestCase {
         }
     }
 
+    func testMonthReelUsesCanvasSprocketsAndFullWidthFrame() {
+        let url = checkoutRoot().appendingPathComponent("Ledger/Features/Today/MonthReelView.swift")
+        let source = readSource(url)
+        XCTAssertFalse(source.isEmpty)
+        XCTAssertTrue(source.contains("Canvas {"), "胶片齿孔应用零固有宽度 Canvas 绘制，防固定 HStack 撑宽首页")
+        XCTAssertFalse(source.contains("ForEach(0..<30"), "禁止再用 30 个固定 8pt 齿孔的 HStack 撑宽父容器（run 588 首页左移根因）")
+        XCTAssertTrue(source.contains(".frame(maxWidth: .infinity)"))
+    }
+
     func testThemeSurfaceNamesStillMatchSkinPalettes() {
         for skin in ThemeSkin.allCases {
             withSkinAndAccent(skin, accentHex: skin.defaultAccentHex) {

@@ -74,6 +74,7 @@ struct TodayHeroSection: View {
         }
         .padding(.horizontal, Theme.Spacing.l)
         .padding(.bottom, Theme.Spacing.s)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.pageBackground)
         .onAppear {
             let page = min(max(initialHeroPage, 0), 1)

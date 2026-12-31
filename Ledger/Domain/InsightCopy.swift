@@ -37,6 +37,22 @@ enum InsightCopy {
         return signedPercentText(ratio)
     }
 
+    /// 「比上月多/少 …」自然语句片段：大跳变说差额、小变化说百分点、0 或负零说持平，绝不出现 10444% 或 -0%。
+    static func monthChangePhrase(current: Int64, previous: Int64) -> String {
+        guard previous > 0 else { return "上月没有对比记录" }
+        let diff = current - previous
+        if diff == 0 { return "与上月持平" }
+        let ratio = Double(diff) / Double(previous)
+        if ratio > 1.5 || ratio < -0.5 {
+            return diff > 0
+                ? "比上月多 \(Money.format(diff))"
+                : "比上月少 \(Money.format(-diff))"
+        }
+        let p = wholePercent(ratio)
+        if p == 0 { return "与上月基本持平" }
+        return p > 0 ? "比上月多 \(p)%" : "比上月少 \(abs(p))%"
+    }
+
     // MARK: - InsightEngine 文案
 
     static func jumpTitle(categoryName: String, deltaMinor: Int64) -> String {

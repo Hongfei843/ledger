@@ -18,7 +18,7 @@ struct MonthlyReportShareCard: View {
             HStack(alignment: .bottom, spacing: 22) {
                 amountColumn("收入", minor: report.incomeMinor, color: .primary)
                 amountColumn("支出", minor: report.expenseMinor, color: .primary)
-                amountColumn(report.netMinor >= 0 ? "结余" : "超支", minor: abs(report.netMinor), color: report.netMinor >= 0 ? .primary : .red)
+                amountColumn("结余", minor: report.netMinor, color: .primary)
             }
 
             if let rate = report.savingsRatePercent {
@@ -26,10 +26,11 @@ struct MonthlyReportShareCard: View {
                     Text("储蓄率 \(rate)%")
                         .font(Theme.Fonts.sectionLabel)
                         .foregroundStyle(Theme.textSecondary)
-                    if let change = report.expenseChangePercent {
-                        Text(change >= 0 ? "支出比上月多 \(change)%" : "支出比上月少 \(abs(change))%")
+                    if report.previousExpenseMinor > 0 {
+                        Text("支出\(InsightCopy.monthChangePhrase(current: report.expenseMinor, previous: report.previousExpenseMinor))")
                             .font(Theme.Fonts.sectionLabel)
-                            .foregroundStyle(change >= 0 ? Color.orange : Color.green)
+                            .foregroundStyle(Theme.textSecondary)
+                            .lineLimit(1)
                     }
                 }
             }

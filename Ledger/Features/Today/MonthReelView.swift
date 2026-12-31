@@ -41,9 +41,9 @@ struct MonthReelView: View {
         ZStack(alignment: .center) {
             Theme.subtleBackground
             VStack {
-                sprocketRow
+                sprocketStrip
                 Spacer(minLength: 0)
-                sprocketRow
+                sprocketStrip
             }
             .padding(.vertical, 5)
             .allowsHitTesting(false)
@@ -55,6 +55,7 @@ struct MonthReelView: View {
                     .zIndex(index == centeredIndex ? 2 : 1)
             }
         }
+        .frame(maxWidth: .infinity)
         .frame(height: CGFloat(MonthReelMath.expandedHeight))
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
         .overlay {
@@ -81,16 +82,21 @@ struct MonthReelView: View {
         .accessibilityIdentifier("today.monthReel")
     }
 
-    private var sprocketRow: some View {
-        HStack(spacing: 12) {
-            ForEach(0..<30, id: \.self) { _ in
-                RoundedRectangle(cornerRadius: 1, style: .continuous)
-                    .fill(Theme.divider)
-                    .frame(width: 8, height: 3)
+    /// 胶片齿孔用 Canvas 纯 2D 绘制：零固有最小宽度（不会像固定 HStack 子项那样把父容器撑宽），自适应任意屏宽。
+    private var sprocketStrip: some View {
+        let tickColor = Theme.divider
+        return Canvas { context, size in
+            let step: CGFloat = 20
+            let count = Int(size.width / step)
+            let startX = max(6, (size.width - CGFloat(count - 1) * step) / 2)
+            for i in 0..<max(0, count) {
+                let rect = CGRect(x: startX + CGFloat(i) * step - 4, y: 0, width: 8, height: 3)
+                context.fill(Path(roundedRect: rect, cornerRadius: 1), with: .color(tickColor))
             }
         }
         .frame(maxWidth: .infinity)
-        .clipped()
+        .frame(height: 3)
+        .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 

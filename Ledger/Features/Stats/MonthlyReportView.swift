@@ -162,11 +162,7 @@ struct MonthlyReportView: View {
 
                 HStack(alignment: .top, spacing: Theme.Spacing.l) {
                     HeroMetric(title: "收入", value: Money.format(report.incomeMinor))
-                    HeroMetric(
-                        title: "结余",
-                        value: Money.format(report.netMinor),
-                        valueColor: report.netMinor < 0 ? Theme.danger : nil
-                    )
+                    HeroMetric(title: "结余", value: Money.format(report.netMinor))
                     HeroMetric(title: "储蓄率", value: report.savingsRatePercent.map { "\($0)%" } ?? "—")
                 }
             }
@@ -174,9 +170,9 @@ struct MonthlyReportView: View {
     }
 
     private func compareStrip(_ report: MonthlyReport) -> some View {
-        HStack(spacing: Theme.Spacing.l) {
-            compareItem("支出", report.expenseChangePercent, report.previousHasData, isExpense: true)
-            compareItem("收入", report.incomeChangePercent, report.previousHasData, isExpense: false)
+        HStack(spacing: Theme.Spacing.m) {
+            compareItem("支出", current: report.expenseMinor, previous: report.previousExpenseMinor, hasPrevious: report.previousHasData)
+            compareItem("收入", current: report.incomeMinor, previous: report.previousIncomeMinor, hasPrevious: report.previousHasData)
             Spacer(minLength: 0)
             Text("对比上月")
                 .font(Theme.Fonts.small)
@@ -185,27 +181,26 @@ struct MonthlyReportView: View {
         .padding(.horizontal, Theme.Spacing.xs)
     }
 
-    /// 支出上涨是坏消息（danger），收入上涨才是好消息（income）；零变化用中性灰，不靠红绿单独承担语义。
+    /// 历史 `changeStyle` 静态方法保留签名与行为以兼容既有单测 oracle；2.0 界面环比一律中性墨色，不再红绿评判。
     static func changeStyle(change: Int, isExpense: Bool) -> (isGood: Bool, tint: Color) {
         let good = isExpense ? change < 0 : change > 0
         if change == 0 { return (true, Theme.textSecondary) }
         return (good, good ? Theme.income : Theme.danger)
     }
 
-    private func compareItem(_ title: String, _ change: Int?, _ hasPrevious: Bool, isExpense: Bool) -> some View {
+    /// 2.0 环比展示：中性色 + 大比例改说差额（`InsightCopy.comparisonChangeText`），不再甩 `10,444%`。
+    private func compareItem(_ title: String, current: Int64, previous: Int64, hasPrevious: Bool) -> some View {
         HStack(spacing: 4) {
             Text(title)
                 .font(Theme.Fonts.small)
                 .foregroundStyle(Theme.textSecondary)
-            if let change {
-                let style = Self.changeStyle(change: change, isExpense: isExpense)
-                Image(systemName: change >= 0 ? "arrow.up.right" : "arrow.down.right")
-                    .font(Theme.Fonts.micro)
-                    .foregroundStyle(style.tint)
-                Text("\(abs(change))%")
+            if hasPrevious && previous > 0 {
+                Text(InsightCopy.comparisonChangeText(current: current, previous: previous))
                     .font(Theme.Fonts.smallStrong)
                     .monospacedDigit()
-                    .foregroundStyle(style.tint)
+                    .foregroundStyle(Theme.textSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             } else {
                 Text(hasPrevious ? "无同类" : "无数据")
                     .font(Theme.Fonts.small)
@@ -409,16 +404,12 @@ struct MonthlyReportView: View {
     private func summaryLine(_ report: MonthlyReport) -> String {
         var parts: [String] = []
         parts.append("这个月收入 \(Money.format(report.incomeMinor))，支出 \(Money.format(report.expenseMinor))")
-        if report.netMinor >= 0 {
-            parts.append("结余 \(Money.format(report.netMinor))")
-        } else {
-            parts.append("超支 \(Money.format(-report.netMinor))")
-        }
+        parts.append("结余 \(Money.format(report.netMinor))")
         if let rate = report.savingsRatePercent {
             parts.append("储蓄率 \(rate)%")
         }
-        if let change = report.expenseChangePercent {
-            parts.append(change >= 0 ? "支出比上月多 \(change)%" : "支出比上月少 \(abs(change))%")
+        if report.previousExpenseMinor > 0 {
+            parts.append("支出\(InsightCopy.monthChangePhrase(current: report.expenseMinor, previous: report.previousExpenseMinor))")
         }
         if let top = report.categories.first {
             parts.append("花得最多的是\(top.name)")

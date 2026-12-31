@@ -84,6 +84,24 @@ final class InsightRangeAndCopyTests: XCTestCase {
         XCTAssertFalse(note.detail.contains("-0%"))
     }
 
+    func testMonthChangePhraseUsesDifferenceOrNaturalWordsWithoutShockingPercent() {
+        XCTAssertEqual(InsightCopy.monthChangePhrase(current: 120_000, previous: 100_000), "比上月多 20%")
+        XCTAssertEqual(InsightCopy.monthChangePhrase(current: 90_000, previous: 100_000), "比上月少 10%")
+        XCTAssertEqual(InsightCopy.monthChangePhrase(current: 100_000, previous: 100_000), "与上月持平")
+        XCTAssertEqual(InsightCopy.monthChangePhrase(current: 100_100, previous: 100_000), "与上月基本持平")
+        let big = InsightCopy.monthChangePhrase(current: 5_272_000, previous: 50_000)
+        XCTAssertTrue(big.hasPrefix("比上月多 ¥"), big)
+        XCTAssertFalse(big.contains("%"))
+        let drop = InsightCopy.monthChangePhrase(current: 1_000, previous: 100_000)
+        XCTAssertTrue(drop.hasPrefix("比上月少 ¥"), drop)
+        XCTAssertFalse(drop.contains("%"))
+        XCTAssertFalse(InsightCopy.monthChangePhrase(current: 100_002, previous: 100_000).contains("-0%"))
+    }
+
+    func testMonthChangePhraseWhenNoBase() {
+        XCTAssertEqual(InsightCopy.monthChangePhrase(current: 10_000, previous: 0), "上月没有对比记录")
+    }
+
     // MARK: - 时间范围快切
 
     func testMonthAndYearIntervalsAndComparison() {

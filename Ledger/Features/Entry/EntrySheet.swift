@@ -493,6 +493,7 @@ struct EntrySheet: View {
                     bottomBar
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .background { Theme.pageBackground.ignoresSafeArea() }
             .interactiveDismissDisabled(true)
             .toolbar(.hidden, for: .navigationBar)
@@ -854,19 +855,39 @@ struct EntrySheet: View {
     }
 
     /// 快捷日期独占一行；日期选择器留在右侧，随时可改具体某天。
+    /// `.accessibility2` 不破版（DEF-04）：原生 compact DatePicker 在极限字号下会放大到 ~450pt 把整行撑出屏幕，
+    /// 这里局部限幅到 `.xxLarge` 并用 `ViewThatFits` 超宽自动换行成两行；默认字号下保持原单行布局不变。
     private var quickDateBar: some View {
-        HStack(spacing: Theme.Spacing.s) {
-            quickDateChip("今天", daysAgo: 0)
-            quickDateChip("昨天", daysAgo: 1)
-            quickDateChip("前天", daysAgo: 2)
-            Spacer(minLength: 0)
-            DatePicker("日期", selection: $occurredAt, in: ...Date(), displayedComponents: .date)
-                .labelsHidden()
-                .datePickerStyle(.compact)
-                .frame(minHeight: 44)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Theme.Spacing.s) {
+                quickDateChip("今天", daysAgo: 0)
+                quickDateChip("昨天", daysAgo: 1)
+                quickDateChip("前天", daysAgo: 2)
+                Spacer(minLength: 0)
+                datePickerControl
+            }
+
+            VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                HStack(spacing: Theme.Spacing.s) {
+                    quickDateChip("今天", daysAgo: 0)
+                    quickDateChip("昨天", daysAgo: 1)
+                    quickDateChip("前天", daysAgo: 2)
+                }
+                datePickerControl
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, Theme.Spacing.l)
         .padding(.top, Theme.Spacing.xs)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var datePickerControl: some View {
+        DatePicker("日期", selection: $occurredAt, in: ...Date(), displayedComponents: .date)
+            .labelsHidden()
+            .datePickerStyle(.compact)
+            .dynamicTypeSize(.medium ... .xxLarge)
+            .frame(minHeight: 44)
     }
 
     /// 商家 / 备注 / 报销挤在一行；转账没有「对方」，只留备注。
@@ -901,16 +922,30 @@ struct EntrySheet: View {
                     inputField("商家 / 对方", text: $payee, field: .payee)
                     inputField("备注", text: $note, field: .note)
                 }
-                HStack(spacing: 8) {
-                    accountSwitchButton
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        accountSwitchButton
 
-                    if !subcategoryOptions.isEmpty {
-                        subcategoryMenu
-                    }
+                        if !subcategoryOptions.isEmpty {
+                            subcategoryMenu
+                        }
 
-                    if selectedType == .expense {
-                        reimburseButton
+                        if selectedType == .expense {
+                            reimburseButton
+                        }
                     }
+                    VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                        accountSwitchButton
+                        HStack(spacing: 8) {
+                            if !subcategoryOptions.isEmpty {
+                                subcategoryMenu
+                            }
+                            if selectedType == .expense {
+                                reimburseButton
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         }
