@@ -23,7 +23,7 @@ enum TabTransitionPlan {
     /// 选中胶囊是否播放滑动弹簧：跨多页 / reduceMotion 都返回 false（瞬移，不扫过中间槽）。
     static func animatesPill(from: LedgerTab, to: LedgerTab, reduceMotion: Bool) -> Bool {
         guard from != to else { return false }
-        return isAdjacent(from, to: to) && !reduceMotion
+        return isAdjacent(from, to) && !reduceMotion
     }
 
     /// 当前页面是否允许横滑切 Tab：有 push 详情页打开、弹窗/sheet 打开或子视图正在横滑（如 Hero 翻页）时禁止。

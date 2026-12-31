@@ -97,8 +97,8 @@ enum MonthReelMath {
     ) -> [Date] {
         let currentStart = startOfMonth(now, calendar: calendar)
         var startMonth = calendar.date(byAdding: .month, value: -(max(1, defaultMonthsBack) - 1), to: currentStart) ?? currentStart
-        if let earliest {
-            let earliestMonth = startOfMonth(earliest, calendar: calendar)
+        if let earliestTxnDate {
+            let earliestMonth = startOfMonth(earliestTxnDate, calendar: calendar)
             let earliestAllowed = calendar.date(byAdding: .month, value: -(maxMonths - 1), to: currentStart) ?? startMonth
             if earliestMonth < startMonth {
                 startMonth = max(earliestMonth, earliestAllowed)

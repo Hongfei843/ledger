@@ -4,7 +4,7 @@ import Foundation
 /// 原则：基数小造成的大涨幅只说差额、不说几千 %；储蓄率负零 `-0%` 归一为 `0%`；环比中性不红绿。
 enum InsightCopy {
     /// 四舍五入到整数百分点，并把 `-0` 钳为 `0`（Double(-0.2).rounded() 是 -0.0，转 Int 才是 0，但格式化字符串易出 -0%）。
-    static func wholePercent(ratio: Double) -> Int {
+    static func wholePercent(_ ratio: Double) -> Int {
         guard ratio.isFinite else { return 0 }
         let rounded = (ratio * 100).rounded()
         if rounded == 0 { return 0 }
@@ -13,11 +13,11 @@ enum InsightCopy {
         return Int(rounded)
     }
 
-    static func percentText(ratio: Double) -> String {
+    static func percentText(_ ratio: Double) -> String {
         "\(wholePercent(ratio))%"
     }
 
-    static func signedPercentText(ratio: Double) -> String {
+    static func signedPercentText(_ ratio: Double) -> String {
         let value = wholePercent(ratio)
         if value == 0 { return "0%" }
         return value > 0 ? "+\(value)%" : "\(value)%"

@@ -160,7 +160,7 @@ struct RootTabView: View {
     /// 统一跨页切换：相邻走短弹簧过渡，跨多页直接瞬移不横扫中间页；支持 TabRouter / 页内关联按钮共用。
     private func switchToTab(_ tab: LedgerTab) {
         guard tab != selectedTab else { return }
-        let adjacent = TabTransitionPlan.isAdjacent(selectedTab, to: tab)
+        let adjacent = TabTransitionPlan.isAdjacent(selectedTab, tab)
         lastTabSwitchAdjacent = adjacent
         visitedTabs.insert(tab)
         if adjacent && !reduceMotion {
