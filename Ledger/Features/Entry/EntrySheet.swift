@@ -17,10 +17,7 @@ struct EntrySheet: View {
     @Query private var allTxns: [Txn]
 
     @State private var amountText = "0"
-    /// 分类格统一列宽（量到容器宽度后才有值）
-    @State private var gridColumnWidth: CGFloat = 0
-    /// 每行分类格数：常规 iPhone 5 个、大屏 6 个，由容器宽度决定（用户口径「一行 5–6 个」）
-    @State private var gridColumns = CategoryGridMetrics.compactColumns
+    /// 分类网格统一 5 列自适应等分（由 `categoryColumns` 直接引用 `CategoryGridMetrics.compactColumns`）
     /// 简易计算器：累积值（分）+ 待执行运算符。金额运算全部走 Int64 且有溢出饱和。
     @State private var accumMinor: Int64?
     @State private var pendingOp: String?
@@ -727,44 +724,17 @@ struct EntrySheet: View {
             .padding(.top, Theme.Spacing.xs)
             .padding(.bottom, Theme.Spacing.m)
         }
-        .frame(maxHeight: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         // 拖着分类网格下滑时顺手收起系统键盘，不用去找键盘上的「完成」。
         .scrollDismissesKeyboard(.interactively)
-        .background {
-            GeometryReader { geo in
-                Color.clear
-                    .onAppear { updateGridColumnWidth(containerWidth: geo.size.width) }
-                    .onChange(of: geo.size.width) { _, width in
-                        updateGridColumnWidth(containerWidth: width)
-                    }
-            }
-        }
     }
 
-    /// 列宽与列数都由容器宽度算出来：常规 iPhone 每行 5 个，大屏保持 5 个、格子随之放大
-    private func updateGridColumnWidth(containerWidth: CGFloat) {
-        let columns = CategoryGridMetrics.columns(for: containerWidth)
-        if columns != gridColumns { gridColumns = columns }
-        guard let width = CategoryGridMetrics.columnWidth(
-            containerWidth: containerWidth,
-            horizontalInset: Theme.Spacing.l,
-            spacing: Self.categoryGridSpacing,
-            columns: columns
-        ) else { return }
-        guard abs(width - gridColumnWidth) > 0.5 else { return }
-        gridColumnWidth = width
-    }
-
-    /// 分类网格的行/列间距唯一来源：列宽计算与 LazyVGrid 必须用同一个值，
-    /// 否则第 5 列的右缘会被裁掉（审查报告 2026-12-24 指出的 8pt 溢出）。
+    /// 分类网格的行/列间距唯一来源（2.0 改用纯 `.flexible()` 等分列，不再用 GeometryReader 回写 `.fixed` 列宽——
+    /// 后者在中间窄宽提案下会自锁成小网格，导致大字号网格缩到左侧一簇）。
     private static let categoryGridSpacing: CGFloat = 6
 
     private var categoryColumns: [GridItem] {
-        // 首帧还没量到宽度时先退回弹性列，避免 0 宽把网格压扁
-        guard gridColumnWidth > 1 else {
-            return Array(repeating: GridItem(.flexible(), spacing: Self.categoryGridSpacing), count: gridColumns)
-        }
-        return Array(repeating: GridItem(.fixed(gridColumnWidth), spacing: Self.categoryGridSpacing), count: gridColumns)
+        Array(repeating: GridItem(.flexible(), spacing: Self.categoryGridSpacing), count: CategoryGridMetrics.compactColumns)
     }
 
     private func categoryCell(_ category: Category) -> some View {
@@ -781,9 +751,10 @@ struct EntrySheet: View {
                     )
                 Text(category.name)
                     .font(selected ? Theme.Fonts.smallStrong : Theme.Fonts.small)
+                    .dynamicTypeSize(.medium ... .xxxLarge)
                     .foregroundStyle(selected ? Theme.accent : Theme.textSecondary)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.82)
+                    .minimumScaleFactor(0.6)
             }
             .frame(maxWidth: .infinity)
             .frame(height: 66)

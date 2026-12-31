@@ -60,7 +60,9 @@ enum InsightCopy {
     }
 
     static func jumpDetail(deltaMinor: Int64) -> String {
-        "比上月多 \(Money.format(deltaMinor))，点下方分类排行可以看明细"
+        // 标题已陈述具体多花差额（见 `jumpTitle`），detail 只给下一步动作，避免「多花 ¥X：比上月多 ¥X」重复啰嗦。
+        _ = deltaMinor
+        return "点下方分类排行可以看明细"
     }
 
     static func outlierTitle(categoryName: String) -> String {
