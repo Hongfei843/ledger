@@ -649,14 +649,79 @@ enum CMBPDFImporter {
             }
             let rawString = page.string ?? ""
             pagesA.append(rawString.components(separatedBy: CharacterSet.newlines))
-            let selections = page.selectionsByLine()
-            pagesB.append(selections.compactMap { $0.string })
-            var fragments: [TextFragment] = []
-            for selection in selections {
-                let text = selection.string ?? ""
-                let rect = selection.bounds(for: page)
-                fragments.append(TextFragment(text: text, minX: Double(rect.minX), midY: Double(rect.midY)))
+
+            // 路 B：iOS PDFKit 无 macOS 的 selectionsByLine()，改用 selectionForLine(at:) 沿页高自上而下按 2pt 扫描并去重视觉行
+            let pageHeight = Double(page.bounds(for: .mediaBox).height)
+            var visualLines: [String] = []
+            var lastMinY: Double = .infinity
+            var scanY = pageHeight - 1.0
+            while scanY >= 0 {
+                if let sel = page.selectionForLine(at: CGPoint(x: 40, y: scanY)) {
+                    let rect = sel.bounds(for: page)
+                    let minY = Double(rect.minY)
+                    if abs(minY - lastMinY) > 2.5, let s = sel.string, !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        visualLines.append(s)
+                        lastMinY = minY
+                    }
+                }
+                scanY -= 2.0
             }
+            pagesB.append(visualLines)
+
+            // 路 C：用 numberOfCharacters + characterBounds(at:) 按视觉带与列间距聚合带准确 minX/midY 的字符片段（供坐标分桶）
+            let ns = rawString as NSString
+            let charCount = min(page.numberOfCharacters, ns.length)
+            var fragments: [TextFragment] = []
+            var buf: [UInt16] = []
+            var segMinX = 0.0
+            var segMaxX = 0.0
+            var segSumMidY = 0.0
+            var segChars = 0
+
+            func flushSegment() {
+                guard !buf.isEmpty, segChars > 0 else { return }
+                let decoded = String(decoding: buf, as: UTF16.self).trimmingCharacters(in: .whitespacesAndNewlines)
+                if !decoded.isEmpty {
+                    fragments.append(TextFragment(text: decoded, minX: segMinX, midY: segSumMidY / Double(segChars)))
+                }
+                buf.removeAll(keepingCapacity: true)
+                segChars = 0
+                segSumMidY = 0
+            }
+
+            for idx in 0..<charCount {
+                let u = ns.character(at: idx)
+                let rect = page.characterBounds(at: idx)
+                let minX = Double(rect.minX)
+                let maxX = Double(rect.maxX)
+                let midY = Double(rect.midY)
+                if u == 0x0A || u == 0x0D || u == 0x2028 || u == 0x2029 {
+                    flushSegment()
+                    continue
+                }
+                // 跳过纯空白字符（空白形成的间距由 maxX/minX 间隔拆段自然保留）
+                if let scalar = Unicode.Scalar(UInt32(u)), Character(scalar).isWhitespace, !(0xD800...0xDBFF).contains(u) {
+                    continue
+                }
+                if segChars > 0 {
+                    let lastAvgY = segSumMidY / Double(segChars)
+                    if abs(midY - lastAvgY) > 2.5 || minX - segMaxX > 3.5 || minX < segMinX - 2.0 {
+                        flushSegment()
+                    }
+                }
+                if segChars == 0 {
+                    segMinX = minX
+                    segMaxX = maxX
+                    segSumMidY = midY
+                } else {
+                    segMinX = min(segMinX, minX)
+                    segMaxX = max(segMaxX, maxX)
+                    segSumMidY += midY
+                }
+                segChars += 1
+                buf.append(u)
+            }
+            flushSegment()
             pagesFragments.append(fragments)
         }
 

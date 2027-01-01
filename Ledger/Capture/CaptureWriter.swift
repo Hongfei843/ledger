@@ -118,7 +118,7 @@ enum CaptureWriter {
             source: draft.source.txnSource
         )
         txn.captureId = draft.id
-        txn.isCategoryLocked = explicitlyConfirmedCategory && kind != .transfer && resolvedCategoryId != nil
+        txn.isCategoryLocked = explicitlyConfirmedCategory && type != .transfer && resolvedCategoryId != nil
         if let original = linkedRefund {
             txn.refundOfTxnId = original.id
         }
