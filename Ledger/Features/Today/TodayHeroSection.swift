@@ -361,7 +361,7 @@ private struct OverviewHeroPage: View, Equatable {
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(minHeight: 16, alignment: .topLeading)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
         }
         .accessibilityElement(children: .contain)
     }
@@ -461,7 +461,7 @@ private struct BudgetHeroPage: View, Equatable {
                         .frame(minHeight: 16, alignment: .topLeading)
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
         }
         .accessibilityElement(children: .contain)
     }

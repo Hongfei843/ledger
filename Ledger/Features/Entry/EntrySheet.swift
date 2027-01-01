@@ -957,6 +957,9 @@ struct EntrySheet: View {
                     } label: {
                         Text("再记一笔")
                             .font(Theme.Fonts.bodyStrong)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                            .padding(.horizontal, 4)
                             .foregroundStyle(canSave ? Theme.accent : Theme.textTertiary)
                             .frame(width: 116)
                             .frame(minHeight: 48)
