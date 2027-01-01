@@ -494,9 +494,11 @@ enum BIFF8XLSReader {
             }
         }
         if worksheetStart == nil {
-            worksheetStart = bofIndices.first(where: { idx in
+            let foundIdx: Int? = bofIndices.first(where: { idx in
                 records[idx].body.count >= 4 && u16(records[idx].body, 2) == 0x0010
-            }) ?? (bofIndices.count >= 2 ? bofIndices[1] : nil)
+            })
+            let fallbackIdx: Int? = bofIndices.count >= 2 ? bofIndices[1] : nil
+            worksheetStart = foundIdx ?? fallbackIdx
         }
 
         let cellRecords: [BIFFRecord]

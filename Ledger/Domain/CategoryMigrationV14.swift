@@ -385,11 +385,16 @@ enum CategoryMigrationV14 {
                 throw CategoryMigrationError.saveFailed
             }
 
-            let rehungCount = allTxns.reduce(0) { partial, txn in
-                partial + ((originalCategoryIdByTxnId[txn.id] ?? nil) != txn.categoryId ? 1 : 0)
+            var rehungCount = 0
+            for txn in allTxns {
+                let previousId: UUID? = originalCategoryIdByTxnId[txn.id] ?? nil
+                if previousId != txn.categoryId {
+                    rehungCount += 1
+                }
             }
-            let retiredCount = workingCategories.reduce(0) { partial, category in
-                partial + (initiallyActiveIds.contains(category.id) && category.deletedAt != nil ? 1 : 0)
+            var retiredCount = 0
+            for category in workingCategories where initiallyActiveIds.contains(category.id) && category.deletedAt != nil {
+                retiredCount += 1
             }
 
             return CategoryMigrationReport(

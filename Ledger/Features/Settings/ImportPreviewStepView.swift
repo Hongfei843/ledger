@@ -692,10 +692,11 @@ struct ImportPreviewStepView: View {
     }
 
     private func dayExpenseMinor(_ dayItems: [ImportPreviewItem]) -> Int64 {
-        dayItems.reduce(Int64(0)) { partial, item in
-            guard !isEffectivelySkipped(item), item.row.kind == .expense else { return partial }
-            return partial + Money.absMinor(item.row.amountMinor)
+        var total: Int64 = 0
+        for item in dayItems where !isEffectivelySkipped(item) && item.row.kind == .expense {
+            total += Money.absMinor(item.row.amountMinor)
         }
+        return total
     }
 
     private var selectableFilteredIds: [UUID] {

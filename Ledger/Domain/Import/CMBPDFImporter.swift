@@ -132,7 +132,17 @@ enum CMBPDFImporter {
     private static let referenceColumnX: [Double] = [36.0, 98.7, 156.3, 234.7, 307.9, 417.6]
 
     private static var columnBoundaries: [Double] {
-        (0..<(referenceColumnX.count - 1)).map { (referenceColumnX[$0] + referenceColumnX[$0 + 1]) / 2.0 }
+        var result: [Double] = []
+        let count = referenceColumnX.count
+        if count >= 2 {
+            for i in 0..<(count - 1) {
+                let leftX: Double = referenceColumnX[i]
+                let rightX: Double = referenceColumnX[i + 1]
+                let mid: Double = (leftX + rightX) / 2.0
+                result.append(mid)
+            }
+        }
+        return result
     }
 
     private static func columnIndex(forMinX x: Double) -> Int {
@@ -157,7 +167,12 @@ enum CMBPDFImporter {
     }
 
     private static func isDashLine(_ line: String) -> Bool {
-        let compact = line.unicodeScalars.filter { !$0.properties.isWhitespace }.map { Character($0) }
+        var compact: [Character] = []
+        for scalar in line.unicodeScalars {
+            if !scalar.properties.isWhitespace {
+                compact.append(Character(scalar))
+            }
+        }
         guard compact.count >= 5 else { return false }
         let allowed: Set<Character> = ["—", "－", "-", "─", "━", "–"]
         return compact.allSatisfy { allowed.contains($0) }
