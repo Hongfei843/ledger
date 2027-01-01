@@ -59,7 +59,11 @@ struct RecurringListView: View {
     }
 
     var body: some View {
-        List {
+        VStack(spacing: 0) {
+            LedgerPushHeader("周期记账", mode: .push) {
+                LedgerIconButton(systemName: "plus", label: "新建周期记账") { showNew = true }
+            }
+            List {
             if !activeRules.isEmpty {
                 Section {
                     // hero 在 List 行里天然比卡片窄一圈（行内边距 + 自身留白），
@@ -100,10 +104,13 @@ struct RecurringListView: View {
                     Text(footnoteText)
                 }
             }
+            }
+            .scrollContentBackground(.hidden)
+            .background(Theme.pageBackground)
+            .ledgerTabBarClearance()
         }
-        .scrollContentBackground(.hidden)
         .background(Theme.pageBackground)
-        .ledgerTabBarClearance()
+        .toolbar(.hidden, for: .navigationBar)
         .confirmationDialog(
             "删除这条周期规则？",
             isPresented: $showDeleteConfirm,
@@ -113,13 +120,6 @@ struct RecurringListView: View {
             Button("取消", role: .cancel) { deleteTarget = nil }
         } message: {
             Text("删除后不再自动补记；已经生成的历史流水会保留。")
-        }
-        .navigationTitle("周期记账")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button { showNew = true } label: { Image(systemName: "plus").toolbarCapsuleLabel() }
-            }
         }
         .sheet(isPresented: $showNew) {
             RecurringEditView(rule: nil)
@@ -263,7 +263,14 @@ struct RecurringEditView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            VStack(spacing: 0) {
+                LedgerPushHeader(rule == nil ? "新建周期记账" : "编辑", mode: .sheet) {
+                    Button("保存") { save() }
+                        .buttonStyle(.plain)
+                        .ledgerHeaderCapsule(enabled: canSave)
+                        .disabled(!canSave)
+                }
+                Form {
                 Section("名称") {
                     TextField("如 房租、视频会员", text: $title)
                 }
@@ -309,17 +316,9 @@ struct RecurringEditView: View {
             }
             .scrollContentBackground(.hidden)
             .background(Theme.pageBackground)
-            .navigationTitle(rule == nil ? "新建周期记账" : "编辑")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") { save() }
-                        .disabled(!canSave)
-                }
             }
+            .background(Theme.pageBackground)
+            .toolbar(.hidden, for: .navigationBar)
             .onAppear(perform: load)
         }
     }

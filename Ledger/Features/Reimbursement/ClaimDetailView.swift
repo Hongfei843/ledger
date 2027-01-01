@@ -69,7 +69,9 @@ struct ClaimDetailView: View {
     }
 
     var body: some View {
-        List {
+        VStack(spacing: 0) {
+            LedgerPushHeader(claim.title, mode: .push)
+            List {
             Section {
                 VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                     Text("合计")
@@ -161,10 +163,13 @@ struct ClaimDetailView: View {
                     }
                 }
             }
+            }
+            .ledgerTabBarClearance()
+            .scrollContentBackground(.hidden)
+            .background(Theme.pageBackground)
         }
-        .ledgerTabBarClearance()
-        .scrollContentBackground(.hidden)
         .background(Theme.pageBackground)
+        .toolbar(.hidden, for: .navigationBar)
         .confirmationDialog(
             "提交这张报销单？",
             isPresented: $showSubmitConfirm,
@@ -185,8 +190,6 @@ struct ClaimDetailView: View {
         } message: {
             Text("关闭后不再计入待报销；垫付流水仍会保留。")
         }
-        .navigationTitle(claim.title)
-        .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showReceive) {
             receiveSheet
                 .presentationDetents([.medium])
@@ -211,33 +214,34 @@ struct ClaimDetailView: View {
 
     private var receiveSheet: some View {
         NavigationStack {
-            Form {
-                Section("到账金额") {
-                    TextField("0.00", text: $receiveText)
-                        .keyboardType(.decimalPad)
+            VStack(spacing: 0) {
+                LedgerPushHeader("登记到账", mode: .sheet, onLeading: { showReceive = false }) {
+                    Button("确认") { receive() }
+                        .buttonStyle(.plain)
+                        .ledgerHeaderCapsule(
+                            enabled: !(receiveAccountId == nil || (Money.parse(receiveText) ?? 0) <= 0)
+                        )
+                        .disabled(receiveAccountId == nil || (Money.parse(receiveText) ?? 0) <= 0)
                 }
-                Section("到账账户") {
-                    Picker("账户", selection: $receiveAccountId) {
-                        Text("请选择").tag(UUID?.none)
-                        ForEach(receivableAccounts, id: \.id) { account in
-                            Text(account.name).tag(UUID?.some(account.id))
+                Form {
+                    Section("到账金额") {
+                        TextField("0.00", text: $receiveText)
+                            .keyboardType(.decimalPad)
+                    }
+                    Section("到账账户") {
+                        Picker("账户", selection: $receiveAccountId) {
+                            Text("请选择").tag(UUID?.none)
+                            ForEach(receivableAccounts, id: \.id) { account in
+                                Text(account.name).tag(UUID?.some(account.id))
+                            }
                         }
                     }
                 }
+                .scrollContentBackground(.hidden)
+                .background(Theme.pageBackground)
             }
-            .scrollContentBackground(.hidden)
             .background(Theme.pageBackground)
-            .navigationTitle("登记到账")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { showReceive = false }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("确认") { receive() }
-                        .disabled(receiveAccountId == nil || (Money.parse(receiveText) ?? 0) <= 0)
-                }
-            }
+            .toolbar(.hidden, for: .navigationBar)
         }
     }
 

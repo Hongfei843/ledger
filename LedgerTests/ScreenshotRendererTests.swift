@@ -155,6 +155,20 @@ final class ScreenshotRendererTests: XCTestCase {
             paymentAccountId: debit.id
         )
         context.insert(loan)
+        // 严格资产负债表口径 B：贷款系统负债账户是总负债的组成部分，种子贷款也补齐对应的 .loan 负债账户，
+        // 保证资产页顶部「总负债 / 净资产」与下方「贷款 未还本金」行同源一致。
+        let loanLiability = Account(
+            bookId: book.id,
+            name: loan.name,
+            type: .loan,
+            openingBalanceMinor: -loan.outstandingPrincipalMinor,
+            iconEmoji: "🏦",
+            colorHex: "C2410C",
+            sortOrder: 100
+        )
+        loanLiability.isSystem = true
+        loanLiability.linkedLoanId = loan.id
+        context.insert(loanLiability)
         let installments: [(Int64, Int64)] = [(5_170_00, 340_00), (5_189_00, 321_00), (5_209_00, 301_00)]
         for (index, amount) in installments.enumerated() {
             let item = LoanScheduleItem(
@@ -489,13 +503,9 @@ final class ScreenshotRendererTests: XCTestCase {
                         title: "筛选分类",
                         categories: previewPickerCategories,
                         selection: Binding.constant(Optional(sampleCategory.id)),
-                        noneTitle: "全部分类"
+                        noneTitle: "全部分类",
+                        headerMode: .sheet
                     )
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("取消") {}
-                        }
-                    }
                 }))),
                 ("27-quick-template-\(suffix)", withContainer(AnyView(QuickTemplateEditView(template: sampleTemplate)))),
                 ("28-all-txns-\(suffix)", withContainer(AnyView(NavigationStack { TransactionListView(showsBackButton: true) }))),
@@ -519,7 +529,7 @@ final class ScreenshotRendererTests: XCTestCase {
                 ("36-insights-calendar-\(suffix)", withContainer(tabPage(.insights, AnyView(StatsView(initialTrendModeIsCalendar: true, initialSelectedDay: AppCalendar.startOfDay(Date())))))),
                 ("37-skin-silver-\(suffix)", withContainer(tabPage(.insights, AnyView(StatsView())))),
                 ("38-skin-latte-\(suffix)", withContainer(tabPage(.today, AnyView(makeToday())))),
-                ("39-skin-slate-\(suffix)", withContainer(tabPage(.insights, AnyView(StatsView())))),
+                ("39-skin-lilac-\(suffix)", withContainer(tabPage(.insights, AnyView(StatsView())))),
             ]
             // 深色全页覆盖：主路径与全部次级页面都要进看门，不再只抽查 12 页。
             let darkSubset: Set<String> = Set(pages.map { $0.0.replacingOccurrences(of: "-\(suffix)", with: "") })
@@ -537,8 +547,8 @@ final class ScreenshotRendererTests: XCTestCase {
                     results.append((name, renderSkinPreview(.silverSky, name: name, scheme: scheme, content: view)))
                 } else if name.hasPrefix("38-skin-latte") {
                     results.append((name, renderSkinPreview(.warmLatte, name: name, scheme: scheme, content: view)))
-                } else if name.hasPrefix("39-skin-slate") {
-                    results.append((name, renderSkinPreview(.slateMist, name: name, scheme: scheme, content: view)))
+                } else if name.hasPrefix("39-skin-lilac") {
+                    results.append((name, renderSkinPreview(.lilacMist, name: name, scheme: scheme, content: view)))
                 } else {
                     results.append((name, render(name, scheme: scheme, content: view)))
                 }

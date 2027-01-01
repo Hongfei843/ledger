@@ -89,7 +89,12 @@ struct SearchView: View {
     }
 
     var body: some View {
-        List {
+        VStack(spacing: 0) {
+            LedgerPushHeader("搜索", mode: .push) {
+                savedMenu
+            }
+            searchBar
+            List {
             if savedSearches.isEmpty == false && criteria.isActive == false {
                 Section {
                     savedRow
@@ -161,39 +166,67 @@ struct SearchView: View {
                     .textCase(nil)
                 }
             }
-        }
-        .scrollContentBackground(.hidden)
-        .background(Theme.pageBackground)
-        .searchable(text: $criteria.keyword, placement: .navigationBarDrawer(displayMode: .always), prompt: "备注、商家、分类、账户或金额")
-        .onSubmit(of: .search) {
-            recentKeywords = SearchHistory.record(criteria.keyword)
-        }
-        .ledgerTabBarClearance()
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                savedMenu
             }
+            .scrollContentBackground(.hidden)
+            .background(Theme.pageBackground)
+            .ledgerTabBarClearance()
         }
-        .navigationTitle("搜索")
-        .navigationBarTitleDisplayMode(.inline)
+        .background(Theme.pageBackground)
+        .toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: $showCategoryPicker) {
             NavigationStack {
                 CategorySelectionList(
                     title: "筛选分类",
                     categories: pickableCategories,
                     selection: $criteria.categoryId,
-                    noneTitle: "全部分类"
+                    noneTitle: "全部分类",
+                    headerMode: .sheet
                 )
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("取消") { showCategoryPicker = false }
-                    }
-                }
             }
         }
     }
 
     // MARK: - 保存的搜索
+
+    /// 顶栏下方的自绘纸面搜索框：系统导航栏隐藏后不再依赖 navigationBar 搜索抽屉，保证首屏始终可见可输入。
+    private var searchBar: some View {
+        HStack(spacing: Theme.Spacing.s) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(Theme.textSecondary)
+            TextField("备注、商家、分类、账户或金额", text: $criteria.keyword)
+                .font(.body)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+                .onSubmit {
+                    recentKeywords = SearchHistory.record(criteria.keyword)
+                }
+            if !criteria.keyword.isEmpty {
+                Button {
+                    criteria.keyword = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 16))
+                        .foregroundStyle(Theme.textTertiary)
+                        .frame(width: 32, height: 32)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("清空搜索词")
+            }
+        }
+        .padding(.horizontal, Theme.Spacing.m)
+        .frame(minHeight: 44)
+        .background(Theme.subtleBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                .strokeBorder(Theme.hairline, lineWidth: 0.5)
+        )
+        .padding(.horizontal, Theme.Spacing.l)
+        .padding(.vertical, Theme.Spacing.xs)
+        .background(Theme.pageBackground)
+    }
 
     /// 右上角菜单：保存当前条件 / 点回已保存的条件 / 删掉不要的。
     private var savedMenu: some View {
@@ -225,8 +258,14 @@ struct SearchView: View {
             }
         } label: {
             Image(systemName: "bookmark")
-                .foregroundStyle(criteria.isActive || savedSearches.isEmpty == false ? Theme.accent : Theme.textSecondary)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(criteria.isActive || savedSearches.isEmpty == false ? Theme.accent : Color.primary)
+                .frame(width: 44, height: 44)
+                .background(Theme.controlBackground, in: Circle())
+                .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 0.5))
+                .contentShape(Circle())
         }
+        .buttonStyle(.plain)
         .accessibilityLabel("保存的搜索")
     }
 

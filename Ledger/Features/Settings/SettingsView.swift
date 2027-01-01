@@ -80,7 +80,6 @@ struct SettingsView: View {
             }
             .background { Theme.pageBackground.ignoresSafeArea() }
             .revealsLedgerTabBarOnRoot()
-            .navigationTitle("设置")
             .toolbar(.hidden, for: .navigationBar)
         }
     }
@@ -133,7 +132,7 @@ struct SettingsView: View {
             Text("外观皮肤")
                 .font(Theme.Fonts.sectionLabel)
                 .foregroundStyle(Theme.textSecondary)
-            let currentSkin = ThemeSkin(rawValue: skinIDRaw) ?? Theme.defaultSkin
+            let currentSkin = ThemeSkin.resolved(rawValue: skinIDRaw)
             LazyVGrid(
                 columns: [GridItem(.flexible(), spacing: Theme.Spacing.m), GridItem(.flexible(), spacing: Theme.Spacing.m)],
                 spacing: Theme.Spacing.m
@@ -197,7 +196,7 @@ struct SettingsView: View {
     }
 
     private func selectSkin(_ skin: ThemeSkin) {
-        guard (ThemeSkin(rawValue: skinIDRaw) ?? Theme.defaultSkin) != skin else { return }
+        guard ThemeSkin.resolved(rawValue: skinIDRaw) != skin else { return }
         Haptics.selection()
         withAnimation(Theme.Motion.resolved(Theme.Motion.springStandard, reduceMotion: reduceMotion)) {
             skinIDRaw = skin.rawValue
@@ -398,39 +397,20 @@ struct SettingsView: View {
         }
     }
 
-    /// 分类图标风格：线条图标 ⇄ Emoji 左右两段直接点，不再收进下拉菜单（1.0.527，用户反馈「收进菜单多一步」）。
-    /// 两段都在同一胶囊里，选中段用主题浅底 + 主题色字，一眼看出当前风格与可切换的另一边。
+    /// 分类图标风格：Emoji 与线条图标两段直接点，不再收进下拉菜单（1.0.527，用户反馈「收进菜单多一步」）。
+    /// 全局唯一 `LedgerSegmentedControl`：浅灰轨道 + 纸白选中块 + 主题色选中字，选中写回 `iconStyle` 并触发一次轻震。
     private var iconStyleSwitch: some View {
-        HStack(spacing: 2) {
-            ForEach(IconStyle.allCases) { style in
-                let selected = style.rawValue == iconStyle
-                Button {
-                    guard !selected else { return }
-                    iconStyle = style.rawValue
-                    Haptics.selection()
-                } label: {
-                    Text(style.displayName)
-                        .font(.system(size: 13, weight: selected ? .semibold : .medium))
-                        .foregroundStyle(selected ? Theme.accent : Theme.textSecondary)
-                        .padding(.horizontal, 12)
-                        // 视觉胶囊 36pt 高，外层透明命中区扩到 44pt（审查 P1：36pt 不是 44pt 热区）。
-                        .frame(height: 36)
-                        .background {
-                            if selected {
-                                Capsule().fill(Theme.accentSoft)
-                            }
-                        }
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("分类图标：\(style.displayName)")
-                .accessibilityAddTraits(selected ? .isSelected : [])
-            }
-        }
-        .padding(3)
-        .background(Theme.controlBackground, in: Capsule())
-        .overlay(Capsule().strokeBorder(Theme.divider, lineWidth: 0.5))
+        LedgerSegmentedControl(
+            options: IconStyle.allCases.map { style in
+                LedgerSegmentedOption(
+                    value: style.rawValue,
+                    title: style.displayName,
+                    accessibilityLabel: "分类图标：\(style.displayName)"
+                )
+            },
+            selection: $iconStyle,
+            onSelect: { _ in Haptics.selection() }
+        )
     }
 
     private func toggleRow(_ title: String, isOn: Binding<Bool>) -> some View {

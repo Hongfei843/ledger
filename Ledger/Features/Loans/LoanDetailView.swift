@@ -9,6 +9,7 @@ struct LoanDetailView: View {
     @Query private var allLoans: [Loan]
     @Query private var accounts: [Account]
     @Query private var categories: [Category]
+    @Query private var allTxns: [Txn]
 
     @State private var showPrepay = false
     @State private var prepayText = ""
@@ -42,86 +43,107 @@ struct LoanDetailView: View {
     }
 
     var body: some View {
-        List {
-            Section {
-                header
-            }
-
-            if let next = nextItem {
-                Section("下一期") {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(DateFormatter.ledgerDateTime.string(from: next.dueDate))
-                                .font(.subheadline)
-                            Text("本金 \(Money.format(next.principalMinor)) · 利息 \(Money.format(next.interestMinor))")
-                                .font(.caption2)
-                                .foregroundStyle(Theme.textSecondary)
-                        }
-                        Spacer()
-                        Text(Money.format(next.totalMinor))
-                            .font(.subheadline.weight(.medium))
-                            .monospacedDigit()
-                    }
-                    Button {
-                        repay(next)
-                    } label: {
-                        Text("记本期还款")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-                }
-            } else if !items.isEmpty {
+        VStack(spacing: 0) {
+            LedgerPushHeader(loan.name, mode: .push)
+            List {
                 Section {
-                    Text("已全部还清 🎉")
-                        .foregroundStyle(Theme.income)
+                    header
                 }
-            }
 
-            Section("还款计划（\(paidCount)/\(items.count) 期）") {
-                ForEach(items.prefix(24), id: \.id) { item in
-                    HStack {
-                        Text("\(item.periodIndex)")
-                            .font(.caption2)
-                            .foregroundStyle(Theme.textSecondary)
-                            .frame(width: 24, alignment: .leading)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(DateFormatter.ledgerShort.string(from: item.dueDate))
-                                .font(.subheadline)
-                            Text("本金 \(Money.format(item.principalMinor))  利息 \(Money.format(item.interestMinor))")
-                                .font(.caption2)
-                                .foregroundStyle(Theme.textSecondary)
-                        }
-                        Spacer()
-                        if item.isPaid {
-                            Image(systemName: "checkmark.circle.fill")
-                                .foregroundStyle(Theme.income)
-                        } else {
-                            Text(Money.format(item.totalMinor))
-                                .font(.caption)
+                if let next = nextItem {
+                    Section("下一期") {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(DateFormatter.ledgerDateTime.string(from: next.dueDate))
+                                    .font(.subheadline)
+                                Text("本金 \(Money.format(next.principalMinor)) · 利息 \(Money.format(next.interestMinor))")
+                                    .font(.caption2)
+                                    .foregroundStyle(Theme.textSecondary)
+                            }
+                            Spacer()
+                            Text(Money.format(next.totalMinor))
+                                .font(.subheadline.weight(.medium))
                                 .monospacedDigit()
                         }
+                        Button {
+                            repay(next)
+                        } label: {
+                            Text("记本期还款")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
+                } else if !items.isEmpty {
+                    Section {
+                        Text("已全部还清 🎉")
+                            .foregroundStyle(Theme.income)
                     }
                 }
-                if items.count > 24 {
-                    Text("仅显示前 24 期，共 \(items.count) 期")
-                        .font(.caption2)
-                        .foregroundStyle(Theme.textSecondary)
-                }
-            }
 
-            Section {
-                Button("提前还款") {
-                    prepayText = ""
-                    showPrepay = true
+                Section("还款计划（\(paidCount)/\(items.count) 期）") {
+                    ForEach(items.prefix(24), id: \.id) { item in
+                        HStack {
+                            Text("\(item.periodIndex)")
+                                .font(.caption2)
+                                .foregroundStyle(Theme.textSecondary)
+                                .frame(width: 24, alignment: .leading)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(DateFormatter.ledgerShort.string(from: item.dueDate))
+                                    .font(.subheadline)
+                                Text("本金 \(Money.format(item.principalMinor))  利息 \(Money.format(item.interestMinor))")
+                                    .font(.caption2)
+                                    .foregroundStyle(Theme.textSecondary)
+                            }
+                            Spacer()
+                            if item.isPaid {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .foregroundStyle(Theme.income)
+                            } else {
+                                Text(Money.format(item.totalMinor))
+                                    .font(.caption)
+                                    .monospacedDigit()
+                            }
+                        }
+                    }
+                    if items.count > 24 {
+                        Text("仅显示前 24 期，共 \(items.count) 期")
+                            .font(.caption2)
+                            .foregroundStyle(Theme.textSecondary)
+                    }
                 }
-                .disabled(unpaidItems.isEmpty)
+
+                Section {
+                    Button("提前还款") {
+                        prepayText = ""
+                        showPrepay = true
+                    }
+                    .disabled(unpaidItems.isEmpty)
+                }
+
+                Section {
+                    if let liability = liabilityAccount {
+                        LabeledContent("负债账户当前欠款", value: Money.format(max(0, -liabilityBalance(of: liability))))
+                        LabeledContent("还款计划未还本金", value: Money.format(loan.outstandingPrincipalMinor))
+                        if liabilityBalance(of: liability) != -loan.outstandingPrincipalMinor {
+                            Button("按计划校准贷款余额") { calibrateLiabilityBalance() }
+                        }
+                    } else {
+                        Text("贷款关联的负债账户不存在，本金还款暂无法记入负债账户。")
+                            .font(.caption)
+                            .foregroundStyle(Theme.danger)
+                    }
+                } header: {
+                    Text("资产负债表入账")
+                } footer: {
+                    Text("未还本金已计入总负债；还本金减少扣款账户余额与贷款负债，净资产只减少利息部分。若外部改动过流水导致负债账户余额与计划偏离，可按还款计划校准。")
+                }
             }
+            .scrollContentBackground(.hidden)
+            .background(Theme.pageBackground)
+            .ledgerTabBarClearance()
         }
-        .scrollContentBackground(.hidden)
         .background(Theme.pageBackground)
-        .ledgerTabBarClearance()
-        .navigationTitle(loan.name)
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: $showPrepay) {
             prepaySheet
                 .presentationDetents([.medium, .large])
@@ -242,6 +264,35 @@ struct LoanDetailView: View {
         PersistenceGuard.save(context, "更新贷款")
     }
 
+    private func liabilityBalance(of liability: Account) -> Int64 {
+        BalanceService.balance(
+            of: liability,
+            transactions: allTxns.filter { $0.deletedAt == nil },
+            openingBalanceMinor: liability.openingBalanceMinor
+        )
+    }
+
+    private func calibrateLiabilityBalance() {
+        guard let liability = liabilityAccount else { return }
+        let current = liabilityBalance(of: liability)
+        let target = -loan.outstandingPrincipalMinor
+        let delta = target - current
+        guard delta != 0 else { return }
+
+        let adjustment = Txn(
+            bookId: loan.bookId,
+            type: .adjustment,
+            amountMinor: delta,
+            accountId: liability.id,
+            note: "贷款余额校准 · \(loan.name)"
+        )
+        adjustment.loanId = loan.id
+        context.insert(adjustment)
+        PersistenceGuard.save(context, "更新贷款")
+        refreshBalances()
+        Haptics.success()
+    }
+
     // MARK: - 提前还款
 
     private var prepayMinor: Int64 {
@@ -277,48 +328,47 @@ struct LoanDetailView: View {
 
     private var prepaySheet: some View {
         NavigationStack {
-            Form {
-                Section("提前还款金额") {
-                    TextField("0.00", text: $prepayText)
-                        .keyboardType(.decimalPad)
-                    Text("当前剩余本金 \(Money.format(loan.outstandingPrincipalMinor))")
-                        .font(.caption2)
-                        .foregroundStyle(Theme.textSecondary)
-                    if prepayMinor > loan.outstandingPrincipalMinor {
-                        Text("还款金额不能超过剩余本金")
-                            .font(.caption2)
-                            .foregroundStyle(Theme.danger)
-                    }
-                }
-                Section("处理方式") {
-                    Picker("方式", selection: $strategy) {
-                        ForEach(PrepayStrategy.allCases) { item in
-                            Text(item.displayName).tag(item)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                }
-                if prepayMinor > 0, !prepayPreview.schedule.isEmpty {
-                    Section("测算结果") {
-                        LabeledContent("可省利息", value: Money.format(prepayPreview.saved))
-                        LabeledContent("新剩余期数", value: "\(prepayPreview.schedule.count) 期")
-                        LabeledContent("新月供", value: Money.format(prepayPreview.schedule.first?.totalMinor ?? 0))
-                    }
-                }
-            }
-            .scrollContentBackground(.hidden)
-            .background(Theme.pageBackground)
-            .navigationTitle("提前还款")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { showPrepay = false }
-                }
-                ToolbarItem(placement: .confirmationAction) {
+            VStack(spacing: 0) {
+                LedgerPushHeader("提前还款", mode: .sheet, onLeading: { showPrepay = false }) {
                     Button("确认") { prepay() }
+                        .buttonStyle(.plain)
+                        .ledgerHeaderCapsule(enabled: prepayMinor > 0 && prepayMinor <= loan.outstandingPrincipalMinor)
                         .disabled(prepayMinor <= 0 || prepayMinor > loan.outstandingPrincipalMinor)
                 }
+                Form {
+                    Section("提前还款金额") {
+                        TextField("0.00", text: $prepayText)
+                            .keyboardType(.decimalPad)
+                        Text("当前剩余本金 \(Money.format(loan.outstandingPrincipalMinor))")
+                            .font(.caption2)
+                            .foregroundStyle(Theme.textSecondary)
+                        if prepayMinor > loan.outstandingPrincipalMinor {
+                            Text("还款金额不能超过剩余本金")
+                                .font(.caption2)
+                                .foregroundStyle(Theme.danger)
+                        }
+                    }
+                    Section("处理方式") {
+                        Picker("方式", selection: $strategy) {
+                            ForEach(PrepayStrategy.allCases) { item in
+                                Text(item.displayName).tag(item)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                    }
+                    if prepayMinor > 0, !prepayPreview.schedule.isEmpty {
+                        Section("测算结果") {
+                            LabeledContent("可省利息", value: Money.format(prepayPreview.saved))
+                            LabeledContent("新剩余期数", value: "\(prepayPreview.schedule.count) 期")
+                            LabeledContent("新月供", value: Money.format(prepayPreview.schedule.first?.totalMinor ?? 0))
+                        }
+                    }
+                }
+                .scrollContentBackground(.hidden)
+                .background(Theme.pageBackground)
             }
+            .background(Theme.pageBackground)
+            .toolbar(.hidden, for: .navigationBar)
         }
     }
 

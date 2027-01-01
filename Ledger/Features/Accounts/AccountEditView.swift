@@ -36,107 +36,121 @@ struct AccountEditView: View {
 
     private var isEditing: Bool { account != nil }
 
+    /// 系统贷款账户与借入借出往来账户的期初、类型、归档删除由对应台账维护，防止手改破坏双边守恒。
+    private var isProtectedSystemAccount: Bool {
+        guard let account else { return false }
+        return account.isSystem || account.type == .receivable || account.type == .payable
+    }
+
     var body: some View {
         NavigationStack {
-            Form {
-                Section("银行 / 平台") {
-                    Button {
-                        showBankPicker = true
-                    } label: {
-                        HStack(spacing: Theme.Spacing.m) {
-                            BankMarkView(
-                                bankId: bankId,
-                                fallbackEmoji: account?.iconEmoji ?? "💳",
-                                fallbackColorHex: account?.colorHex ?? "5B7C99",
-                                accountType: type,
-                                size: 36
-                            )
-                            Text(selectedBank?.name ?? "选择银行或平台")
-                                .foregroundStyle(selectedBank == nil ? Theme.textSecondary : .primary)
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                                .font(.caption2)
-                                .foregroundStyle(Theme.textTertiary)
-                        }
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                Section {
-                    TextField("账户名，如 招行工资卡", text: $name)
-                    TextField("卡号后四位（可选）", text: $cardTail)
-                        .keyboardType(.numberPad)
-                } header: {
-                    Text("名称")
-                } footer: {
-                    Text("同一家银行有多张卡时，填后四位就能区分，列表里会显示为「招行储蓄卡 ••1234」。")
-                }
-
-                Section("类型") {
-                    Picker("类型", selection: $type) {
-                        ForEach(AccountType.allCases.filter { $0 != .loan }, id: \.self) { item in
-                            Text(item.displayName).tag(item)
-                        }
-                    }
-                }
-
-                Section {
-                    TextField("期初余额", text: $balanceText)
-                        .keyboardType(.numbersAndPunctuation)
-                    Toggle("计入净资产", isOn: $includeInNetWorth)
-                } header: {
-                    Text(isEditing ? "期初余额（修改会影响当前余额）" : "期初余额")
-                }
-
-                if type == .investment {
-                    Section {
-                        TextField("起始持仓成本（元，可选）", text: $costText)
-                            .keyboardType(.numbersAndPunctuation)
-                    } header: {
-                        Text("投资持仓")
-                    } footer: {
-                        Text("填起始买入成本后，账户详情和资产页会显示浮动盈亏、收益率；之后往这个账户的转入/转出会自动加减成本，不用再手动改这里。不填则只显示市值。")
-                    }
-                }
-
-                if isEditing, let account {
-                    Section {
-                        Button("归档该账户") { showArchiveConfirm = true }
-                        Button("删除该账户", role: .destructive) {
-                            showDeleteConfirm = true
-                        }
-                    } footer: {
-                        Text(deleteFooter(account))
-                    }
-                }
-
-                if isEditing, let account, account.isArchived {
-                    Section {
-                        Button("恢复该账户") {
-                            account.isArchived = false
-                            account.updatedAt = Date()
-                            PersistenceGuard.save(context, "账户编辑")
-                            Haptics.success()
-                            dismiss()
-                        }
-                    } footer: {
-                        Text("恢复后会重新出现在记账账户条、资产与对账页。")
-                    }
-                }
-            }
-            .scrollContentBackground(.hidden)
-            .background(Theme.pageBackground)
-            .navigationTitle(isEditing ? "编辑账户" : "新建账户")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
+            VStack(spacing: 0) {
+                LedgerPushHeader(isEditing ? "编辑账户" : "新建账户", mode: .sheet) {
                     Button("保存") { save() }
+                        .buttonStyle(.plain)
+                        .ledgerHeaderCapsule(enabled: !name.trimmingCharacters(in: .whitespaces).isEmpty)
                         .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
+                Form {
+                    Section("银行 / 平台") {
+                        Button {
+                            showBankPicker = true
+                        } label: {
+                            HStack(spacing: Theme.Spacing.m) {
+                                BankMarkView(
+                                    bankId: bankId,
+                                    fallbackEmoji: account?.iconEmoji ?? "💳",
+                                    fallbackColorHex: account?.colorHex ?? "5B7C99",
+                                    accountType: type,
+                                    size: 36
+                                )
+                                Text(selectedBank?.name ?? "选择银行或平台")
+                                    .foregroundStyle(selectedBank == nil ? Theme.textSecondary : .primary)
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.caption2)
+                                    .foregroundStyle(Theme.textTertiary)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    Section {
+                        TextField("账户名，如 招行工资卡", text: $name)
+                        TextField("卡号后四位（可选）", text: $cardTail)
+                            .keyboardType(.numberPad)
+                    } header: {
+                        Text("名称")
+                    } footer: {
+                        Text("同一家银行有多张卡时，填后四位就能区分，列表里会显示为「招行储蓄卡 ••1234」。")
+                    }
+
+                    Section("类型") {
+                        Picker("类型", selection: $type) {
+                            ForEach(AccountType.allCases.filter { $0 != .loan && $0 != .receivable && $0 != .payable }, id: \.self) { item in
+                                Text(item.displayName).tag(item)
+                            }
+                        }
+                        .disabled(isProtectedSystemAccount)
+                    }
+
+                    if isProtectedSystemAccount {
+                        Section {
+                            LabeledContent("期初余额", value: account.map { Money.format($0.openingBalanceMinor) } ?? "")
+                        } footer: {
+                            Text("该账户由贷款或借入借出台账自动维护，期初与余额请在对应业务模块调整，避免账实不一致。")
+                        }
+                    } else {
+                        Section {
+                            TextField("期初余额", text: $balanceText)
+                                .keyboardType(.numbersAndPunctuation)
+                            Toggle("计入净资产", isOn: $includeInNetWorth)
+                        } header: {
+                            Text(isEditing ? "期初余额（修改会影响当前余额）" : "期初余额")
+                        }
+                    }
+
+                    if type == .investment {
+                        Section {
+                            TextField("起始持仓成本（元，可选）", text: $costText)
+                                .keyboardType(.numbersAndPunctuation)
+                        } header: {
+                            Text("投资持仓")
+                        } footer: {
+                            Text("填起始买入成本后，账户详情和资产页会显示浮动盈亏、收益率；之后往这个账户的转入/转出会自动加减成本，不用再手动改这里。不填则只显示市值。")
+                        }
+                    }
+
+                    if isEditing, let account, !isProtectedSystemAccount {
+                        Section {
+                            Button("归档该账户") { showArchiveConfirm = true }
+                            Button("删除该账户", role: .destructive) {
+                                showDeleteConfirm = true
+                            }
+                        } footer: {
+                            Text(deleteFooter(account))
+                        }
+                    }
+
+                    if isEditing, let account, account.isArchived {
+                        Section {
+                            Button("恢复该账户") {
+                                account.isArchived = false
+                                account.updatedAt = Date()
+                                PersistenceGuard.save(context, "账户编辑")
+                                Haptics.success()
+                                dismiss()
+                            }
+                        } footer: {
+                            Text("恢复后会重新出现在记账账户条、资产与对账页。")
+                        }
+                    }
+                }
+                .scrollContentBackground(.hidden)
+                .background(Theme.pageBackground)
             }
+            .background(Theme.pageBackground)
+            .toolbar(.hidden, for: .navigationBar)
             .sheet(isPresented: $showBankPicker) {
                 BankPickerView(selectedId: $bankId, type: $type, name: $name, cardTail: $cardTail)
             }
@@ -222,7 +236,12 @@ struct AccountEditView: View {
         let cost = Money.parse(costText)
         let preset = BankPreset.find(bankId)
 
-        if let account {
+        if let account, isProtectedSystemAccount {
+            if account.type != .receivable && account.type != .payable {
+                account.name = trimmedName
+                account.updatedAt = Date()
+            }
+        } else if let account {
             account.name = trimmedName
             account.bankId = bankId
             account.cardTail = tail.isEmpty ? nil : tail
@@ -292,28 +311,59 @@ struct BankPickerView: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                Section("银行") {
-                    ForEach(banks) { preset in
-                        row(preset)
+            VStack(spacing: 0) {
+                LedgerPushHeader("选择", mode: .sheet)
+                HStack(spacing: Theme.Spacing.s) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(Theme.textSecondary)
+                    TextField("搜索银行或平台", text: $keyword)
+                        .font(.body)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .submitLabel(.search)
+                    if !keyword.isEmpty {
+                        Button {
+                            keyword = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 16))
+                                .foregroundStyle(Theme.textTertiary)
+                                .frame(width: 32, height: 32)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("清空搜索词")
                     }
                 }
-                Section("平台 / 其他") {
-                    ForEach(platforms) { preset in
-                        row(preset)
+                .padding(.horizontal, Theme.Spacing.m)
+                .frame(minHeight: 44)
+                .background(Theme.subtleBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                        .strokeBorder(Theme.hairline, lineWidth: 0.5)
+                )
+                .padding(.horizontal, Theme.Spacing.l)
+                .padding(.vertical, Theme.Spacing.xs)
+                .background(Theme.pageBackground)
+
+                List {
+                    Section("银行") {
+                        ForEach(banks) { preset in
+                            row(preset)
+                        }
+                    }
+                    Section("平台 / 其他") {
+                        ForEach(platforms) { preset in
+                            row(preset)
+                        }
                     }
                 }
+                .scrollContentBackground(.hidden)
+                .background(Theme.pageBackground)
             }
-            .scrollContentBackground(.hidden)
             .background(Theme.pageBackground)
-            .searchable(text: $keyword, prompt: "搜索银行或平台")
-            .navigationTitle("选择")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
-                }
-            }
+            .toolbar(.hidden, for: .navigationBar)
         }
     }
 

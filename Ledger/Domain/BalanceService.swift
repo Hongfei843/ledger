@@ -67,6 +67,24 @@ enum BalanceService {
         account.updatedAt = Date()
     }
 
+    /// 单遍累加器：`refreshAll` 与 `totals` 共用的按账户累加逻辑，保证同一账户集合下余额完全一致。
+    private static func accumulate(_ txn: Txn, bookId: UUID? = nil, into balances: inout [UUID: Int64]) {
+        guard txn.deletedAt == nil, bookId == nil || txn.bookId == bookId else { return }
+        switch txn.type {
+        case .expense:
+            if balances[txn.accountId] != nil { balances[txn.accountId, default: 0] -= txn.amountMinor }
+        case .income, .adjustment:
+            if balances[txn.accountId] != nil { balances[txn.accountId, default: 0] += txn.amountMinor }
+        case .transfer:
+            if balances[txn.accountId] != nil { balances[txn.accountId, default: 0] -= txn.amountMinor }
+            if let targetId = txn.counterAccountId, balances[targetId] != nil {
+                balances[targetId, default: 0] += txn.amountMinor
+            }
+        case .loanPayment:
+            break
+        }
+    }
+
     /// 刷新所有账户（增删改流水后调用）。
     /// 一次遍历流水按账户累加，而不是每个账户都扫一遍流水：100 账户 + 3,000 笔时，
     /// 旧写法是 30 万次 @Model 属性读取（CI 实测 3.9 秒），现在只读 3,000 次。
@@ -77,20 +95,8 @@ enum BalanceService {
             balances[account.id] = account.openingBalanceMinor
             refreshed.append(account)
         }
-        for txn in transactions where txn.deletedAt == nil {
-            switch txn.type {
-            case .expense:
-                if balances[txn.accountId] != nil { balances[txn.accountId, default: 0] -= txn.amountMinor }
-            case .income, .adjustment:
-                if balances[txn.accountId] != nil { balances[txn.accountId, default: 0] += txn.amountMinor }
-            case .transfer:
-                if balances[txn.accountId] != nil { balances[txn.accountId, default: 0] -= txn.amountMinor }
-                if let targetId = txn.counterAccountId, balances[targetId] != nil {
-                    balances[targetId, default: 0] += txn.amountMinor
-                }
-            case .loanPayment:
-                break
-            }
+        for txn in transactions {
+            accumulate(txn, into: &balances)
         }
         let now = Date()
         for account in refreshed {
@@ -99,8 +105,10 @@ enum BalanceService {
         }
     }
 
-    /// 净资产口径的唯一入口：归档、已删除、主动排除及贷款系统账户均不参与。
-    /// 正余额计入资产、负余额计入负债，避免信用卡溢缴款被错误算成负债。
+    /// 净资产口径的唯一入口：严格资产负债表口径 B。所有未删除、未归档且计入净资产的账户
+    /// （含贷款系统负债账户、借出应收/借入应付往来账户）按带符号余额计入；
+    /// 正余额入总资产，负余额绝对值入总负债（信用卡溢缴款仍计资产）。
+    /// 恒等式：总资产 − 总负债 == 所有 eligible 账户带符号余额之和。
     static func totals(
         accounts: [Account],
         transactions: [Txn],
@@ -111,29 +119,13 @@ enum BalanceService {
                 && account.deletedAt == nil
                 && !account.isArchived
                 && account.includeInNetWorth
-                && account.type != .loan
         }
-        // 贷款账户按口径 1A 不进净资产；还本金是「现金 → 贷款」的转账，
-        // 若照常扣现金，净资产会凭空少掉这笔本金。所以对贷款账户的转账对净资产中性。
-        let loanAccountIds = Set(accounts.filter { $0.type == .loan }.map { $0.id })
-        var balances = Dictionary(uniqueKeysWithValues: eligible.map { ($0.id, $0.openingBalanceMinor) })
-        for txn in transactions where txn.deletedAt == nil && (bookId == nil || txn.bookId == bookId) {
-            switch txn.type {
-            case .expense:
-                if balances[txn.accountId] != nil { balances[txn.accountId] = (balances[txn.accountId] ?? 0) - txn.amountMinor }
-            case .income:
-                if balances[txn.accountId] != nil { balances[txn.accountId] = (balances[txn.accountId] ?? 0) + txn.amountMinor }
-            case .transfer:
-                if let target = txn.counterAccountId, loanAccountIds.contains(target) { break }
-                if balances[txn.accountId] != nil { balances[txn.accountId] = (balances[txn.accountId] ?? 0) - txn.amountMinor }
-                if let targetId = txn.counterAccountId, balances[targetId] != nil {
-                    balances[targetId] = (balances[targetId] ?? 0) + txn.amountMinor
-                }
-            case .adjustment:
-                if balances[txn.accountId] != nil { balances[txn.accountId] = (balances[txn.accountId] ?? 0) + txn.amountMinor }
-            case .loanPayment:
-                break
-            }
+        var balances: [UUID: Int64] = [:]
+        for account in eligible {
+            balances[account.id] = account.openingBalanceMinor
+        }
+        for txn in transactions {
+            accumulate(txn, bookId: bookId, into: &balances)
         }
 
         var assets: Int64 = 0

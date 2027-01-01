@@ -27,6 +27,7 @@ struct ReconciliationView: View {
         accounts
             .filter {
                 $0.deletedAt == nil && !$0.isArchived && !$0.isSystem
+                    && $0.type != .receivable && $0.type != .payable
                     && BookScope.matches($0.bookId, raw: currentBookRaw)
             }
             .sorted { $0.sortOrder < $1.sortOrder }
@@ -56,106 +57,109 @@ struct ReconciliationView: View {
     }
 
     var body: some View {
-        List {
-            Section {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("未对账账户")
-                            .font(.caption2)
-                            .foregroundStyle(Theme.textSecondary)
-                        Text("\(staleCount) 个")
-                            .font(.headline)
-                            .foregroundStyle(staleCount > 0 ? Theme.warning : Theme.income)
-                    }
-                    Spacer()
-                    VStack(alignment: .trailing, spacing: 2) {
-                        Text("已填写")
-                            .font(.caption2)
-                            .foregroundStyle(Theme.textSecondary)
-                        Text("\(pendingCount) 个")
-                            .font(.headline)
-                    }
-                }
-            } footer: {
-                Text("超过 30 天没对账的账户会计入上方。填了实际余额才会参与校准。")
-            }
-
-            section(title: "资产", accounts: assets)
-            section(title: "负债", accounts: liabilities)
-
-            Section {
-                Button {
-                    applyAll()
-                } label: {
-                    Text("保存并校准（\(pendingCount) 个）")
-                        .font(.callout.weight(.semibold))
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                }
-                .disabled(pendingCount == 0)
-                .foregroundStyle(pendingCount == 0 ? Theme.textTertiary : .white)
-                .listRowBackground(pendingCount == 0 ? Theme.subtleBackground : Theme.accentSolid)
-
-                if let message {
-                    Text(message)
-                        .font(.caption)
-                        .foregroundStyle(Theme.income)
-                }
-            }
-
-            if !recentRuns.isEmpty {
+        VStack(spacing: 0) {
+            LedgerPushHeader("对账", mode: .push)
+            List {
                 Section {
-                    ForEach(recentRuns.prefix(5), id: \.id) { run in
-                        HStack {
-                            Text(DateFormatter.ledgerDateTime.string(from: run.createdAt))
-                                .font(.subheadline)
-                            Spacer()
-                            if run.diffCount == 0 {
-                                Text("全部一致")
-                                    .font(.caption)
-                                    .foregroundStyle(Theme.income)
-                            } else {
-                                Text("\(run.diffCount) 处差异 · \(Money.format(run.totalDiffMinor))")
-                                    .font(.caption)
-                                    .foregroundStyle(Theme.warning)
-                            }
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("未对账账户")
+                                .font(.caption2)
+                                .foregroundStyle(Theme.textSecondary)
+                            Text("\(staleCount) 个")
+                                .font(.headline)
+                                .foregroundStyle(staleCount > 0 ? Theme.warning : Theme.income)
+                        }
+                        Spacer()
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Text("已填写")
+                                .font(.caption2)
+                                .foregroundStyle(Theme.textSecondary)
+                            Text("\(pendingCount) 个")
+                                .font(.headline)
                         }
                     }
-                } header: {
-                    Text("最近对账")
                 } footer: {
-                    Text("每次保存校准都会留一条记录，方便回头查「这个月账到底差了多少」。")
+                    Text("超过 30 天没对账的账户会计入上方。填了实际余额才会参与校准。")
+                }
+
+                section(title: "资产", accounts: assets)
+                section(title: "负债", accounts: liabilities)
+
+                Section {
+                    Button {
+                        applyAll()
+                    } label: {
+                        Text("保存并校准（\(pendingCount) 个）")
+                            .font(.callout.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .disabled(pendingCount == 0)
+                    .foregroundStyle(pendingCount == 0 ? Theme.textTertiary : .white)
+                    .listRowBackground(pendingCount == 0 ? Theme.subtleBackground : Theme.accentSolid)
+
+                    if let message {
+                        Text(message)
+                            .font(.caption)
+                            .foregroundStyle(Theme.income)
+                    }
+                }
+
+                if !recentRuns.isEmpty {
+                    Section {
+                        ForEach(recentRuns.prefix(5), id: \.id) { run in
+                            HStack {
+                                Text(DateFormatter.ledgerDateTime.string(from: run.createdAt))
+                                    .font(.subheadline)
+                                Spacer()
+                                if run.diffCount == 0 {
+                                    Text("全部一致")
+                                        .font(.caption)
+                                        .foregroundStyle(Theme.income)
+                                } else {
+                                    Text("\(run.diffCount) 处差异 · \(Money.format(run.totalDiffMinor))")
+                                        .font(.caption)
+                                        .foregroundStyle(Theme.warning)
+                                }
+                            }
+                        }
+                    } header: {
+                        Text("最近对账")
+                    } footer: {
+                        Text("每次保存校准都会留一条记录，方便回头查「这个月账到底差了多少」。")
+                    }
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(Theme.pageBackground)
+            .ledgerTabBarClearance()
+            .safeAreaInset(edge: .bottom) {
+                if let undoSnapshot {
+                    HStack(spacing: Theme.Spacing.m) {
+                        Text(undoSnapshot.message)
+                            .font(Theme.Fonts.smallStrong)
+                            .lineLimit(2)
+                        Spacer(minLength: Theme.Spacing.s)
+                        Button("撤销") { undoReconciliation() }
+                            .font(Theme.Fonts.smallStrong)
+                            .foregroundStyle(Theme.accent)
+                            .frame(minWidth: 52, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .padding(.horizontal, Theme.Spacing.l)
+                    .padding(.vertical, Theme.Spacing.s)
+                    .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                            .strokeBorder(Theme.divider, lineWidth: 0.5)
+                    )
+                    .padding(.horizontal, Theme.Spacing.l)
+                    .padding(.bottom, Theme.Spacing.s)
                 }
             }
         }
-        .scrollContentBackground(.hidden)
         .background(Theme.pageBackground)
-        .ledgerTabBarClearance()
-        .safeAreaInset(edge: .bottom) {
-            if let undoSnapshot {
-                HStack(spacing: Theme.Spacing.m) {
-                    Text(undoSnapshot.message)
-                        .font(Theme.Fonts.smallStrong)
-                        .lineLimit(2)
-                    Spacer(minLength: Theme.Spacing.s)
-                    Button("撤销") { undoReconciliation() }
-                        .font(Theme.Fonts.smallStrong)
-                        .foregroundStyle(Theme.accent)
-                        .frame(minWidth: 52, minHeight: 44)
-                        .contentShape(Rectangle())
-                }
-                .padding(.horizontal, Theme.Spacing.l)
-                .padding(.vertical, Theme.Spacing.s)
-                .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
-                        .strokeBorder(Theme.divider, lineWidth: 0.5)
-                )
-                .padding(.horizontal, Theme.Spacing.l)
-                .padding(.bottom, Theme.Spacing.s)
-            }
-        }
-        .navigationTitle("对账")
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .navigationBar)
         .onDisappear { undoTimer?.cancel() }
     }
 

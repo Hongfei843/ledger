@@ -158,6 +158,6 @@ final class VoiceCaptureController: ObservableObject {
 
     /// 把转写文本交给统一解析器。
     func makeDraft(catalog: CaptureCatalog, now: Date = Date()) -> CaptureDraft {
-        TextDraftParser(catalog: catalog, source: .voice, now: now).parse(transcript)
+        UnifiedEntryParser.parseDraft(transcript, catalog: catalog, source: .voice, now: now)
     }
 }

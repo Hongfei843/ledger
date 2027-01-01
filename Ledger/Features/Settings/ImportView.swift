@@ -170,10 +170,13 @@ struct ImportView: View {
     }
 
     private var content: some View {
-        Form {
-            receiptSection
-            batchSection
-
+        VStack(spacing: 0) {
+            LedgerPushHeader(
+                "导入账单",
+                mode: (initialFileURL != nil || showsCloseButton) ? .sheet : .push,
+                closeIdentifier: (initialFileURL != nil || showsCloseButton) ? "import.close" : nil
+            )
+            Form {
             Section {
                 Button {
                     showPicker = true
@@ -193,6 +196,8 @@ struct ImportView: View {
             } footer: {
                 Text("支持支付宝（CSV）、微信支付（XLSX）、银行流水（复制表格后粘贴）和 Cookie 记账（CSV）。会按付款方式自动建账户、按订单号去重；「不计收支」的提现、还款、充值记成转账，不进消费统计，避免和真实消费重复计数。")
             }
+            receiptSection
+            batchSection
 
             Section {
                 if inboxFiles.isEmpty {
@@ -393,18 +398,12 @@ struct ImportView: View {
                 }
             }
         }
-        .scrollContentBackground(.hidden)
-        .background(Theme.pageBackground)
-        .navigationTitle("导入账单")
-        .navigationBarTitleDisplayMode(.inline)
-        .contentMargins(.bottom, Theme.Layout.tabBarHeight + 12, for: .scrollContent)
-        .toolbar {
-            if initialFileURL != nil || showsCloseButton {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("关闭") { dismiss() }
-                }
-            }
+            .scrollContentBackground(.hidden)
+            .background(Theme.pageBackground)
+            .contentMargins(.bottom, Theme.Layout.tabBarHeight + 12, for: .scrollContent)
         }
+        .background(Theme.pageBackground)
+        .toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: $showPicker) {
             DocumentPicker(allowedTypes: [.item]) { url in
                 showPicker = false

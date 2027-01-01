@@ -11,6 +11,8 @@ enum AccountType: String, CaseIterable, Identifiable, Codable {
     case providentFund
     case investment
     case loan
+    case receivable
+    case payable
     case other
 
     var id: String { rawValue }
@@ -26,12 +28,14 @@ enum AccountType: String, CaseIterable, Identifiable, Codable {
         case .providentFund: return "公积金"
         case .investment: return "投资理财"
         case .loan: return "贷款"
+        case .receivable: return "借出应收"
+        case .payable: return "借入应付"
         case .other: return "其他"
         }
     }
 
     var isLiability: Bool {
-        self == .credit || self == .bnpl || self == .loan
+        self == .credit || self == .bnpl || self == .loan || self == .payable
     }
 
     var isCreditLike: Bool {
@@ -51,6 +55,8 @@ enum AccountType: String, CaseIterable, Identifiable, Codable {
         case .providentFund: return "building.columns"
         case .investment: return "chart.line.uptrend.xyaxis"
         case .loan: return "percent"
+        case .receivable: return "arrow.up.right.circle"
+        case .payable: return "arrow.down.left.circle"
         case .other: return "square.grid.2x2"
         }
     }

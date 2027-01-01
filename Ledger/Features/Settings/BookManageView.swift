@@ -24,7 +24,9 @@ struct BookManageView: View {
     private var currentId: UUID? { UUID(uuidString: currentBookRaw) }
 
     var body: some View {
-        List {
+        VStack(spacing: 0) {
+            LedgerPushHeader("账本管理", mode: .push)
+            List {
             Section {
                 ForEach(liveBooks, id: \.id) { book in
                     Button {
@@ -66,12 +68,13 @@ struct BookManageView: View {
             } footer: {
                 Text("适合把日常、家庭、副业分开记；新建后会立即切换过去。")
             }
+            }
+            .scrollContentBackground(.hidden)
+            .background(Theme.pageBackground)
+            .ledgerTabBarClearance()
         }
-        .scrollContentBackground(.hidden)
         .background(Theme.pageBackground)
-        .ledgerTabBarClearance()
-        .navigationTitle("账本管理")
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .navigationBar)
         .onAppear {
             guard let current = currentId, liveBooks.contains(where: { $0.id == current }) else {
                 if let first = liveBooks.first {
@@ -82,24 +85,25 @@ struct BookManageView: View {
         }
         .sheet(isPresented: $showNew) {
             NavigationStack {
-                Form {
-                    Section {
-                        TextField("账本名，如 家庭 / 副业", text: $newName)
-                    }
-                }
-                .scrollContentBackground(.hidden)
-                .background(Theme.pageBackground)
-                .navigationTitle("新建账本")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("取消") { showNew = false }
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
+                VStack(spacing: 0) {
+                    LedgerPushHeader("新建账本", mode: .sheet, onLeading: { showNew = false }) {
                         Button("创建") { createBook() }
+                            .buttonStyle(.plain)
+                            .ledgerHeaderCapsule(
+                                enabled: !newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                            )
                             .disabled(newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
+                    Form {
+                        Section {
+                            TextField("账本名，如 家庭 / 副业", text: $newName)
+                        }
+                    }
+                    .scrollContentBackground(.hidden)
+                    .background(Theme.pageBackground)
                 }
+                .background(Theme.pageBackground)
+                .toolbar(.hidden, for: .navigationBar)
             }
         }
     }

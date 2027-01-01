@@ -42,7 +42,14 @@ struct RefundSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            VStack(spacing: 0) {
+                LedgerPushHeader("记一笔退款", mode: .sheet) {
+                    Button("保存") { save() }
+                        .buttonStyle(.plain)
+                        .ledgerHeaderCapsule(enabled: canSave)
+                        .disabled(!canSave)
+                }
+                Form {
                 Section {
                     TextField("退款金额", text: $amountText)
                         .keyboardType(.decimalPad)
@@ -85,17 +92,9 @@ struct RefundSheet: View {
             }
             .scrollContentBackground(.hidden)
             .background(Theme.pageBackground)
-            .navigationTitle("记一笔退款")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") { save() }
-                        .disabled(!canSave)
-                }
             }
+            .background(Theme.pageBackground)
+            .toolbar(.hidden, for: .navigationBar)
         }
     }
 

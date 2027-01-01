@@ -10,9 +10,14 @@ struct VoiceCaptureSheet: View {
     @StateObject private var voice = VoiceCaptureController()
     @Environment(\.dismiss) private var dismiss
     @FocusState private var fallbackFocused: Bool
+    @State private var parsedResult: UnifiedEntryParseResult? = nil
+    @State private var selectedItemIndex: Int = 0
 
     private var previewDraft: CaptureDraft {
-        voice.makeDraft(catalog: catalog)
+        if let result = parsedResult, result.items.indices.contains(selectedItemIndex) {
+            return result.items[selectedItemIndex]
+        }
+        return voice.makeDraft(catalog: catalog)
     }
 
     var body: some View {
@@ -42,6 +47,26 @@ struct VoiceCaptureSheet: View {
         }
         .onDisappear {
             voice.finish()
+        }
+        .onAppear {
+            refreshParsedResult(resetSelection: true)
+        }
+        .onChange(of: voice.transcript) { _, _ in
+            refreshParsedResult(resetSelection: true)
+        }
+    }
+
+    private func refreshParsedResult(resetSelection: Bool) {
+        let trimmed = voice.transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            parsedResult = nil
+            selectedItemIndex = 0
+            return
+        }
+        let result = UnifiedEntryParser.parse(voice.transcript, catalog: catalog, source: .voice)
+        parsedResult = result
+        if resetSelection || !result.items.indices.contains(selectedItemIndex) {
+            selectedItemIndex = result.items.firstIndex(where: { $0.id == result.primary.id }) ?? 0
         }
     }
 
@@ -271,6 +296,25 @@ struct VoiceCaptureSheet: View {
                 .padding(Theme.Spacing.m)
                 .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
 
+            if let items = parsedResult?.items, items.count >= 2 {
+                VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+                    Text("听到了 \(items.count) 条，点选要确认的这笔（其余可稍后再说）")
+                        .font(Theme.Fonts.small)
+                        .foregroundStyle(Theme.textSecondary)
+                    VStack(spacing: 0) {
+                        ForEach(items.indices, id: \.self) { index in
+                            let item = items[index]
+                            itemChoiceRow(index: index, item: item)
+                            if index < items.count - 1 {
+                                LedgerHairline()
+                            }
+                        }
+                    }
+                    .padding(Theme.Spacing.xs)
+                    .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+                }
+            }
+
             VStack(spacing: 0) {
                 previewRow("金额", Money.format(previewDraft.amountMinor ?? 0), filled: previewDraft.hasValidAmount)
                 LedgerHairline()
@@ -284,6 +328,21 @@ struct VoiceCaptureSheet: View {
             }
             .padding(.horizontal, Theme.Spacing.m)
             .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+
+            if shouldShowBalanceNotice {
+                HStack(alignment: .top, spacing: Theme.Spacing.s) {
+                    Image(systemName: "exclamationmark.circle")
+                        .font(Theme.Fonts.cardTitle)
+                        .foregroundStyle(Theme.warning)
+                    Text("这句像是在说账户余额，建议去账户批量校准；也可在上方文稿改成消费描述后重试")
+                        .font(Theme.Fonts.small)
+                        .foregroundStyle(Theme.warning)
+                        .lineSpacing(3)
+                }
+                .padding(Theme.Spacing.m)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+            }
 
             if !previewDraft.warnings.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
@@ -350,10 +409,62 @@ struct VoiceCaptureSheet: View {
         .frame(minHeight: 44)
     }
 
+    private var shouldShowBalanceNotice: Bool {
+        guard !previewDraft.hasValidAmount else { return false }
+        if parsedResult?.rejectedAccountBalanceNotice != nil { return true }
+        return previewDraft.warnings.contains(UnifiedEntryParser.accountBalanceWarning)
+    }
+
+    private func itemChoiceRow(index: Int, item: CaptureDraft) -> some View {
+        let selected = index == selectedItemIndex
+        return Button {
+            selectedItemIndex = index
+            Haptics.selection()
+        } label: {
+            HStack(spacing: Theme.Spacing.s) {
+                Text("\(index + 1)")
+                    .font(Theme.Fonts.smallStrong)
+                    .foregroundStyle(selected ? Theme.accent : Theme.textSecondary)
+                Text(captureItemTitle(item, catalog: catalog))
+                    .font(selected ? Theme.Fonts.rowTitleStrong : Theme.Fonts.rowTitle)
+                    .foregroundStyle(item.hasValidAmount ? Color.primary : Theme.textSecondary)
+                    .lineLimit(1)
+                Spacer(minLength: Theme.Spacing.s)
+                Text(itemAmountLabel(item))
+                    .font(Theme.Fonts.smallStrong)
+                    .foregroundStyle(item.hasValidAmount ? (selected ? Theme.accent : Color.primary) : Theme.textTertiary)
+            }
+            .padding(.horizontal, Theme.Spacing.m)
+            .frame(minHeight: 44)
+            .background(
+                selected ? Theme.accentSoft : Color.clear,
+                in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                    .strokeBorder(selected ? Theme.accent : Color.clear, lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func itemAmountLabel(_ item: CaptureDraft) -> String {
+        if let amount = item.amountMinor, amount > 0 {
+            return Money.format(amount)
+        }
+        return item.warnings.contains(UnifiedEntryParser.accountBalanceWarning) ? "疑似余额" : "无金额"
+    }
+
     private func submitTranscript() {
         let trimmed = voice.transcript.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        let draft = voice.makeDraft(catalog: catalog)
+        let latest = UnifiedEntryParser.parse(voice.transcript, catalog: catalog, source: .voice)
+        let draft: CaptureDraft
+        if latest.items.indices.contains(selectedItemIndex) {
+            draft = latest.items[selectedItemIndex]
+        } else {
+            draft = latest.primary
+        }
         Haptics.tap()
         onDraft(draft)
         dismiss()
@@ -371,6 +482,7 @@ struct TextCaptureSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
     @State private var source: CaptureSource = .text
+    @State private var pendingChoices: [CaptureDraft] = []
     @FocusState private var focused: Bool
 
     private var clipboardText: String {
@@ -402,6 +514,11 @@ struct TextCaptureSheet: View {
                             .strokeBorder(Theme.divider, lineWidth: 0.5)
                     )
                     .onSubmit { submit() }
+
+                Text("支持口语金额如『三百块五毛』『三千二』，也可一次写多句分条识别")
+                    .font(Theme.Fonts.small)
+                    .foregroundStyle(Theme.textSecondary)
+                    .lineSpacing(2)
 
                 ChipFlowLayout(spacing: Theme.Spacing.s, lineSpacing: Theme.Spacing.xs) {
                     ForEach(examples, id: \.self) { example in
@@ -453,6 +570,53 @@ struct TextCaptureSheet: View {
                 .buttonStyle(PressableStyle())
                 .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 
+                if !pendingChoices.isEmpty {
+                    VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+                        Text("听到了 \(pendingChoices.count) 笔，点一条继续核对")
+                            .font(Theme.Fonts.cardTitle)
+                            .foregroundStyle(.primary)
+                        VStack(spacing: 0) {
+                            ForEach(pendingChoices.indices, id: \.self) { index in
+                                let item = pendingChoices[index]
+                                Button {
+                                    choosePending(item)
+                                } label: {
+                                    HStack(spacing: Theme.Spacing.s) {
+                                        Text("\(index + 1)")
+                                            .font(Theme.Fonts.smallStrong)
+                                            .foregroundStyle(Theme.accent)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(captureItemTitle(item, catalog: catalog))
+                                                .font(Theme.Fonts.rowTitleStrong)
+                                                .foregroundStyle(.primary)
+                                            if let occurredAt = item.occurredAt {
+                                                Text(BrainCardEngine.dayText(occurredAt))
+                                                    .font(Theme.Fonts.small)
+                                                    .foregroundStyle(Theme.textSecondary)
+                                            }
+                                        }
+                                        Spacer(minLength: Theme.Spacing.s)
+                                        Text(Money.format(item.amountMinor ?? 0))
+                                            .font(Theme.Fonts.rowTitleStrong)
+                                            .foregroundStyle(.primary)
+                                    }
+                                    .padding(.horizontal, Theme.Spacing.m)
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                if index < pendingChoices.count - 1 {
+                                    LedgerHairline()
+                                }
+                            }
+                        }
+                        .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+                        Text("其余几笔可记下后再分别补记，不会合并成一笔")
+                            .font(Theme.Fonts.small)
+                            .foregroundStyle(Theme.textSecondary)
+                    }
+                }
+
                 VStack(alignment: .leading, spacing: 6) {
                     Label("也可以不对着键盘说", systemImage: "mic.badge.plus")
                         .font(Theme.Fonts.small)
@@ -481,14 +645,37 @@ struct TextCaptureSheet: View {
             guard autoFocus else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { focused = true }
         }
+        .onChange(of: text) { _, _ in
+            if !pendingChoices.isEmpty {
+                pendingChoices = []
+            }
+        }
     }
 
     private func submit() {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        let draft = TextDraftParser(catalog: catalog, source: source).parse(trimmed)
+        let result = UnifiedEntryParser.parse(trimmed, catalog: catalog, source: source)
+        let choices = result.items.filter { $0.hasValidAmount }
         Haptics.tap()
-        onDraft(draft)
+        if choices.count >= 2 {
+            pendingChoices = choices
+            focused = false
+            return
+        }
+        onDraft(result.primary)
         dismiss()
     }
+
+    private func choosePending(_ item: CaptureDraft) {
+        Haptics.tap()
+        onDraft(item)
+        dismiss()
+    }
+}
+
+private func captureItemTitle(_ item: CaptureDraft, catalog: CaptureCatalog) -> String {
+    if let payee = item.payee, !payee.isEmpty { return payee }
+    if let categoryId = item.categoryId, let ref = catalog.category(id: categoryId) { return ref.name }
+    return "流水"
 }

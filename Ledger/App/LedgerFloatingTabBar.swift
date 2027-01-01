@@ -3,7 +3,7 @@ import QuartzCore
 
 /// 轻账 2.0 底部导航栏：「四页面 + 中央记一笔」5 槽自绘非玻璃实底栏。
 /// 左二「今天 / 洞察」+ 正中央「记一笔」动作键（弹面板、不切 Tab）+ 右二「资产 / 设置」；右下 FAB 已取消。
-/// 选中胶囊：同一份 `matchedGeometryEffect` 整块滑动；相邻切换短滑弹簧，跨页瞬移不横扫中间页。
+/// 选中胶囊：同一份 `matchedGeometryEffect` 整块滑动；任意 Tab 间统一短滑弹簧穿过中央键背后，reduceMotion 瞬切。
 struct LedgerFloatingTabBar: View {
     @Binding var selection: LedgerTab
     var onEntry: () -> Void = {}
@@ -19,15 +19,22 @@ struct LedgerFloatingTabBar: View {
     var body: some View {
         HStack(spacing: 0) {
             tabButton(tabs[0])
+                .zIndex(1)
             tabButton(tabs[1])
+                .zIndex(1)
             entrySlot
+                .zIndex(10)
             tabButton(tabs[2])
+                .zIndex(1)
             tabButton(tabs[3])
+                .zIndex(1)
         }
         .padding(.horizontal, Theme.Spacing.s)
         .frame(height: Theme.Layout.tabBarHeight)
         .background {
-            Theme.tabBarFill.ignoresSafeArea(edges: .bottom)
+            Theme.tabBarFill
+                .padding(.bottom, -8)
+                .ignoresSafeArea(edges: .bottom)
         }
         .overlay(alignment: .top) {
             Rectangle()
@@ -43,20 +50,9 @@ struct LedgerFloatingTabBar: View {
             Haptics.tap()
             return
         }
-        let previous = selection
-        let animate = TabTransitionPlan.animatesPill(from: previous, to: tab, reduceMotion: reduceMotion)
         Haptics.selection()
-        if animate {
-            withAnimation(Theme.Motion.springStandard) {
-                selection = tab
-            }
-        } else {
-            // 跨多页瞬移：显式禁用动画，胶囊不横扫中间页。
-            var transaction = Transaction()
-            transaction.disablesAnimations = true
-            withTransaction(transaction) {
-                selection = tab
-            }
+        withAnimation(Theme.Motion.resolved(Theme.Motion.springStandard, reduceMotion: reduceMotion)) {
+            selection = tab
         }
     }
 
@@ -99,9 +95,13 @@ struct LedgerFloatingTabBar: View {
         } label: {
             VStack(spacing: 2) {
                 ZStack {
+                    // 与底栏同色的实色底衬：选中胶囊横穿槽 2 时完全隐入中央槽背后，不露出花角，也不遮槽 1/槽 3 静止胶囊。
+                    RoundedRectangle(cornerRadius: Theme.Radius.tabPill, style: .continuous)
+                        .fill(Theme.tabBarFill)
+                        .frame(width: 60, height: 58)
                     Circle()
                         .fill(Theme.tabBarFill)
-                        .frame(width: 48, height: 48)
+                        .frame(width: 54, height: 54)
                     Circle()
                         .fill(Theme.accentSolid)
                         .frame(width: 42, height: 42)
@@ -109,12 +109,13 @@ struct LedgerFloatingTabBar: View {
                         .font(.system(size: 20, weight: .semibold))
                         .foregroundStyle(.white)
                 }
-                .frame(height: 46)
+                .frame(height: 50)
                 Text("记一笔")
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(Theme.accent)
                     .lineLimit(1)
             }
+            .offset(y: 4)
             .frame(maxWidth: .infinity)
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())

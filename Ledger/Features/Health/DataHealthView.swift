@@ -33,7 +33,9 @@ struct DataHealthView: View {
     }
 
     var body: some View {
-        List {
+        VStack(spacing: 0) {
+            LedgerPushHeader("数据健康", mode: .push)
+            List {
             Section {
                 HStack(spacing: Theme.Spacing.l) {
                     ZStack {
@@ -63,12 +65,13 @@ struct DataHealthView: View {
             ForEach(report.issues) { issue in
                 issueRow(issue)
             }
+            }
+            .scrollContentBackground(.hidden)
+            .background(Theme.pageBackground)
+            .ledgerTabBarClearance()
         }
-        .scrollContentBackground(.hidden)
         .background(Theme.pageBackground)
-        .ledgerTabBarClearance()
-        .navigationTitle("数据健康")
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .navigationBar)
     }
 
     private var summaryText: String {

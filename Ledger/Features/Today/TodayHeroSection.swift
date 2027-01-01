@@ -3,7 +3,7 @@ import SwiftUI
 /// 首页固定月总览 Hero 区（不随下方明细列表滚动）。
 /// 包含拍板锁定的 S-2 两件交互：
 /// 1. Hero 固定位置内 2 页横滑（第 1 页月总览默认停这页；第 2 页本月预算剩余与日均可用）；
-/// 2. 下拉「月份胶片拨盘 Month Reel」（0.28 橡皮筋展开、左右搓动、刻度触感、惯性弹簧吸附、非本月「回到本月」）。
+/// 2. 下拉「月份胶片拨盘 Month Reel」（橡皮筋展开、左右搓动、刻度触感、惯性弹簧吸附、非本月「回到本月」）。
 struct TodayHeroSection: View {
     @Binding var selectedMonth: Date
     let summary: StatsSummary
@@ -25,7 +25,7 @@ struct TodayHeroSection: View {
     @State private var heroPosition: Double = 0
     @State private var heroPage: Int = 0
     @State private var pageWidth: CGFloat = 360
-    @State private var activeAxis: Axis? = nil
+    @State private var activeAxis: ReelDragAxis? = nil
     @State private var velocityX = PanVelocityEstimator()
     @State private var velocityY = PanVelocityEstimator()
     @State private var lastHeroHapticPage = 0
@@ -156,15 +156,35 @@ struct TodayHeroSection: View {
 
     private var pagerArea: some View {
         ZStack(alignment: .topLeading) {
-            overviewPage
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .offset(x: CGFloat(0 - heroPosition) * max(pageWidth, 1))
-                .allowsHitTesting(heroPage == 0)
+            OverviewHeroPage(
+                balanceMinor: summary.balanceMinor,
+                incomeMinor: summary.incomeMinor,
+                expenseMinor: summary.expenseMinor,
+                isCurrentMonth: isCurrentMonth,
+                insightLine: insightLine
+            )
+            .equatable()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .offset(x: CGFloat(0 - heroPosition) * max(pageWidth, 1))
+            .allowsHitTesting(heroPage == 0)
 
-            budgetPage
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .offset(x: CGFloat(1 - heroPosition) * max(pageWidth, 1))
-                .allowsHitTesting(heroPage == 1)
+            BudgetHeroPage(
+                hasBudget: budgetProgress != nil,
+                isOverBudget: budgetProgress?.isOverBudget ?? false,
+                remainingMinor: budgetProgress?.remainingMinor ?? 0,
+                dailyAllowanceMinor: dailyAllowanceMinor,
+                budgetDailyLabel: budgetDailyLabel,
+                limitMinor: budgetProgress?.limitMinor ?? 0,
+                spentMinor: budgetProgress?.spentMinor ?? 0,
+                monthExpenseMinor: summary.expenseMinor,
+                monthIncomeMinor: summary.incomeMinor,
+                isCurrentMonth: isCurrentMonth,
+                onOpenBudget: onOpenBudget
+            )
+            .equatable()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .offset(x: CGFloat(1 - heroPosition) * max(pageWidth, 1))
+            .allowsHitTesting(heroPage == 1)
         }
         .frame(maxWidth: .infinity)
         .clipped()
@@ -175,173 +195,55 @@ struct TodayHeroSection: View {
         }
     }
 
-    private var overviewPage: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(isCurrentMonth ? "本月结余" : "当月结余")
-                    .font(Theme.Fonts.smallStrong)
-                    .foregroundStyle(Theme.textSecondary)
-                LedgerNumericText(minor: summary.balanceMinor, size: 38)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-
-            metricsStrip(
-                leftTitle: "收入",
-                leftValue: Money.format(summary.incomeMinor),
-                rightTitle: "支出",
-                rightValue: Money.format(summary.expenseMinor)
-            )
-
-            Text(insightLine)
-                .font(Theme.Fonts.small)
-                .foregroundStyle(Theme.textSecondary)
-                .lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(minHeight: 16, alignment: .leading)
-        }
-        .accessibilityElement(children: .contain)
-    }
-
-    @ViewBuilder
-    private var budgetPage: some View {
-        if let progress = budgetProgress {
-            VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(progress.isOverBudget ? (isCurrentMonth ? "本月预算已超出" : "当月预算已超出") : (isCurrentMonth ? "本月预算剩余" : "当月预算剩余"))
-                        .font(Theme.Fonts.smallStrong)
-                        .foregroundStyle(Theme.textSecondary)
-                    LedgerNumericText(minor: progress.remainingMinor, size: 38)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-
-                metricsStrip(
-                    leftTitle: budgetDailyLabel,
-                    leftValue: Money.format(dailyAllowanceMinor),
-                    rightTitle: "预算总额",
-                    rightValue: Money.format(progress.limitMinor)
-                )
-
-                Text("已用 \(Money.format(progress.spentMinor)) · 左右滑回看月总览")
-                    .font(Theme.Fonts.small)
-                    .foregroundStyle(Theme.textSecondary)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(minHeight: 16, alignment: .leading)
-            }
-            .accessibilityElement(children: .contain)
-        } else {
-            VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-                HStack(alignment: .center, spacing: Theme.Spacing.m) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("给本月设个预算")
-                            .font(Theme.Fonts.cardTitle)
-                            .foregroundStyle(.primary)
-                        Text("设好总预算后，这里会显示剩余额度与每天可用。")
-                            .font(Theme.Fonts.small)
-                            .foregroundStyle(Theme.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    Spacer(minLength: Theme.Spacing.s)
-                    Button {
-                        onOpenBudget()
-                    } label: {
-                        Text("去设置")
-                            .font(Theme.Fonts.smallStrong)
-                            .foregroundStyle(Theme.accent)
-                            .padding(.horizontal, Theme.Spacing.m)
-                            .frame(minHeight: 36)
-                            .background(Theme.accentSoft, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
-                }
-
-                metricsStrip(
-                    leftTitle: "本月支出",
-                    leftValue: Money.format(summary.expenseMinor),
-                    rightTitle: "本月收入",
-                    rightValue: Money.format(summary.incomeMinor)
-                )
-
-                Text("向右滑回看月总览")
-                    .font(Theme.Fonts.small)
-                    .foregroundStyle(Theme.textTertiary)
-                    .frame(minHeight: 16, alignment: .leading)
-            }
-            .accessibilityElement(children: .contain)
-        }
-    }
-
-    /// 收入/支出（或日均/总额）指标带：用对比已拉开的 `subtleBackground` 实底面，左右竖分隔用 `LedgerHairline`。
-    private func metricsStrip(leftTitle: String, leftValue: String, rightTitle: String, rightValue: String) -> some View {
-        HStack(spacing: Theme.Spacing.m) {
-            stripMetric(title: leftTitle, value: leftValue)
-            LedgerHairline(axis: .vertical, length: 28)
-            stripMetric(title: rightTitle, value: rightValue)
-        }
-        .padding(.horizontal, Theme.Spacing.m)
-        .padding(.vertical, Theme.Spacing.xs)
-        .background(Theme.subtleBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
-    }
-
-    private func stripMetric(title: String, value: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-                .font(Theme.Fonts.micro)
-                .foregroundStyle(Theme.textSecondary)
-                .lineLimit(1)
-            Text(value)
-                .font(Theme.Fonts.amountM)
-                .monospacedDigit()
-                .foregroundStyle(Color.primary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
     // MARK: - 手势与状态
 
     private var heroDragGesture: some Gesture {
-        DragGesture(minimumDistance: 10, coordinateSpace: .local)
+        DragGesture(minimumDistance: 0, coordinateSpace: .local)
             .onChanged { value in
                 let dx = value.translation.width
                 let dy = value.translation.height
                 if activeAxis == nil {
-                    guard max(abs(dx), abs(dy)) >= 10 else { return }
-                    activeAxis = abs(dx) > abs(dy) ? .horizontal : .vertical
+                    // 仅 2pt 防抖锁轴；激活后仍用完整原始 dx/dy 计算位移，不扣阈值、第 1pt 无突跳。
+                    guard let locked = MonthReelMath.lockDragAxis(dx: dx, dy: dy) else { return }
+                    activeAxis = locked
                     velocityX.reset()
                     velocityY.reset()
+                    lastHeroHapticPage = heroPage
                 }
                 velocityX.record(time: value.time.timeIntervalSince1970, value: dx)
                 velocityY.record(time: value.time.timeIntervalSince1970, value: dy)
 
-                switch activeAxis {
-                case .horizontal:
-                    swipeArbiter?.childHorizontalActive = true
-                    let pos = MonthReelMath.continuousPosition(
-                        selectedIndex: heroPage,
-                        translationX: dx,
-                        cardStep: Double(max(pageWidth, 1)),
-                        count: 2
-                    )
-                    heroPosition = pos
-                    let near = MonthReelMath.clampIndex(Int(pos.rounded()), count: 2)
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) {
+                    switch activeAxis {
+                    case .horizontal:
+                        // 拖动全程 heroPage 不变，始终相对起始页 1:1 偏移；首尾由纯函数施加橡皮筋阻尼。
+                        heroPosition = MonthReelMath.heroDragPosition(
+                            basePage: heroPage,
+                            translationX: dx,
+                            pageWidth: Double(max(pageWidth, 1))
+                        )
+                    case .vertical:
+                        if reelOpen {
+                            let raw = MonthReelMath.dampedPullHeight(rawTranslationY: dy)
+                            pullHeight = CGFloat(max(-22, min(raw, 120) * 0.2))
+                        } else {
+                            let damped = MonthReelMath.dampedPullHeight(rawTranslationY: dy)
+                            pullHeight = CGFloat(max(0, min(damped, MonthReelMath.expandedHeight + 12)))
+                        }
+                    case .none:
+                        break
+                    }
+                }
+
+                if activeAxis == .horizontal {
+                    // 仅跨越半页取整边界时给一次轻刻度，不逐帧频繁震动。
+                    let near = MonthReelMath.clampIndex(Int(heroPosition.rounded()), count: 2)
                     if near != lastHeroHapticPage {
                         lastHeroHapticPage = near
                         Haptics.selection()
                     }
-                case .vertical:
-                    if reelOpen {
-                        let raw = MonthReelMath.dampedPullHeight(rawTranslationY: dy)
-                        pullHeight = CGFloat(max(-22, min(raw, 120) * 0.2))
-                    } else {
-                        let damped = MonthReelMath.dampedPullHeight(rawTranslationY: dy)
-                        pullHeight = CGFloat(max(0, min(damped, MonthReelMath.expandedHeight + 12)))
-                    }
-                case .none:
-                    break
                 }
             }
             .onEnded { value in
@@ -358,21 +260,21 @@ struct TodayHeroSection: View {
                     if target != heroPage { Haptics.selection() }
                     heroPage = target
                     lastHeroHapticPage = target
-                    withAnimation(Theme.Motion.resolved(Theme.Motion.springStandard, reduceMotion: reduceMotion)) {
+                    withAnimation(Theme.Motion.resolved(.spring(response: 0.34, dampingFraction: 0.88), reduceMotion: reduceMotion)) {
                         heroPosition = Double(target)
                     }
                 case .vertical:
                     handleVerticalRelease(translationY: value.translation.height, velocityY: vy)
                 case .none:
+                    // 未达锁轴阈值的轻点：不改页码，仅把可能存在的极小 pullHeight 归零，保留按钮点击。
                     break
                 }
-                withAnimation(Theme.Motion.resolved(Theme.Motion.snapReel, reduceMotion: reduceMotion)) {
+                withAnimation(Theme.Motion.resolved(.spring(response: 0.34, dampingFraction: 0.88), reduceMotion: reduceMotion)) {
                     pullHeight = 0
                 }
                 velocityX.reset()
                 velocityY.reset()
                 activeAxis = nil
-                swipeArbiter?.childHorizontalActive = false
             }
     }
 
@@ -385,17 +287,17 @@ struct TodayHeroSection: View {
                     // 拍板 S-2：非本月时再下拉一次也可回本月（并收起胶片带）。
                     resetMonthWithoutAnimation(AppCalendar.startOfMonth(Date()))
                 }
-                withAnimation(Theme.Motion.resolved(Theme.Motion.snapReel, reduceMotion: reduceMotion)) {
+                withAnimation(Theme.Motion.resolved(.spring(response: 0.34, dampingFraction: 0.88), reduceMotion: reduceMotion)) {
                     reelOpen = false
                 }
             } else if pullUp {
-                withAnimation(Theme.Motion.resolved(Theme.Motion.snapReel, reduceMotion: reduceMotion)) {
+                withAnimation(Theme.Motion.resolved(.spring(response: 0.34, dampingFraction: 0.88), reduceMotion: reduceMotion)) {
                     reelOpen = false
                 }
             }
         } else if MonthReelMath.shouldExpandOnRelease(translationY: translationY, velocityY: velocityY) {
             Haptics.selection()
-            withAnimation(Theme.Motion.resolved(Theme.Motion.snapReel, reduceMotion: reduceMotion)) {
+            withAnimation(Theme.Motion.resolved(.spring(response: 0.34, dampingFraction: 0.88), reduceMotion: reduceMotion)) {
                 reelOpen = true
             }
         }
@@ -403,7 +305,7 @@ struct TodayHeroSection: View {
 
     private func toggleReel() {
         Haptics.selection()
-        withAnimation(Theme.Motion.resolved(Theme.Motion.snapReel, reduceMotion: reduceMotion)) {
+        withAnimation(Theme.Motion.resolved(.spring(response: 0.34, dampingFraction: 0.88), reduceMotion: reduceMotion)) {
             reelOpen.toggle()
         }
     }
@@ -411,7 +313,7 @@ struct TodayHeroSection: View {
     private func backToCurrentMonth() {
         Haptics.selection()
         resetMonthWithoutAnimation(currentMonthStart)
-        withAnimation(Theme.Motion.resolved(Theme.Motion.snapReel, reduceMotion: reduceMotion)) {
+        withAnimation(Theme.Motion.resolved(.spring(response: 0.34, dampingFraction: 0.88), reduceMotion: reduceMotion)) {
             reelOpen = false
         }
     }
@@ -422,5 +324,145 @@ struct TodayHeroSection: View {
         withTransaction(transaction) {
             selectedMonth = month
         }
+    }
+}
+
+// MARK: - Equatable 分页子视图（横滑拖动帧只改外层 offset，输入值未变时跳过整页 body 重算）
+
+private struct OverviewHeroPage: View, Equatable {
+    let balanceMinor: Int64
+    let incomeMinor: Int64
+    let expenseMinor: Int64
+    let isCurrentMonth: Bool
+    let insightLine: String
+
+    var body: some View {
+        HeroCard {
+            VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(isCurrentMonth ? "本月结余" : "当月结余")
+                        .font(Theme.Fonts.smallStrong)
+                        .foregroundStyle(Theme.textSecondary)
+                    LedgerNumericText(minor: balanceMinor, size: 38)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+
+                LedgerMetricStrip(
+                    leftTitle: "收入",
+                    leftValue: Money.format(incomeMinor),
+                    rightTitle: "支出",
+                    rightValue: Money.format(expenseMinor)
+                )
+
+                Text(insightLine)
+                    .font(Theme.Fonts.small)
+                    .foregroundStyle(Theme.textSecondary)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(minHeight: 16, alignment: .topLeading)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+        .accessibilityElement(children: .contain)
+    }
+}
+
+private struct BudgetHeroPage: View, Equatable {
+    let hasBudget: Bool
+    let isOverBudget: Bool
+    let remainingMinor: Int64
+    let dailyAllowanceMinor: Int64
+    let budgetDailyLabel: String
+    let limitMinor: Int64
+    let spentMinor: Int64
+    let monthExpenseMinor: Int64
+    let monthIncomeMinor: Int64
+    let isCurrentMonth: Bool
+    let onOpenBudget: () -> Void
+
+    /// 闭包每次父视图求值可能新建，不参与相等性比较，否则 `.equatable()` 永远失效。
+    static func == (lhs: BudgetHeroPage, rhs: BudgetHeroPage) -> Bool {
+        lhs.hasBudget == rhs.hasBudget
+            && lhs.isOverBudget == rhs.isOverBudget
+            && lhs.remainingMinor == rhs.remainingMinor
+            && lhs.dailyAllowanceMinor == rhs.dailyAllowanceMinor
+            && lhs.budgetDailyLabel == rhs.budgetDailyLabel
+            && lhs.limitMinor == rhs.limitMinor
+            && lhs.spentMinor == rhs.spentMinor
+            && lhs.monthExpenseMinor == rhs.monthExpenseMinor
+            && lhs.monthIncomeMinor == rhs.monthIncomeMinor
+            && lhs.isCurrentMonth == rhs.isCurrentMonth
+    }
+
+    var body: some View {
+        HeroCard {
+            VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+                if hasBudget {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(isOverBudget ? (isCurrentMonth ? "本月预算已超出" : "当月预算已超出") : (isCurrentMonth ? "本月预算剩余" : "当月预算剩余"))
+                            .font(Theme.Fonts.smallStrong)
+                            .foregroundStyle(Theme.textSecondary)
+                        LedgerNumericText(minor: remainingMinor, size: 38)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+
+                    LedgerMetricStrip(
+                        leftTitle: budgetDailyLabel,
+                        leftValue: Money.format(dailyAllowanceMinor),
+                        rightTitle: "预算总额",
+                        rightValue: Money.format(limitMinor)
+                    )
+
+                    Text("已用 \(Money.format(spentMinor)) · 左右滑回看月总览")
+                        .font(Theme.Fonts.small)
+                        .foregroundStyle(Theme.textSecondary)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(minHeight: 16, alignment: .topLeading)
+                } else {
+                    HStack(alignment: .center, spacing: Theme.Spacing.m) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("给本月设个预算")
+                                .font(Theme.Fonts.cardTitle)
+                                .foregroundStyle(.primary)
+                            Text("设好总预算后，这里会显示剩余额度与每天可用。")
+                                .font(Theme.Fonts.small)
+                                .foregroundStyle(Theme.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: Theme.Spacing.s)
+                        Button {
+                            onOpenBudget()
+                        } label: {
+                            Text("去设置")
+                                .font(Theme.Fonts.smallStrong)
+                                .foregroundStyle(Theme.accent)
+                                .padding(.horizontal, Theme.Spacing.m)
+                                .frame(minHeight: 36)
+                                .background(Theme.accentSoft, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+
+                    LedgerMetricStrip(
+                        leftTitle: "本月支出",
+                        leftValue: Money.format(monthExpenseMinor),
+                        rightTitle: "本月收入",
+                        rightValue: Money.format(monthIncomeMinor)
+                    )
+
+                    Text("向右滑回看月总览")
+                        .font(Theme.Fonts.small)
+                        .foregroundStyle(Theme.textTertiary)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(minHeight: 16, alignment: .topLeading)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+        .accessibilityElement(children: .contain)
     }
 }

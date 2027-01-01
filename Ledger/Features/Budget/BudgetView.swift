@@ -41,8 +41,12 @@ struct BudgetView: View {
         let categoriesById = Dictionary(uniqueKeysWithValues: expenseCategories.map { ($0.id, $0) })
         let budgetsById = Dictionary(uniqueKeysWithValues: liveBudgets.map { ($0.id, $0) })
         // 本页从「今天」首页和「设置 → 预算」两处 push 进来，不再自包 NavigationStack：
-        // 栈里套栈在真机上会先闪回根页、再点直接闪退；返回按钮由外层导航栈的系统导航栏提供。
-        return List {
+        // 栈里套栈在真机上会先闪回根页、再点直接闪退；返回按钮由纸面自绘顶栏提供。
+        return VStack(spacing: 0) {
+            LedgerPushHeader("预算", mode: .push) {
+                LedgerIconButton(systemName: "plus", label: "新增预算") { showingNew = true }
+            }
+            List {
                 if rows.isEmpty {
                     Section {
                         onboarding
@@ -66,33 +70,25 @@ struct BudgetView: View {
             .scrollContentBackground(.hidden)
             .background(Theme.pageBackground)
             .listSectionSpacing(Theme.Layout.sectionSpacing)
-            .confirmationDialog(
-                "删除这条预算？",
-                isPresented: $showDeleteConfirm,
-                titleVisibility: .visible
-            ) {
-                Button("删除", role: .destructive) { confirmDelete() }
-                Button("取消", role: .cancel) { pendingDeleteIDs = [] }
-            } message: {
-                Text("删除后本月不再跟踪这项预算；已记的流水不会受影响。")
-            }
-            .navigationTitle("预算")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        showingNew = true
-                    } label: {
-                        Image(systemName: "plus").toolbarCapsuleLabel()
-                    }
-                    .accessibilityLabel("新增预算")
-                }
-            }
-            .sheet(isPresented: $showingNew) {
-                BudgetEditSheet(categories: expenseCategories, budget: nil) { _ in }
-            }
-            .sheet(item: $editing) { budget in
-                BudgetEditSheet(categories: expenseCategories, budget: budget) { _ in }
-            }
+        }
+        .background(Theme.pageBackground)
+        .toolbar(.hidden, for: .navigationBar)
+        .confirmationDialog(
+            "删除这条预算？",
+            isPresented: $showDeleteConfirm,
+            titleVisibility: .visible
+        ) {
+            Button("删除", role: .destructive) { confirmDelete() }
+            Button("取消", role: .cancel) { pendingDeleteIDs = [] }
+        } message: {
+            Text("删除后本月不再跟踪这项预算；已记的流水不会受影响。")
+        }
+        .sheet(isPresented: $showingNew) {
+            BudgetEditSheet(categories: expenseCategories, budget: nil) { _ in }
+        }
+        .sheet(item: $editing) { budget in
+            BudgetEditSheet(categories: expenseCategories, budget: budget) { _ in }
+        }
     }
 
     private func overview(rows: [BudgetProgress]) -> some View {
@@ -276,7 +272,14 @@ struct BudgetEditSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            VStack(spacing: 0) {
+                LedgerPushHeader(budget == nil ? "新增预算" : "编辑预算", mode: .sheet) {
+                    Button("保存") { save() }
+                        .buttonStyle(.plain)
+                        .ledgerHeaderCapsule(enabled: canSave)
+                        .disabled(!canSave)
+                }
+                Form {
                 Section {
                     Picker("范围", selection: $categoryId) {
                         Text("全部支出").tag(UUID?.none)
@@ -289,11 +292,12 @@ struct BudgetEditSheet: View {
                 } footer: {
                     Text("上限按月循环，不需要每月重设。")
                 }
+                }
+                .scrollContentBackground(.hidden)
+                .background(Theme.pageBackground)
             }
-            .scrollContentBackground(.hidden)
             .background(Theme.pageBackground)
-            .navigationTitle(budget == nil ? "新增预算" : "编辑预算")
-            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(.hidden, for: .navigationBar)
             .alert(
                 "无法保存预算",
                 isPresented: Binding(
@@ -304,15 +308,6 @@ struct BudgetEditSheet: View {
                 Button("好", role: .cancel) {}
             } message: {
                 Text(saveError ?? "")
-            }
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") { save() }
-                        .disabled(!canSave)
-                }
             }
             .onAppear(perform: load)
         }

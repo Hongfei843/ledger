@@ -32,7 +32,9 @@ struct DuplicateReviewView: View {
     private static let groupsShown = 12
 
     var body: some View {
-        List {
+        VStack(spacing: 0) {
+            LedgerPushHeader("重复记录", mode: .push)
+            List {
             if groups.isEmpty {
                 Section {
                     Label("没有待确认的重复记录", systemImage: "checkmark.seal")
@@ -91,12 +93,13 @@ struct DuplicateReviewView: View {
                         .foregroundStyle(Theme.textSecondary)
                 }
             }
+            }
+            .scrollContentBackground(.hidden)
+            .background(Theme.pageBackground)
+            .ledgerTabBarClearance()
         }
-        .scrollContentBackground(.hidden)
         .background(Theme.pageBackground)
-        .ledgerTabBarClearance()
-        .navigationTitle("重复记录")
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .navigationBar)
         .task { recompute() }
         .onChange(of: ignoredRaw) { _, _ in recompute() }
         .onChange(of: txns.count) { _, _ in recompute() }
@@ -189,7 +192,9 @@ private struct DuplicateRowSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            VStack(spacing: 0) {
+                LedgerPushHeader("重复记录", mode: .sheet)
+                List {
                 LabeledContent("日期") {
                     Text(DateFormatter.ledgerShort.string(from: txn.occurredAt))
                 }
@@ -224,21 +229,16 @@ private struct DuplicateRowSheet: View {
                         Label("删除这条记录", systemImage: "trash")
                     }
                 }
-            }
-            .scrollContentBackground(.hidden)
-            .background(Theme.pageBackground)
-            .navigationTitle("重复记录")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("关闭") { dismiss() }
-                        .foregroundStyle(Theme.accent)
                 }
+                .scrollContentBackground(.hidden)
+                .background(Theme.pageBackground)
             }
+            .background(Theme.pageBackground)
+            .toolbar(.hidden, for: .navigationBar)
             .tint(Theme.accent)
             .sheet(isPresented: $showingDetail) {
                 NavigationStack {
-                    TxnDetailView(txn: txn)
+                    TxnDetailView(txn: txn, headerMode: .sheet)
                 }
                 .tint(Theme.accent)
             }

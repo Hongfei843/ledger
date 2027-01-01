@@ -2,6 +2,7 @@ import SwiftUI
 import SwiftData
 
 struct CategoryManageView: View {
+    var headerMode: LedgerHeaderMode = .push
     @Environment(\.modelContext) private var context
     @Query private var categories: [Category]
     @Query private var books: [Book]
@@ -38,7 +39,11 @@ struct CategoryManageView: View {
     }
 
     var body: some View {
-        List {
+        VStack(spacing: 0) {
+            LedgerPushHeader("分类管理", mode: headerMode) {
+                LedgerIconButton(systemName: "plus", label: "新建分类") { showNew = true }
+            }
+            List {
             section(title: "支出分类", items: expense)
             section(title: "收入分类", items: income)
 
@@ -60,13 +65,14 @@ struct CategoryManageView: View {
                     }
                 }
             }
+            }
+            .listStyle(.insetGrouped)
+            .scrollContentBackground(.hidden)
+            .background(Theme.pageBackground)
+            .ledgerTabBarClearance()
         }
-        .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
         .background(Theme.pageBackground)
-        .ledgerTabBarClearance()
-        .navigationTitle("分类管理")
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .navigationBar)
         .onAppear { reloadUsage() }
         .onChange(of: usageRefreshKey) { _, _ in reloadUsage() }
         .confirmationDialog(
@@ -78,12 +84,6 @@ struct CategoryManageView: View {
             Button("取消", role: .cancel) { archiveTarget = nil }
         } message: {
             Text("归档后不再出现在记账分类里；历史流水和统计仍保留，可在「已归档」恢复。")
-        }
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button { showNew = true } label: { Image(systemName: "plus").toolbarCapsuleLabel() }
-                    .accessibilityLabel("新建分类")
-            }
         }
         .sheet(isPresented: $showNew) {
             CategoryEditSheet(category: nil)
@@ -235,7 +235,14 @@ struct CategoryEditSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            VStack(spacing: 0) {
+                LedgerPushHeader(category == nil ? "新建分类" : "编辑分类", mode: .sheet) {
+                    Button("保存") { save() }
+                        .buttonStyle(.plain)
+                        .ledgerHeaderCapsule(enabled: !name.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+                Form {
                 Section("名称") {
                     TextField("分类名", text: $name)
                 }
@@ -265,20 +272,12 @@ struct CategoryEditSheet: View {
                         }
                     }
                 }
+                }
+                .scrollContentBackground(.hidden)
+                .background(Theme.pageBackground)
             }
-            .scrollContentBackground(.hidden)
             .background(Theme.pageBackground)
-            .navigationTitle(category == nil ? "新建分类" : "编辑分类")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") { save() }
-                        .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
-            }
+            .toolbar(.hidden, for: .navigationBar)
             .onAppear {
                 if let category {
                     name = category.name

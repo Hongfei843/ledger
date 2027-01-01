@@ -130,4 +130,106 @@ enum InsightCopy {
         }
         return nil
     }
+
+    // MARK: - 首页 Hero 专属短尾注
+
+    /// 首页 Hero 底部短结论（与洞察页详情语境区分）：
+    /// - 剥离面向洞察页的「下方分类排行」操作指引（首页下方是最近流水，入口是「本月洞察」）；
+    /// - detail 为空、或 detail 与 title 语义/差额重复时只返回精简 title（不带多余冒号）；
+    /// - detail 有独立增量信息时返回「标题：详情」，绝不包含「下方分类排行」字样。
+    static func homeHeroInsightLine(title: String, detail: String) -> String {
+        let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanDetail = cleanedHomeHeroDetail(detail)
+
+        guard !cleanDetail.isEmpty else { return cleanTitle }
+        guard !cleanTitle.isEmpty else { return cleanDetail }
+
+        if isHomeHeroDetailRedundant(title: cleanTitle, detail: cleanDetail) {
+            return cleanTitle
+        }
+
+        let head = cleanTitle.trimmingCharacters(in: CharacterSet(charactersIn: " \t\n。：:；;，,"))
+        let tail = cleanDetail.trimmingCharacters(in: CharacterSet(charactersIn: " \t\n：:；;，,"))
+        guard !head.isEmpty, !tail.isEmpty else { return cleanTitle }
+        let joined = "\(head)：\(tail)"
+        return joined.contains("下方分类排行") ? cleanTitle : joined
+    }
+
+    private static func cleanedHomeHeroDetail(_ detail: String) -> String {
+        let separators = CharacterSet(charactersIn: "，。；、,;!\n")
+        let guidanceStarters = ["点下方", "点击下方", "查看下方", "点击分类", "点这里"]
+        var kept: [String] = []
+        for raw in detail.components(separatedBy: separators) {
+            var clause = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !clause.isEmpty else { continue }
+
+            if clause.contains("分类排行") {
+                var cutIndex: String.Index? = nil
+                for starter in guidanceStarters {
+                    if let range = clause.range(of: starter) {
+                        cutIndex = min(cutIndex ?? range.lowerBound, range.lowerBound)
+                    }
+                }
+                if let start = cutIndex {
+                    clause = String(clause[..<start])
+                } else {
+                    clause = ""
+                }
+            }
+
+            if clause.contains("本月洞察") && clause.contains("点") {
+                var cutIndex: String.Index? = nil
+                for starter in guidanceStarters {
+                    if let range = clause.range(of: starter) {
+                        cutIndex = min(cutIndex ?? range.lowerBound, range.lowerBound)
+                    }
+                }
+                if let start = cutIndex {
+                    clause = String(clause[..<start])
+                }
+            }
+
+            clause = clause.trimmingCharacters(in: CharacterSet(charactersIn: " \t\n，。；、,.;:："))
+            if clause.isEmpty || clause == "可以看明细" || clause == "查看明细" || clause == "看明细" {
+                continue
+            }
+            kept.append(clause)
+        }
+        return kept.joined(separator: "，")
+    }
+
+    private static func isHomeHeroDetailRedundant(title: String, detail: String) -> Bool {
+        if detail == title || detail.contains(title) || (detail.count >= 4 && title.contains(detail)) {
+            return true
+        }
+        let titleNumbers = numericTokens(in: title)
+        let detailNumbers = numericTokens(in: detail)
+        if !titleNumbers.isEmpty && !detailNumbers.isEmpty && detailNumbers.isSubset(of: titleNumbers) {
+            let restatesChange = detail.contains("比上月") || detail.contains("环比")
+                || detail.contains("差额") || detail.contains("多花") || detail.contains("少花")
+                || detail.hasPrefix("多 ") || detail.hasPrefix("少 ")
+            if restatesChange {
+                return true
+            }
+        }
+        return false
+    }
+
+    private static func numericTokens(in text: String) -> Set<String> {
+        var tokens = Set<String>()
+        var current = ""
+        for scalar in text.unicodeScalars {
+            // 48...57 是数字 0-9，46 是小数点 `.`，44 是千分位逗号 `,`。
+            if (scalar.value >= 48 && scalar.value <= 57) || scalar.value == 46 || scalar.value == 44 {
+                current.unicodeScalars.append(scalar)
+            } else {
+                let trimmed = current.trimmingCharacters(in: CharacterSet(charactersIn: ".,"))
+                if !trimmed.isEmpty { tokens.insert(trimmed) }
+                current = ""
+            }
+        }
+        let trimmed = current.trimmingCharacters(in: CharacterSet(charactersIn: ".,"))
+        if !trimmed.isEmpty { tokens.insert(trimmed) }
+        return tokens
+    }
 }

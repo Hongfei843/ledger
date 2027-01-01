@@ -141,9 +141,10 @@ final class BalanceTests: XCTestCase {
             transactions: [],
             bookId: bookA
         )
+        // 严格 B：同账本的贷款账户 -500_000 也计入总负债；排除账户与其他账本不计入。
         XCTAssertEqual(totals.assetsMinor, 10_000)
-        XCTAssertEqual(totals.liabilitiesMinor, 3_000)
-        XCTAssertEqual(totals.netWorthMinor, 7_000)
+        XCTAssertEqual(totals.liabilitiesMinor, 503_000)
+        XCTAssertEqual(totals.netWorthMinor, -493_000)
         XCTAssertEqual(totals.assetsMinor - totals.liabilitiesMinor, totals.netWorthMinor)
     }
 

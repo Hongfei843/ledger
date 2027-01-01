@@ -51,13 +51,10 @@ struct RootTabView: View {
     @State private var visitedTabs: Set<LedgerTab> = [.today]
     /// 明细主卡点「净资产」要切到资产页，用这个信号源下发，避免再叠一层资产总览
     @StateObject private var tabRouter = TabRouter.shared
-    /// 二级页 push 时收起自定义底栏（按 Tab 独立计数），由各 Tab 栈内二级页通过修饰器上报。
-    @StateObject private var tabBarState = LedgerTabBarState()
-    /// Hero 横滑 / 月份胶片搓动与根层切页手势的互斥协调器。
+    /// 二级页 push 时隐藏自定义底栏（按 Tab 独立计数）；底栏常驻挂载，0 延迟即时恢复。
+    @StateObject private var tabBarState = LedgerTabBarState(showDelay: 0)
+    /// Hero 横滑 / 月份胶片搓动与子视图横滑的互斥协调器（仍透传给 TodayHomeView；根层不再消费切 Tab 手势）。
     @StateObject private var swipeArbiter = TabSwipeArbiter()
-    /// 根层横滑速度采样（单位 pt/s）。
-    @State private var rootSwipeVelocityX = PanVelocityEstimator()
-    @State private var lastTabSwitchAdjacent = true
     /// 跨页撤销（软删 / 状态流转 / 编辑快照），由根视图统一显示 5 秒撤销条。
     @ObservedObject private var undoCenter = UndoCenter.shared
 
@@ -130,53 +127,27 @@ struct RootTabView: View {
                 .environment(\.ledgerTabBarState, tabBarState)
                 .environment(\.ledgerIsActiveTab, selectedTab == .settings)
         }
-        .simultaneousGesture(rootTabSwipeGesture)
     }
 
-    /// 根层横滑切页手势：只在根页（无 push 详情页）、无弹层、无子视图横滑时响应，且要求明显横向偏置不抢竖滑。
-    private var rootTabSwipeGesture: some Gesture {
-        DragGesture(minimumDistance: 24, coordinateSpace: .local)
-            .onChanged { value in
-                rootSwipeVelocityX.record(time: value.time.timeIntervalSince1970, value: value.translation.width)
-            }
-            .onEnded { value in
-                let vx = rootSwipeVelocityX.velocityPerSecond
-                rootSwipeVelocityX.reset()
-                let dx = Double(value.translation.width)
-                let dy = Double(value.translation.height)
-                guard abs(dx) > abs(dy) * 1.4 else { return }
-                let sheetOpen = showQuickEntry || showImport || showVoice || showTextCapture || showOnboarding || confirmDraft != nil
-                guard TabTransitionPlan.canSwipeTabs(
-                    detailOpen: tabBarState.hiddenTabs.contains(selectedTab),
-                    sheetOpen: sheetOpen,
-                    childHorizontalDragActive: swipeArbiter.childHorizontalActive
-                ) else { return }
-                if let target = TabTransitionPlan.targetTabOnSwipe(current: selectedTab, translationX: dx, velocityX: vx) {
-                    switchToTab(target)
-                }
-            }
-    }
-
-    /// 统一跨页切换：相邻走短弹簧过渡，跨多页直接瞬移不横扫中间页；支持 TabRouter / 页内关联按钮共用。
+    /// 统一跨页切换：四个 Tab 任意切换统一短弹簧过渡（reduceMotion 直接瞬切）；TabRouter / 页内关联按钮 / 底栏共用。
     private func switchToTab(_ tab: LedgerTab) {
         guard tab != selectedTab else { return }
-        let adjacent = TabTransitionPlan.isAdjacent(selectedTab, tab)
-        lastTabSwitchAdjacent = adjacent
         visitedTabs.insert(tab)
-        if adjacent && !reduceMotion {
-            withAnimation(Theme.Motion.springStandard) {
-                selectedTab = tab
-            }
+        if reduceMotion {
+            selectedTab = tab
         } else {
-            var transaction = Transaction()
-            transaction.disablesAnimations = true
-            withTransaction(transaction) {
+            withAnimation(.spring(response: 0.30, dampingFraction: 0.86)) {
                 selectedTab = tab
             }
         }
     }
 
     var body: some View { bodyStage2 }
+
+    /// 当前 Tab 栈内是否有 push 二级页打开：底栏保持挂载，仅切透明度、位移与交互开关。
+    private var isTabBarHiddenForCurrentTab: Bool {
+        tabBarState.hiddenTabs.contains(selectedTab)
+    }
 
     /// 第一段：Tab 骨架与文件分享壳。
     private var bodyStage1: some View {
@@ -188,19 +159,23 @@ struct RootTabView: View {
                 switchToTab(pending)
                 tabRouter.consume()
             }
-        // 自定义 5 槽 Tab 栏占据底部安全区；子页面 push 二级页底栏收起时自动把这段安全区还给内容。
+        // 自定义 5 槽 Tab 栏常驻占据底部安全区：二级页隐藏只改透明度与位移，安全区不塌缩、返回零跳动。
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !tabBarState.hiddenTabs.contains(selectedTab) {
-                LedgerFloatingTabBar(
-                    selection: Binding(
-                        get: { selectedTab },
-                        set: { newTab in switchToTab(newTab) }
-                    ),
-                    onEntry: { presentEntry() }
-                )
-            }
+            LedgerFloatingTabBar(
+                selection: Binding(
+                    get: { selectedTab },
+                    set: { newTab in switchToTab(newTab) }
+                ),
+                onEntry: { presentEntry() }
+            )
+            .opacity(isTabBarHiddenForCurrentTab ? 0 : 1)
+            .offset(y: isTabBarHiddenForCurrentTab && !reduceMotion ? 10 : 0)
+            .allowsHitTesting(!isTabBarHiddenForCurrentTab)
+            .accessibilityHidden(isTabBarHiddenForCurrentTab)
+            .animation(Theme.Motion.resolved(.spring(response: 0.28, dampingFraction: 0.9), reduceMotion: reduceMotion), value: isTabBarHiddenForCurrentTab)
         }
-        .onChange(of: accentHex) { _, _ in Haptics.selection() }
+        // 底栏隐藏露出 inset 区域时铺页面底色（含 bottom 安全区延伸），深浅色与各皮肤下均不露系统默认异色带。
+        .background(Theme.pageBackground.ignoresSafeArea(edges: .bottom))
         .onOpenURL { url in
             handleIncomingURL(url)
         }
@@ -389,6 +364,7 @@ struct RootTabView: View {
     private func boot() async {
         SeedData.bootstrapIfNeeded(context: context)
         ReimbursementSettlementService.backfillMissingShortfalls(context: context)
+        DebtLedger.reconcileAll(context: context)
         let accounts = (try? context.fetch(FetchDescriptor<Account>())) ?? []
         let statements = (try? context.fetch(FetchDescriptor<Statement>())) ?? []
         let allTxns = (try? context.fetch(FetchDescriptor<Txn>())) ?? []
@@ -745,20 +721,24 @@ struct RootTabView: View {
     // MARK: - 截图 / 文件入口
 
     /// 只有进过的页才真正建视图树：首次启动不再一次性渲染全部 Tab 的 List。
-    /// 未进过的页先占一个等大的透明层，打开时再补上。
+    /// 未进过的页先占一个等大的透明层，打开时再补上。切页统一短淡入 + 方向性微位移（±10pt）。
     private func tabLayer<Content: View>(_ tab: LedgerTab, @ViewBuilder content: () -> Content) -> some View {
-        ZStack {
+        let isSelected = selectedTab == tab
+        let relativeIndex = TabTransitionPlan.contentIndex(of: tab) - TabTransitionPlan.contentIndex(of: selectedTab)
+        let horizontalOffset: CGFloat = isSelected ? 0 : (relativeIndex < 0 ? -10 : 10)
+        return ZStack {
             if visitedTabs.contains(tab) {
                 TabContentHost(content: content())
             } else {
                 Color.clear
             }
         }
-            .opacity(selectedTab == tab ? 1 : 0)
-            .animation(Theme.Motion.resolved(lastTabSwitchAdjacent ? Theme.Motion.quick : nil, reduceMotion: reduceMotion), value: selectedTab)
-            .allowsHitTesting(selectedTab == tab)
-            // 不整层隐藏：切 Tab 后 VoiceOver 仍能进入当前页；不可见层由透明度与命中测试隔离。
-            .accessibilityElement(children: selectedTab == tab ? .contain : .ignore)
+            .opacity(isSelected ? 1 : 0)
+            .offset(x: horizontalOffset)
+            .animation(Theme.Motion.resolved(.spring(response: 0.30, dampingFraction: 0.86), reduceMotion: reduceMotion), value: selectedTab)
+            .allowsHitTesting(isSelected)
+            // 不整层隐藏：切 Tab 后 VoiceOver 仍能进入当前页；不可见层由透明度、位移与命中测试隔离。
+            .accessibilityElement(children: isSelected ? .contain : .ignore)
     }
 
     private func handleIncomingURL(_ url: URL) {

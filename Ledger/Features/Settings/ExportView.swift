@@ -57,7 +57,9 @@ struct ExportView: View {
     }
 
     var body: some View {
-        Form {
+        VStack(spacing: 0) {
+            LedgerPushHeader("导出分析包", mode: .push)
+            Form {
             Section("时间范围") {
                 Picker("范围", selection: $rangeOption) {
                     ForEach(RangeOption.allCases) { option in
@@ -100,12 +102,13 @@ struct ExportView: View {
                         .foregroundStyle(Theme.danger)
                 }
             }
+            }
+            .scrollContentBackground(.hidden)
+            .background(Theme.pageBackground)
+            .ledgerTabBarClearance()
         }
-        .scrollContentBackground(.hidden)
         .background(Theme.pageBackground)
-        .ledgerTabBarClearance()
-        .navigationTitle("导出分析包")
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .navigationBar)
     }
 
     private func generate() {

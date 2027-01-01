@@ -379,7 +379,7 @@ struct TodayHomeView: View {
 
     private func insightLine(_ dash: DashboardSnapshot) -> String {
         if let insight = dash.insight {
-            return "\(insight.title)：\(insight.detail)"
+            return InsightCopy.homeHeroInsightLine(title: insight.title, detail: insight.detail)
         }
         let summary = dash.summary
         let isCurrent = AppCalendar.gregorian.isDate(dash.monthAnchor, equalTo: Date(), toGranularity: .month)

@@ -126,6 +126,30 @@ enum MonthReelMath {
         if predicted > max(36, pageWidth * 0.22) { return 0 }
         return currentPage == 1 ? 1 : 0
     }
+
+    /// 拖动方向锁轴：位移 `max(|dx|, |dy|)` 未达 `minimumThreshold`（默认 2pt 防抖）返回 nil；
+    /// 达阈值后 `|dx| > |dy|` 判横向，否则判纵向（对角等距归纵向，防止竖直下拉被斜滑误判成横滑）。
+    static func lockDragAxis(dx: Double, dy: Double, minimumThreshold: Double = 2) -> ReelDragAxis? {
+        guard max(abs(dx), abs(dy)) >= minimumThreshold else { return nil }
+        return abs(dx) > abs(dy) ? .horizontal : .vertical
+    }
+
+    /// Hero 跟手连续位置：直接使用完整原始 `translationX`（不扣除阈值），第 1pt 位移立即生效、零死区突跳；
+    /// 拖动全程 `basePage` 保持起始页不变，首尾边界沿用 0.28 橡皮筋阻尼。
+    static func heroDragPosition(basePage: Int, translationX: Double, pageWidth: Double) -> Double {
+        continuousPosition(
+            selectedIndex: clampIndex(basePage, count: 2),
+            translationX: translationX,
+            cardStep: max(pageWidth, 1),
+            count: 2
+        )
+    }
+}
+
+/// Hero 拖动锁轴方向（纯 Foundation 枚举，避免 Domain 层引入 SwiftUI `Axis`）。
+enum ReelDragAxis: Equatable {
+    case horizontal
+    case vertical
 }
 
 /// 手指拖动速度采样器（pt/s）：只用最近 0.12s 的位移差估算速度，避开 iOS 26 才有的 `DragGesture.Value.velocity`。

@@ -58,7 +58,20 @@ struct BackupPassphraseSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            VStack(spacing: 0) {
+                LedgerPushHeader(
+                    mode == .createBackup ? "设置备份口令" : "解锁备份",
+                    mode: .sheet,
+                    onLeading: { onCancel(); dismiss() }
+                ) {
+                    Button(mode == .createBackup ? "导出" : "解锁") {
+                        onSubmit(trimmed)
+                    }
+                    .buttonStyle(.plain)
+                    .ledgerHeaderCapsule(enabled: canSubmit)
+                    .disabled(!canSubmit)
+                }
+                Form {
                 Section {
                     HStack(spacing: 10) {
                         Group {
@@ -122,22 +135,12 @@ struct BackupPassphraseSheet: View {
                         .font(.footnote)
                         .foregroundStyle(Theme.textSecondary)
                 }
+                }
+                .scrollContentBackground(.hidden)
+                .background(Theme.pageBackground)
             }
-            .scrollContentBackground(.hidden)
             .background(Theme.pageBackground)
-            .navigationTitle(mode == .createBackup ? "设置备份口令" : "解锁备份")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { onCancel() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(mode == .createBackup ? "导出" : "解锁") {
-                        onSubmit(trimmed)
-                    }
-                    .disabled(!canSubmit)
-                }
-            }
+            .toolbar(.hidden, for: .navigationBar)
             .onAppear {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
                     focusedField = .passphrase

@@ -342,7 +342,7 @@ struct TransactionListView: View {
             }
             .sheet(isPresented: $showCustomRange) {
                 customRangeSheet
-                    .presentationDetents([.height(300)])
+                    .presentationDetents([.height(360)])
             }
             .navigationDestination(isPresented: $showSearch) {
                 SearchView()
@@ -759,19 +759,8 @@ struct TransactionListView: View {
 
     private var customRangeSheet: some View {
         NavigationStack {
-            Form {
-                DatePicker("开始", selection: $customStart, displayedComponents: .date)
-                DatePicker("结束", selection: $customEnd, in: customStart..., displayedComponents: .date)
-            }
-            .scrollContentBackground(.hidden)
-            .background(Theme.pageBackground)
-            .navigationTitle("自定义区间")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { showCustomRange = false }
-                }
-                ToolbarItem(placement: .confirmationAction) {
+            VStack(spacing: 0) {
+                LedgerPushHeader("自定义区间", mode: .sheet, onLeading: { showCustomRange = false }) {
                     Button("确定") {
                         period = PeriodRange(
                             kind: .custom,
@@ -781,8 +770,18 @@ struct TransactionListView: View {
                         )
                         showCustomRange = false
                     }
+                    .buttonStyle(.plain)
+                    .ledgerHeaderCapsule(enabled: true)
                 }
+                Form {
+                    DatePicker("开始", selection: $customStart, displayedComponents: .date)
+                    DatePicker("结束", selection: $customEnd, in: customStart..., displayedComponents: .date)
+                }
+                .scrollContentBackground(.hidden)
+                .background(Theme.pageBackground)
             }
+            .background(Theme.pageBackground)
+            .toolbar(.hidden, for: .navigationBar)
         }
     }
 

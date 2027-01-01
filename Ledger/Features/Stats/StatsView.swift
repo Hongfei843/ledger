@@ -39,9 +39,6 @@ struct StatsView: View {
     @State private var showCustomRangeSheet = false
     @State private var cachedSnap: Snapshot?
     @State private var cachedKey = ""
-    @Namespace private var scopeNamespace
-    @Namespace private var caliberNamespace
-    @Namespace private var trendModeNamespace
 
     private func bookMatches(_ id: UUID) -> Bool { BookScope.matches(id, raw: currentBookRaw) }
     private var liveTxns: [Txn] { allTxns.filter { $0.deletedAt == nil && bookMatches($0.bookId) } }
@@ -189,7 +186,7 @@ struct StatsView: View {
             .toolbar(.hidden, for: .navigationBar)
             .sheet(isPresented: $showCustomRangeSheet) {
                 customRangeSheet
-                    .presentationDetents([.height(320)])
+                    .presentationDetents([.height(360)])
             }
         }
         .task(id: snapshotTaskID) {
@@ -276,39 +273,17 @@ struct StatsView: View {
     }
 
     private var scopePicker: some View {
-        HStack(spacing: 2) {
-            ForEach(InsightTimeScope.allCases) { item in
-                let selected = scope == item
-                Button {
-                    guard !selected else { return }
-                    Haptics.selection()
-                    withAnimation(Theme.Motion.resolved(Theme.Motion.springStandard, reduceMotion: reduceMotion)) {
-                        scope = item
-                    }
-                } label: {
-                    Text(item.displayName)
-                        .font(.system(size: 13, weight: selected ? .semibold : .medium))
-                        .foregroundStyle(selected ? Theme.accent : Theme.textSecondary)
-                        .padding(.horizontal, item == .custom ? 11 : 12)
-                        .frame(height: 34)
-                        .background {
-                            if selected {
-                                Capsule()
-                                    .fill(Theme.cardBackground)
-                                    .matchedGeometryEffect(id: "scopePill", in: scopeNamespace)
-                            }
-                        }
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("时间范围：\(item.displayName)")
-                .accessibilityAddTraits(selected ? .isSelected : [])
-            }
-        }
-        .padding(3)
-        .background(Theme.subtleBackground, in: Capsule())
-        .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.5))
+        LedgerSegmentedControl(
+            options: InsightTimeScope.allCases.map { item in
+                LedgerSegmentedOption(
+                    value: item,
+                    title: item.displayName,
+                    accessibilityLabel: "时间范围：\(item.displayName)"
+                )
+            },
+            selection: $scope,
+            onSelect: { _ in Haptics.selection() }
+        )
     }
 
     private var periodNavigation: some View {
@@ -442,49 +417,26 @@ struct StatsView: View {
 
     private func caliberBlock(_ snap: Snapshot) -> some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-            HStack(spacing: Theme.Spacing.m) {
+            ScrollView(.horizontal, showsIndicators: false) {
                 caliberPicker
-                Spacer(minLength: 0)
             }
             caliberHint(snap)
         }
     }
 
-    /// 口径紧凑切换：白底轨道 + `accentSoft` 选中胶囊（accentSoft 与卡片底对比 ≥1.12，其上主题色字 ≥4.6）。
+    /// 口径切换：全局唯一 `LedgerSegmentedControl`（浅灰轨道 + 纸白选中块 + 主题色选中字），横向可滚防大字号挤压。
     private var caliberPicker: some View {
-        HStack(spacing: 2) {
-            ForEach(StatsCaliberVisibility.visibleCaliberOrder(hasAdvanceData: hasAdvanceData), id: \.self) { item in
-                let selected = caliber == item
-                Button {
-                    guard !selected else { return }
-                    Haptics.selection()
-                    withAnimation(Theme.Motion.resolved(Theme.Motion.springStandard, reduceMotion: reduceMotion)) {
-                        caliber = item
-                    }
-                } label: {
-                    Text(item.displayName)
-                        .font(.system(size: 13, weight: selected ? .semibold : .medium))
-                        .foregroundStyle(selected ? Theme.accent : Theme.textSecondary)
-                        .padding(.horizontal, Theme.Spacing.m)
-                        .frame(height: 34)
-                        .background {
-                            if selected {
-                                Capsule()
-                                    .fill(Theme.accentSoft)
-                                    .matchedGeometryEffect(id: "caliberPill", in: caliberNamespace)
-                            }
-                        }
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("统计口径：\(item.displayName)")
-                .accessibilityAddTraits(selected ? .isSelected : [])
-            }
-        }
-        .padding(3)
-        .background(Theme.cardBackground, in: Capsule())
-        .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.5))
+        LedgerSegmentedControl(
+            options: StatsCaliberVisibility.visibleCaliberOrder(hasAdvanceData: hasAdvanceData).map { item in
+                LedgerSegmentedOption(
+                    value: item,
+                    title: item.displayName,
+                    accessibilityLabel: "统计口径：\(item.displayName)"
+                )
+            },
+            selection: $caliber,
+            onSelect: { _ in Haptics.selection() }
+        )
     }
 
     private func caliberHint(_ snap: Snapshot) -> some View {
@@ -518,7 +470,19 @@ struct StatsView: View {
     // MARK: - Hero 摘要
 
     private func summaryCard(_ snap: Snapshot) -> some View {
-        HeroCard {
+        var stripItems = [
+            LedgerMetricItem(
+                title: snap.caliber == .advance ? "报销到账" : "收入",
+                value: Money.format(snap.summary.incomeMinor)
+            ),
+            LedgerMetricItem(title: "净额", value: Money.format(snap.summary.balanceMinor))
+        ]
+        if snap.summary.pendingMinor > 0 {
+            stripItems.append(
+                LedgerMetricItem(title: "待报销", value: Money.format(snap.summary.pendingMinor))
+            )
+        }
+        return HeroCard {
             VStack(alignment: .leading, spacing: Theme.Spacing.s) {
                 HStack {
                     Text(snap.caliber == .advance ? "\(scope.summaryLabel)垫付" : "\(scope.summaryLabel)支出")
@@ -544,39 +508,10 @@ struct StatsView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityLabel(conclusion)
 
-                HStack(spacing: Theme.Spacing.m) {
-                    heroStripMetric(
-                        title: snap.caliber == .advance ? "报销到账" : "收入",
-                        value: Money.format(snap.summary.incomeMinor)
-                    )
-                    LedgerHairline(axis: .vertical, length: 26)
-                    heroStripMetric(title: "净额", value: Money.format(snap.summary.balanceMinor))
-                    if snap.summary.pendingMinor > 0 {
-                        LedgerHairline(axis: .vertical, length: 26)
-                        heroStripMetric(title: "待报销", value: Money.format(snap.summary.pendingMinor))
-                    }
-                }
-                .padding(.horizontal, Theme.Spacing.m)
-                .padding(.vertical, Theme.Spacing.s)
-                .background(Theme.subtleBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
-                .padding(.top, Theme.Spacing.xs)
+                LedgerMetricStrip(items: stripItems)
+                    .padding(.top, Theme.Spacing.xs)
             }
         }
-    }
-
-    private func heroStripMetric(title: String, value: String) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(title)
-                .font(Theme.Fonts.micro)
-                .foregroundStyle(Theme.textSecondary)
-            Text(value)
-                .font(Theme.Fonts.amountM)
-                .monospacedDigit()
-                .foregroundStyle(Color.primary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // MARK: - 趋势柱图 / 日历热力
@@ -615,40 +550,27 @@ struct StatsView: View {
     }
 
     private var trendModeSwitch: some View {
-        HStack(spacing: 2) {
-            ForEach([TrendViewMode.bars, TrendViewMode.calendar], id: \.self) { mode in
-                let selected = trendMode == mode
-                Button {
-                    guard !selected else { return }
-                    Haptics.selection()
-                    withAnimation(Theme.Motion.resolved(Theme.Motion.springStandard, reduceMotion: reduceMotion)) {
-                        trendMode = mode
-                        if mode == .calendar && scope != .month {
-                            scope = .month
-                        }
-                    }
-                } label: {
-                    Text(mode == .bars ? "趋势柱图" : "日历热力")
-                        .font(Theme.Fonts.smallStrong)
-                        .foregroundStyle(selected ? Theme.accent : Theme.textSecondary)
-                        .padding(.horizontal, Theme.Spacing.s)
-                        .frame(height: 32)
-                        .background {
-                            if selected {
-                                Capsule().fill(Theme.cardBackground)
-                                    .matchedGeometryEffect(id: "trendModePill", in: trendModeNamespace)
-                            }
-                        }
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
+        LedgerSegmentedControl(
+            options: [
+                LedgerSegmentedOption(
+                    value: TrendViewMode.bars,
+                    title: "趋势柱图",
+                    accessibilityLabel: "走势：趋势柱图"
+                ),
+                LedgerSegmentedOption(
+                    value: TrendViewMode.calendar,
+                    title: "日历热力",
+                    accessibilityLabel: "走势：日历热力"
+                )
+            ],
+            selection: $trendMode,
+            onSelect: { mode in
+                Haptics.selection()
+                if mode == .calendar && scope != .month {
+                    scope = .month
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(selected ? .isSelected : [])
             }
-        }
-        .padding(2)
-        .background(Theme.subtleBackground, in: Capsule())
-        .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.5))
+        )
     }
 
     @ViewBuilder
@@ -1145,27 +1067,32 @@ struct StatsView: View {
 
     private var customRangeSheet: some View {
         NavigationStack {
-            Form {
-                Section("日期范围") {
-                    DatePicker("开始日期", selection: $customStart, displayedComponents: .date)
-                    DatePicker("结束日期", selection: $customEnd, displayedComponents: .date)
-                }
-            }
-            .navigationTitle("自定义区间")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { showCustomRangeSheet = false }
-                }
-                ToolbarItem(placement: .confirmationAction) {
+            VStack(spacing: 0) {
+                LedgerPushHeader(
+                    "自定义区间",
+                    mode: .sheet,
+                    onLeading: { showCustomRangeSheet = false }
+                ) {
                     Button("确定") {
                         if customEnd < customStart { customEnd = customStart }
                         scope = .custom
                         anchorDate = customStart
                         showCustomRangeSheet = false
                     }
+                    .buttonStyle(.plain)
+                    .ledgerHeaderCapsule(enabled: true)
                 }
+                Form {
+                    Section("日期范围") {
+                        DatePicker("开始日期", selection: $customStart, displayedComponents: .date)
+                        DatePicker("结束日期", selection: $customEnd, displayedComponents: .date)
+                    }
+                }
+                .scrollContentBackground(.hidden)
+                .background(Theme.pageBackground)
             }
+            .background(Theme.pageBackground)
+            .toolbar(.hidden, for: .navigationBar)
         }
     }
 }

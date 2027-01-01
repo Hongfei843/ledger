@@ -100,8 +100,29 @@ struct ClaimListView: View {
     var body: some View {
         let snap = cachedSnapshot ?? makeSnapshot()
         // 本页由「今天」首页或「数据健康」push 进来，不再自包 NavigationStack：
-        // 栈里套栈在真机上会先闪回根页、再点直接闪退；返回按钮由外层导航栈的系统导航栏提供。
-        return List {
+        // 栈里套栈在真机上会先闪回根页、再点直接闪退；返回与报表入口由纸面自绘顶栏提供。
+        return VStack(spacing: 0) {
+            LedgerPushHeader("报销", mode: .push) {
+                HStack(spacing: Theme.Spacing.s) {
+                    NavigationLink {
+                        ClaimReportView()
+                            .hidesLedgerTabBarOnPush()
+                    } label: {
+                        Image(systemName: "doc.text.magnifyingglass")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(Color.primary)
+                            .frame(width: 44, height: 44)
+                            .background(Theme.controlBackground, in: Circle())
+                            .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 0.5))
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(PressableStyle())
+                    .accessibilityLabel("报销报表")
+
+                    LedgerIconButton(systemName: "plus", label: "新建报销单") { createClaim() }
+                }
+            }
+            List {
                 Section {
                     summaryCard(snap)
                         .listRowInsets(EdgeInsets(top: Theme.Spacing.m, leading: 0, bottom: Theme.Spacing.s, trailing: 0))
@@ -147,37 +168,19 @@ struct ClaimListView: View {
             .background(Theme.pageBackground)
             .listSectionSpacing(Theme.Layout.sectionSpacing)
             .ledgerTabBarClearance()
-            .navigationTitle("报销")
-            .navigationBarTitleDisplayMode(.inline)
-            .alert("本月已有报销单", isPresented: $duplicateHint) {
-                Button("好", role: .cancel) {}
-            } message: {
-                Text("草稿单已存在，垫付条目都记在同一单里，无需重复新建。")
-            }
-            .alert("无法新建报销单", isPresented: $createFailed) {
-                Button("好", role: .cancel) {}
-            } message: {
-                Text("当前没有可用账本，请先到 设置 → 账本管理 新建账本。")
-            }
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    NavigationLink {
-                        ClaimReportView()
-                            .hidesLedgerTabBarOnPush()
-                    } label: {
-                        Image(systemName: "doc.text.magnifyingglass")
-                            .toolbarCapsuleLabel()
-                            .accessibilityLabel("报销报表")
-                    }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { createClaim() } label: {
-                        Image(systemName: "plus")
-                            .toolbarCapsuleLabel()
-                            .accessibilityLabel("新建报销单")
-                    }
-                }
-            }
+        }
+        .background(Theme.pageBackground)
+        .toolbar(.hidden, for: .navigationBar)
+        .alert("本月已有报销单", isPresented: $duplicateHint) {
+            Button("好", role: .cancel) {}
+        } message: {
+            Text("草稿单已存在，垫付条目都记在同一单里，无需重复新建。")
+        }
+        .alert("无法新建报销单", isPresented: $createFailed) {
+            Button("好", role: .cancel) {}
+        } message: {
+            Text("当前没有可用账本，请先到 设置 → 账本管理 新建账本。")
+        }
         .task(id: snapshotKey) {
             // 同上：条数不变但金额/状态变了时也要刷新，否则报销页数字不跟手。
             cachedSnapshot = makeSnapshot()

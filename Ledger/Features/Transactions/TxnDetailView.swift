@@ -4,6 +4,7 @@ import SwiftData
 /// 流水详情：金额、账户、日期、备注，退款关系与同类别对比。
 struct TxnDetailView: View {
     let txn: Txn
+    var headerMode: LedgerHeaderMode = .push
 
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
@@ -69,7 +70,15 @@ struct TxnDetailView: View {
     }
 
     var body: some View {
-        List {
+        VStack(spacing: 0) {
+            LedgerPushHeader("记录详情", mode: headerMode) {
+                if txn.canEditInEntrySheet {
+                    Button("编辑") { showEdit = true }
+                        .buttonStyle(.plain)
+                        .ledgerHeaderCapsule()
+                }
+            }
+            List {
             Section {
                 header
             }
@@ -127,20 +136,14 @@ struct TxnDetailView: View {
                     Text("贷款还款与还款计划联动，不能在通用流水页直接修改或删除。")
                 }
             }
-        }
-        .scrollContentBackground(.hidden)
-        .ledgerListMargins()
-        .background(Theme.pageBackground)
-        .ledgerTabBarClearance()
-        .navigationTitle("记录详情")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            if txn.canEditInEntrySheet {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("编辑") { showEdit = true }
-                }
             }
+            .scrollContentBackground(.hidden)
+            .ledgerListMargins()
+            .background(Theme.pageBackground)
+            .ledgerTabBarClearance()
         }
+        .background(Theme.pageBackground)
+        .toolbar(.hidden, for: .navigationBar)
         .fullScreenCover(isPresented: $showEdit) {
             EntrySheet(editingTxn: txn)
         }

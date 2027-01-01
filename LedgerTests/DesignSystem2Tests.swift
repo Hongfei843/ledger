@@ -249,4 +249,98 @@ final class DesignSystem2Tests: XCTestCase {
             }
         }
     }
+
+    func testLilacSkinLegacyRawValueMappingAndAccentHueSeparation() {
+        XCTAssertEqual(ThemeSkin.resolved(rawValue: "slateMist"), .lilacMist)
+        XCTAssertEqual(ThemeSkin.resolved(rawValue: "lilacMist"), .lilacMist)
+        XCTAssertEqual(ThemeSkin.resolved(rawValue: nil), Theme.defaultSkin)
+        XCTAssertEqual(ThemeSkin.resolved(rawValue: "unknown"), Theme.defaultSkin)
+        XCTAssertEqual(ThemeSkin.allCases.count, 4)
+        XCTAssertTrue(ThemeSkin.allCases.contains(.lilacMist))
+        XCTAssertFalse(ThemeSkin.allCases.contains { $0.rawValue == "slateMist" })
+
+        withSkinAndAccent(.lilacMist, accentHex: ThemeSkin.lilacMist.defaultAccentHex) {
+            UserDefaults.standard.set("slateMist", forKey: Theme.skinIDKey)
+            XCTAssertEqual(Theme.skin, .lilacMist, "UserDefaults 里遗留旧皮肤 rawValue 时 Theme.skin 应解析到暮山紫")
+        }
+
+        let lilac = UIColor(hexString: ThemeSkin.lilacMist.defaultAccentHex)
+        let silver = UIColor(hexString: ThemeSkin.silverSky.defaultAccentHex)
+        var lilacHue: CGFloat = 0
+        var lilacSat: CGFloat = 0
+        var lilacBri: CGFloat = 0
+        var lilacAlpha: CGFloat = 0
+        var silverHue: CGFloat = 0
+        var silverSat: CGFloat = 0
+        var silverBri: CGFloat = 0
+        var silverAlpha: CGFloat = 0
+        XCTAssertTrue(lilac.getHue(&lilacHue, saturation: &lilacSat, brightness: &lilacBri, alpha: &lilacAlpha))
+        XCTAssertTrue(silver.getHue(&silverHue, saturation: &silverSat, brightness: &silverBri, alpha: &silverAlpha))
+        XCTAssertGreaterThanOrEqual(abs(lilacHue - silverHue), 0.12, "暮山紫与天空蓝默认强调色色相差应 ≥0.12，一眼分清")
+        XCTAssertGreaterThanOrEqual(silverSat, 0.6, "天空蓝默认强调色饱和度应 ≥0.6，鲜亮不发灰")
+
+        for hex in [ThemeSkin.lilacMist.defaultAccentHex, ThemeSkin.silverSky.defaultAccentHex] {
+            let solid = UIColor(hexString: hex)
+                .adjustedForContrast(against: .white, minimumRatio: 4.6, lighter: false)
+                .darkened(by: 0.02)
+            XCTAssertGreaterThanOrEqual(solid.contrastRatio(against: .white), 4.5, "皮肤默认强调色实心按钮白字对比应 ≥4.5")
+        }
+    }
+
+    func testHeroBorderAndHeroCardPaperBoundaryTokens() {
+        for skin in ThemeSkin.allCases {
+            withSkinAndAccent(skin, accentHex: skin.defaultAccentHex) {
+                for style in [UIUserInterfaceStyle.light, .dark] {
+                    let mode = style == .dark ? "深色" : "浅色"
+                    let context = "\(skin.displayName) \(mode)"
+                    XCTAssertGreaterThanOrEqual(contrast(Theme.heroBorder, Theme.cardBackground, style: style), 1.25, "\(context) heroBorder 与卡片底对比不足 1.25")
+                    XCTAssertGreaterThanOrEqual(contrast(Theme.cardBackground, Theme.pageBackground, style: style), 1.05, "\(context) cardBackground 与 pageBackground 对比不足 1.05")
+                    let palette = skin.palette(dark: style == .dark)
+                    let expected = UIColor(hex: palette.heroBorder)
+                    let actual = resolved(Theme.heroBorder, style: style)
+                    XCTAssertEqual(actual.contrastRatio(against: expected), 1.0, accuracy: 0.001, "\(context) heroBorder 应读取当前皮肤 heroBorder token")
+                }
+            }
+        }
+
+        let source = readSource(checkoutRoot().appendingPathComponent("Ledger/Core/Theme.swift"))
+        XCTAssertTrue(source.contains("Theme.heroBorder"), "Theme.swift 的 HeroCard 必须使用 Theme.heroBorder 细描边")
+        if let heroRange = source.range(of: "struct HeroCard<Content: View>: View") {
+            let tail = String(source[heroRange.lowerBound...])
+            XCTAssertTrue(tail.contains("Theme.cardBackground"), "HeroCard 应使用纸面实底 cardBackground")
+            XCTAssertTrue(tail.contains("Theme.Spacing.l"), "HeroCard 应有 16pt 四边内边距")
+        } else {
+            XCTFail("未找到 HeroCard 定义")
+        }
+    }
+
+    func testSharedSegmentedControlAndMetricStripAndPushHeaderContracts() {
+        let segSource = readSource(checkoutRoot().appendingPathComponent("Ledger/Core/LedgerSegmentedControl.swift"))
+        XCTAssertFalse(segSource.isEmpty)
+        XCTAssertTrue(segSource.contains("subtleBackground"), "分段轨道应使用 subtleBackground")
+        XCTAssertTrue(segSource.contains("cardBackground"), "分段选中块应使用纸面实底 cardBackground")
+        XCTAssertTrue(segSource.contains("matchedGeometryEffect"), "分段选中块应有 matchedGeometryEffect 滑动动画")
+        XCTAssertTrue(segSource.contains("Theme.Motion.resolved"), "分段动画应兼容减少动态效果")
+        XCTAssertTrue(segSource.contains("struct LedgerSegmentedOption<Value: Hashable>: Identifiable"))
+        XCTAssertTrue(segSource.contains("struct LedgerSegmentedControl<Value: Hashable>: View"))
+        XCTAssertFalse(segSource.contains("Haptics."), "分段控件内部不直接震动，统一由调用方在 onSelect 里决定")
+
+        let stripSource = readSource(checkoutRoot().appendingPathComponent("Ledger/Core/LedgerMetricStrip.swift"))
+        XCTAssertFalse(stripSource.isEmpty)
+        XCTAssertTrue(stripSource.contains("Theme.Spacing.s"), "指标带应使用 Theme.Spacing.s 上下内边距")
+        XCTAssertTrue(stripSource.contains("smallStrong"), "指标带标题应使用 smallStrong")
+        XCTAssertTrue(stripSource.contains("struct LedgerMetricStrip: View"))
+        XCTAssertTrue(stripSource.contains("init(leftTitle: String, leftValue: String, rightTitle: String, rightValue: String)"))
+        XCTAssertTrue(stripSource.contains("LedgerHairline(axis: .vertical"))
+
+        let headerSource = readSource(checkoutRoot().appendingPathComponent("Ledger/Core/LedgerPushHeader.swift"))
+        XCTAssertFalse(headerSource.isEmpty)
+        XCTAssertTrue(headerSource.contains("Theme.pageBackground"), "纸面顶栏应用 pageBackground 实底")
+        XCTAssertTrue(headerSource.contains("enum LedgerHeaderMode"))
+        XCTAssertTrue(headerSource.contains("case push"))
+        XCTAssertTrue(headerSource.contains("case sheet"))
+        XCTAssertTrue(headerSource.contains("func ledgerHeaderCapsule(tint: Color = Theme.accent, enabled: Bool = true) -> some View"))
+        XCTAssertTrue(headerSource.contains("width: 44, height: 44"), "纸面顶栏左钮热区应为 44×44")
+        XCTAssertTrue(headerSource.contains("isHeader"))
+    }
 }

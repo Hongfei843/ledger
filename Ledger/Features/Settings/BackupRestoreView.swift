@@ -110,7 +110,9 @@ struct BackupRestoreView: View {
     }()
 
     var body: some View {
-        Form {
+        VStack(spacing: 0) {
+            LedgerPushHeader("备份与恢复", mode: initialFileURL != nil ? .sheet : .push)
+            Form {
             if receivedURL != nil {
                 receivedSection
             }
@@ -134,21 +136,15 @@ struct BackupRestoreView: View {
                 }
             }
         }
-        .scrollContentBackground(.hidden)
-        .background(Theme.pageBackground)
-        .navigationTitle("备份与恢复")
-        .navigationBarTitleDisplayMode(.inline)
-        // 悬浮 Tab 栏是 safeAreaInset，只压缩滚动安全区、不压缩页面本身；
-        // 不给底部留白，最后一段说明就会被栏压住。
-        .contentMargins(.bottom, Theme.Layout.tabBarHeight + 12, for: .scrollContent)
-        .toolbar {
-            if initialFileURL != nil {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("关闭") { dismiss() }
-                }
-            }
+            .scrollContentBackground(.hidden)
+            .background(Theme.pageBackground)
+            // 悬浮 Tab 栏是 safeAreaInset，只压缩滚动安全区、不压缩页面本身；
+            // 不给底部留白，最后一段说明就会被栏压住。
+            .contentMargins(.bottom, Theme.Layout.tabBarHeight + 12, for: .scrollContent)
         }
-        // 不用 SwiftUI 的 .fileImporter：它在部分模态栈里会「弹出来却选不动」，
+        .background(Theme.pageBackground)
+        .toolbar(.hidden, for: .navigationBar)
+        // 不用系统文件导入修饰器：它在部分模态栈里会「弹出来却选不动」，
         // 而且默认按安全作用域给 URL。这里统一走 asCopy 的 UIDocumentPicker。
         .sheet(isPresented: $showImporter) {
             DocumentPicker(allowedTypes: [.item]) { url in

@@ -26,7 +26,9 @@ struct ClaimReportView: View {
     }
 
     var body: some View {
-        List {
+        VStack(spacing: 0) {
+            LedgerPushHeader("报销月报", mode: .push)
+            List {
             Section {
                 HStack {
                     Button { shift(-1) } label: {
@@ -141,12 +143,13 @@ struct ClaimReportView: View {
             } footer: {
                 Text("PDF 是 A4 单页版式，可直接发给领导或存档。")
             }
+            }
+            .scrollContentBackground(.hidden)
+            .background(Theme.pageBackground)
+            .ledgerTabBarClearance()
         }
-        .scrollContentBackground(.hidden)
         .background(Theme.pageBackground)
-        .ledgerTabBarClearance()
-        .navigationTitle("报销月报")
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .navigationBar)
     }
 
     private func shift(_ delta: Int) {

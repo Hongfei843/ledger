@@ -10,10 +10,13 @@ struct CategorySelectionList: View {
     let categories: [Category]
     @Binding var selection: UUID?
     var noneTitle: String = "全部"
+    var headerMode: LedgerHeaderMode = .push
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        List {
+        VStack(spacing: 0) {
+            LedgerPushHeader(title, mode: headerMode)
+            List {
             Section {
                 row(title: noneTitle, isSelected: selection == nil) {
                     Image(systemName: "square.grid.2x2")
@@ -38,12 +41,13 @@ struct CategorySelectionList: View {
                     }
                 }
             }
+            }
+            .listStyle(.insetGrouped)
+            .scrollContentBackground(.hidden)
+            .background(Theme.pageBackground)
         }
-        .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
         .background(Theme.pageBackground)
-        .navigationTitle(title)
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .navigationBar)
     }
 
     private func row<Icon: View>(

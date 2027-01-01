@@ -138,7 +138,9 @@ struct YearOverviewView: View {
     private var busiestMonth: MonthBucket? { snap.busiestMonth }
 
     var body: some View {
-        ScrollView {
+        VStack(spacing: 0) {
+            LedgerPushHeader("年度视角", mode: .push)
+            ScrollView {
             VStack(spacing: Theme.Spacing.l) {
                 yearSwitcher
                 hero
@@ -147,22 +149,22 @@ struct YearOverviewView: View {
             }
             .padding(.horizontal, Theme.Spacing.l)
             .padding(.bottom, Theme.Spacing.xxl)
+            }
+            .background(Theme.pageBackground)
+            .ledgerTabBarClearance()
         }
         .background(Theme.pageBackground)
-        .ledgerTabBarClearance()
+        .toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: Binding(
             get: { reportMonth != nil },
             set: { if $0 == false { reportMonth = nil } }
         )) {
             if let month = reportMonth {
                 NavigationStack {
-                    MonthlyReportView(month: month)
-                        .toolbar { ToolbarItem(placement: .topBarLeading) { Button("关闭") { reportMonth = nil } } }
+                    MonthlyReportView(month: month, headerMode: .sheet)
                 }
             }
         }
-        .navigationTitle("年度视角")
-        .navigationBarTitleDisplayMode(.inline)
         .onChange(of: year) { _, _ in
             pickedMonth = nil
         }

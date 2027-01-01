@@ -128,7 +128,7 @@ final class SmokeUITests: XCTestCase {
         waitForHittable(quickTemplates, timeout: 20, "设置页常用组合入口")
         quickTemplates.tap()
 
-        waitForExist(app.navigationBars["常用组合"], timeout: 20, "常用组合页导航栏")
+        waitForExist(app.staticTexts["常用组合"].firstMatch, timeout: 20, "常用组合页自绘顶栏标题")
         let add = element("quickTemplates.add", in: app)
         waitForHittable(add, timeout: 15, "新建常用组合按钮")
     }
@@ -151,7 +151,7 @@ final class SmokeUITests: XCTestCase {
         waitForHittable(importRow, timeout: 20, "设置页导入账单入口（下滑后）")
         importRow.tap()
 
-        waitForExist(app.navigationBars["导入账单"], timeout: 20, "导入账单页导航栏")
+        waitForExist(app.staticTexts["导入账单"].firstMatch, timeout: 20, "导入账单页自绘顶栏标题")
         let chooseFile = element("import.chooseFile", in: app)
         waitForHittable(chooseFile, timeout: 25, "导入页选择文件按钮")
         XCTAssertTrue(chooseFile.isHittable, "导入页「选择文件」按钮必须真实可点击")

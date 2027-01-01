@@ -8,6 +8,7 @@ struct AccountsView: View {
     @AppStorage(BookScope.key) private var currentBookRaw = ""
     @State private var showAdd = false
     @State private var editingAccount: Account?
+    @State private var showBatchSetup = false
 
     private var activeAccounts: [Account] {
         accounts
@@ -26,95 +27,123 @@ struct AccountsView: View {
     }
 
     var body: some View {
-        List {
-            Section("资产") {
-                let items = activeAccounts.filter { !$0.type.isLiability }
-                if items.isEmpty {
-                    LedgerEmptyRow(text: "还没有账户，点右上角 + 新建第一个账户", symbol: "tray")
-                }
-                ForEach(items, id: \.id) { account in
-                    NavigationLink {
-                        AccountDetailView(account: account)
-                            .hidesLedgerTabBarOnPush()
-                    } label: {
-                        row(account, monthDelta: monthDeltas[account.id] ?? 0)
-                    }
-                    .swipeActions(edge: .trailing) {
-                        Button {
-                            editingAccount = account
-                        } label: {
-                            Text("编辑")
-                        }
-                        .tint(Theme.accent)
-                    }
-                }
+        VStack(spacing: 0) {
+            LedgerPushHeader("管理账户", mode: .push) {
+                LedgerIconButton(systemName: "plus", label: "新建账户") { showAdd = true }
             }
 
-            Section("负债") {
-                let items = activeAccounts.filter { $0.type.isLiability }
-                if items.isEmpty {
-                    LedgerEmptyRow(text: "还没有负债账户，点右上角 + 新建信用卡或贷款", symbol: "creditcard")
-                }
-                ForEach(items, id: \.id) { account in
-                    NavigationLink {
-                        AccountDetailView(account: account)
-                            .hidesLedgerTabBarOnPush()
+            List {
+                Section {
+                    Button {
+                        showBatchSetup = true
                     } label: {
-                        row(account, monthDelta: monthDeltas[account.id] ?? 0)
-                    }
-                    .swipeActions(edge: .trailing) {
-                        Button {
-                            editingAccount = account
-                        } label: {
-                            Text("编辑")
+                        HStack(spacing: Theme.Spacing.m) {
+                            LedgerIconTile(symbol: "waveform.badge.plus", tint: Theme.accent, size: 38)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("批量语音 / 文字建账与校准")
+                                    .font(Theme.Fonts.rowTitleStrong)
+                                    .foregroundStyle(.primary)
+                                Text("一次说多张卡与余额；新建记期初、校准记调整，不虚增收入")
+                                    .font(Theme.Fonts.small)
+                                    .foregroundStyle(Theme.textSecondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            Spacer(minLength: Theme.Spacing.s)
+                            Image(systemName: "chevron.right")
+                                .font(.caption)
+                                .foregroundStyle(Theme.textTertiary)
                         }
-                        .tint(Theme.accent)
+                        .frame(minHeight: 48)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("accounts.batchAdd")
+                }
+
+                Section("资产") {
+                    let items = activeAccounts.filter { !$0.type.isLiability }
+                    if items.isEmpty {
+                        LedgerEmptyRow(text: "还没有账户，点右上角 + 新建第一个账户", symbol: "tray")
+                    }
+                    ForEach(items, id: \.id) { account in
+                        NavigationLink {
+                            AccountDetailView(account: account)
+                                .hidesLedgerTabBarOnPush()
+                        } label: {
+                            row(account, monthDelta: monthDeltas[account.id] ?? 0)
+                        }
+                        .swipeActions(edge: .trailing) {
+                            Button {
+                                editingAccount = account
+                            } label: {
+                                Text("编辑")
+                            }
+                            .tint(Theme.accent)
+                        }
                     }
                 }
-            }
 
-            if !archivedAccounts.isEmpty {
-                Section("已归档") {
-                    ForEach(archivedAccounts, id: \.id) { account in
-                        Button {
-                            editingAccount = account
+                Section("负债") {
+                    let items = activeAccounts.filter { $0.type.isLiability }
+                    if items.isEmpty {
+                        LedgerEmptyRow(text: "还没有负债账户，点右上角 + 新建信用卡或贷款", symbol: "creditcard")
+                    }
+                    ForEach(items, id: \.id) { account in
+                        NavigationLink {
+                            AccountDetailView(account: account)
+                                .hidesLedgerTabBarOnPush()
                         } label: {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(account.displayName).foregroundStyle(.primary)
-                                    Text("已隐藏 · 点此可恢复")
-                                        .font(.caption2)
-                                        .foregroundStyle(Theme.textSecondary)
+                            row(account, monthDelta: monthDeltas[account.id] ?? 0)
+                        }
+                        .swipeActions(edge: .trailing) {
+                            Button {
+                                editingAccount = account
+                            } label: {
+                                Text("编辑")
+                            }
+                            .tint(Theme.accent)
+                        }
+                    }
+                }
+
+                if !archivedAccounts.isEmpty {
+                    Section("已归档") {
+                        ForEach(archivedAccounts, id: \.id) { account in
+                            Button {
+                                editingAccount = account
+                            } label: {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(account.displayName).foregroundStyle(.primary)
+                                        Text("已隐藏 · 点此可恢复")
+                                            .font(.caption2)
+                                            .foregroundStyle(Theme.textSecondary)
+                                    }
+                                    Spacer()
+                                    Image(systemName: "arrow.uturn.backward")
+                                        .foregroundStyle(Theme.accent)
                                 }
-                                Spacer()
-                                Image(systemName: "arrow.uturn.backward")
-                                    .foregroundStyle(Theme.accent)
                             }
                         }
                     }
                 }
             }
+            .listStyle(.insetGrouped)
+            .ledgerListMargins()
+            .scrollContentBackground(.hidden)
+            .background(Theme.pageBackground)
+            .ledgerTabBarClearance()
         }
-        .listStyle(.insetGrouped)
-        .ledgerListMargins()
-        .scrollContentBackground(.hidden)
         .background(Theme.pageBackground)
-        .ledgerTabBarClearance()
-        .navigationTitle("管理账户")
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    showAdd = true
-                } label: {
-                    Image(systemName: "plus").toolbarCapsuleLabel()
-                }
-            }
-        }
+        .toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: $showAdd) {
             AccountEditView(account: nil)
         }
         .sheet(item: $editingAccount) { account in
             AccountEditView(account: account)
+        }
+        .sheet(isPresented: $showBatchSetup) {
+            AccountBatchSetupSheet()
         }
     }
 

@@ -14,8 +14,8 @@ struct OnboardingView: View {
     @State private var selectedPresets: Set<String> = ["现金", "储蓄卡", "信用卡"]
     @State private var billDay = 5
     @State private var dueDay = 25
-    @State private var didCreate = false
     @State private var showAddAccount = false
+    @State private var showBatchSheet = false
     @State private var balanceInputs: [UUID: String] = [:]
 
     private struct Preset: Identifiable {
@@ -42,7 +42,19 @@ struct OnboardingView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                ProgressView(value: Double(step + 1), total: 3)
+                LedgerPushHeader(
+                    "开始使用",
+                    mode: .sheet,
+                    closeIdentifier: "onboarding.close",
+                    onLeading: { finishOnboarding() }
+                ) {
+                    Button("跳过") { finishOnboarding() }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("跳过")
+                        .ledgerHeaderCapsule(tint: Theme.textSecondary)
+                }
+
+                ProgressView(value: Double(step + 1), total: 4)
                     .padding(.horizontal, Theme.Spacing.xl)
                     .padding(.top, Theme.Spacing.s)
 
@@ -51,6 +63,7 @@ struct OnboardingView: View {
                         switch step {
                         case 0: welcome
                         case 1: accountPicker
+                        case 2: batchAccountStep
                         default: accountSetupWithCredit
                         }
                     }
@@ -60,16 +73,12 @@ struct OnboardingView: View {
                 bottomBar
             }
             .background(Theme.pageBackground)
-            .navigationTitle("开始使用")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("跳过") { finishOnboarding() }
-                        .foregroundStyle(Theme.textSecondary)
-                }
-            }
+            .toolbar(.hidden, for: .navigationBar)
             .sheet(isPresented: $showAddAccount) {
                 AccountEditView(account: nil)
+            }
+            .sheet(isPresented: $showBatchSheet) {
+                AccountBatchSetupSheet()
             }
         }
     }
@@ -90,8 +99,9 @@ struct OnboardingView: View {
 
             VStack(alignment: .leading, spacing: Theme.Spacing.m) {
                 bullet("1", "选几个常用账户")
-                bullet("2", "补上当前余额")
-                bullet("3", "信用卡账单日可按需设置或跳过")
+                bullet("2", "可选：语音或文字批量建账")
+                bullet("3", "核对当前余额与信用卡周期")
+                bullet("4", "每一步都可以跳过或稍后再设")
             }
             .padding(Theme.Spacing.l)
             .cardStyle(radius: 20)
@@ -114,6 +124,83 @@ struct OnboardingView: View {
                 ForEach(presets) { preset in
                     presetCell(preset)
                 }
+            }
+        }
+    }
+
+    /// 可选第 3 屏：批量语音/文字建账与校准入口；可直接跳过，也可稍后在「管理账户」里再进。
+    private var batchAccountStep: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.l) {
+            HStack(spacing: Theme.Spacing.s) {
+                Text("可选步骤")
+                    .font(Theme.Fonts.smallStrong)
+                    .foregroundStyle(Theme.accent)
+                    .padding(.horizontal, Theme.Spacing.s)
+                    .padding(.vertical, 4)
+                    .background(
+                        Theme.accentSoft,
+                        in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                    )
+            }
+            Text("一次说清多张卡与余额")
+                .font(.title3.weight(.semibold))
+            Text("适合同时设置多张银行卡、微信/支付宝钱包或花呗欠款；这一步可跳过，之后也能在「管理账户」里随时批量设置。")
+                .font(Theme.Fonts.small)
+                .foregroundStyle(Theme.textSecondary)
+                .lineSpacing(3)
+                .fixedSize(horizontal: false, vertical: true)
+
+            VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+                batchTipRow("新建记期初不算收入", detail: "说「XX卡余额三万二」直接建账户并写期初，不会虚增一笔工资收入。")
+                batchTipRow("校准只写差额调整", detail: "给已有账户对齐余额时只记差额「余额调整」，不计消费也不计收入。")
+                batchTipRow("欠款记负债、端侧识别", detail: "花呗或信用卡欠款按负余额记录；语音只用设备端识别，录音不上传不保存。")
+            }
+            .padding(Theme.Spacing.l)
+            .cardStyle(radius: Theme.Radius.card)
+
+            Button {
+                Haptics.tap()
+                showBatchSheet = true
+            } label: {
+                Label("语音 / 文字批量设置账户", systemImage: "waveform.badge.plus")
+                    .font(Theme.Fonts.cardTitle)
+                    .foregroundStyle(Theme.accent)
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: 52)
+                    .background(
+                        Theme.accentSoft,
+                        in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+                            .strokeBorder(Theme.accent.opacity(0.35), lineWidth: 0.5)
+                    )
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("onboarding.batchSetup")
+
+            Text(setupAccounts.isEmpty
+                 ? "也可以什么都不点，直接点下方「下一步」跳过此步。"
+                 : "当前已有 \(setupAccounts.count) 个普通账户，下一步可逐个核对余额与信用卡周期。")
+                .font(Theme.Fonts.small)
+                .foregroundStyle(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func batchTipRow(_ title: String, detail: String) -> some View {
+        HStack(alignment: .top, spacing: Theme.Spacing.s) {
+            Image(systemName: "checkmark.circle.fill")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Theme.accent)
+                .frame(width: 22, height: 22)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(Theme.Fonts.bodyStrong)
+                Text(detail)
+                    .font(Theme.Fonts.small)
+                    .foregroundStyle(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -164,7 +251,7 @@ struct OnboardingView: View {
 
     private var setupAccounts: [Account] {
         accounts
-            .filter { $0.deletedAt == nil && !$0.isArchived }
+            .filter { $0.deletedAt == nil && !$0.isArchived && !$0.isSystem }
             .sorted { $0.sortOrder < $1.sortOrder }
     }
 
@@ -203,13 +290,16 @@ struct OnboardingView: View {
             guard let text = balanceInputs[account.id], let input = Money.parse(text) else { continue }
             let signed = BalanceService.signedBalance(fromActualInput: input, accountType: account.type)
             account.openingBalanceMinor = signed
-            account.cachedBalanceMinor = signed
             account.updatedAt = Date()
+        }
+        // 缓存余额按全量流水重算；读流水失败时宁可保留原缓存，也不拿空数组清掉余额（D19/H11）。
+        if let allTxns = BalanceService.fetchAllTransactions(context) {
+            BalanceService.refreshAll(accounts: setupAccounts, transactions: allTxns)
         }
         PersistenceGuard.save(context, "初始化引导数据")
     }
 
-    /// 第 3 屏合并「补余额 + 信用卡账单周期」：总步数控制在 3 屏内，信用卡周期可跳过。
+    /// 第 4 屏合并「补余额 + 信用卡账单周期」：可在前一步批量建账后在此微调期初，信用卡周期可跳过。
     private var accountSetupWithCredit: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.l) {
             accountSetup
@@ -284,7 +374,7 @@ struct OnboardingView: View {
             Button {
                 advance()
             } label: {
-                Text(step == 2 ? "开始记账" : "下一步")
+                Text(step == 3 ? "开始记账" : "下一步")
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
@@ -299,7 +389,7 @@ struct OnboardingView: View {
             step += 1
             return
         }
-        if step == 2 {
+        if step == 3 {
             finishOnboarding()
             return
         }
@@ -307,11 +397,10 @@ struct OnboardingView: View {
     }
 
     private func createAccounts() {
-        guard !didCreate else { return }
-        didCreate = true
-        guard let bookId = books.first?.id else { return }
+        guard let bookId = (books.first(where: { $0.isDefault }) ?? books.first)?.id else { return }
 
-        let existingNames = Set(accounts.filter { $0.deletedAt == nil }.map { $0.name })
+        // 每次按当前勾选补齐：已存在名字不重复建，上一步改勾选后再下一步也能补建新增勾选。
+        var existingNames = Set(accounts.filter { $0.deletedAt == nil && $0.bookId == bookId }.map { $0.name })
         var order = accounts.count
 
         for preset in presets where selectedPresets.contains(preset.id) && !existingNames.contains(preset.name) {
@@ -324,6 +413,7 @@ struct OnboardingView: View {
             )
             account.bankId = preset.bankId
             context.insert(account)
+            existingNames.insert(preset.name)
             order += 1
         }
         PersistenceGuard.save(context, "初始化引导数据")

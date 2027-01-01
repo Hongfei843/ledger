@@ -105,7 +105,9 @@ struct CategoryTxnListView: View {
     }
 
     var body: some View {
-        ScrollView {
+        VStack(spacing: 0) {
+            LedgerPushHeader(title, mode: .push)
+            ScrollView {
             VStack(spacing: Theme.Spacing.l) {
                 summaryCard
 
@@ -122,11 +124,12 @@ struct CategoryTxnListView: View {
             .padding(.horizontal, Theme.Spacing.l)
             .padding(.top, Theme.Spacing.s)
             .padding(.bottom, Theme.Spacing.l)
+            }
+            .background(Theme.pageBackground)
+            .ledgerTabBarClearance()
         }
         .background(Theme.pageBackground)
-        .ledgerTabBarClearance()
-        .navigationTitle(title)
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .navigationBar)
     }
 
     private var summaryCard: some View {

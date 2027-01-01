@@ -24,7 +24,9 @@ struct TrashView: View {
     }
 
     var body: some View {
-        ScrollView {
+        VStack(spacing: 0) {
+            LedgerPushHeader("回收站", mode: .push)
+            ScrollView {
             VStack(alignment: .leading, spacing: Theme.Spacing.m) {
                 HStack(spacing: 8) {
                     Image(systemName: "clock.arrow.circlepath")
@@ -79,11 +81,12 @@ struct TrashView: View {
             .padding(.horizontal, Theme.Spacing.l)
             .padding(.top, Theme.Spacing.s)
             .padding(.bottom, Theme.Spacing.xxl)
+            }
+            .background(Theme.pageBackground)
+            .contentMargins(.bottom, Theme.Layout.tabBarClearance, for: .scrollContent)
         }
         .background(Theme.pageBackground)
-        .navigationTitle("回收站")
-        .navigationBarTitleDisplayMode(.inline)
-        .contentMargins(.bottom, Theme.Layout.tabBarClearance, for: .scrollContent)
+        .toolbar(.hidden, for: .navigationBar)
         .alert("清空回收站？", isPresented: $showEmptyConfirm) {
             Button("取消", role: .cancel) {}
             Button("清空", role: .destructive) { emptyTrash() }

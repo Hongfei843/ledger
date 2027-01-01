@@ -38,7 +38,9 @@ struct BillCompareView: View {
     }
 
     var body: some View {
-        Form {
+        VStack(spacing: 0) {
+            LedgerPushHeader("账单比对", mode: .push)
+            Form {
             Section {
                 Button {
                     showPicker = true
@@ -196,12 +198,13 @@ struct BillCompareView: View {
                     }
                 }
             }
+            }
+            .scrollContentBackground(.hidden)
+            .background(Theme.pageBackground)
+            .contentMargins(.bottom, Theme.Layout.tabBarHeight + 12, for: .scrollContent)
         }
-        .scrollContentBackground(.hidden)
         .background(Theme.pageBackground)
-        .navigationTitle("账单比对")
-        .navigationBarTitleDisplayMode(.inline)
-        .contentMargins(.bottom, Theme.Layout.tabBarHeight + 12, for: .scrollContent)
+        .toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: $showPicker) {
             DocumentPicker(allowedTypes: [.item]) { url in
                 showPicker = false

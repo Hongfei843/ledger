@@ -12,7 +12,8 @@ struct NetWorthPoint: Identifiable, Equatable {
 }
 
 /// 净资产历史：按月末重算每个账户余额，纯本地、可单测。
-/// 口径与 `BalanceService.netWorth` 保持一致：排除贷款账户、归档账户、不计入净资产的账户。
+/// 口径与 `BalanceService.totals`（严格资产负债表口径 B）一致：
+/// 所有未删除、未归档且计入净资产的账户（含贷款与借入借出往来账户）都按带符号余额参与。
 enum NetWorthHistory {
     static func monthly(
         months: Int,
@@ -23,8 +24,6 @@ enum NetWorthHistory {
         guard months > 0 else { return [] }
         let calendar = AppCalendar.gregorian
         let liveTxns = transactions.filter { $0.deletedAt == nil }
-        // 与 BalanceService.totals 一致：贷款账户不进净资产，还本金的转账对净资产中性。
-        let loanAccountIds = Set(accounts.filter { $0.type == .loan }.map { $0.id })
         let currentMonthStart = AppCalendar.startOfMonth(endingAt)
         var points: [NetWorthPoint] = []
 
@@ -45,9 +44,8 @@ enum NetWorthHistory {
 
             for account in accounts where account.deletedAt == nil
                 && !account.isArchived
-                && account.includeInNetWorth
-                && account.type != .loan {
-                let balance = balance(of: account, transactions: liveTxns, before: cutoff, loanAccountIds: loanAccountIds)
+                && account.includeInNetWorth {
+                let balance = balance(of: account, transactions: liveTxns, before: cutoff)
                 if balance >= 0 {
                     assets += balance
                 } else {
@@ -71,14 +69,12 @@ enum NetWorthHistory {
     private static func balance(
         of account: Account,
         transactions: [Txn],
-        before cutoff: Date,
-        loanAccountIds: Set<UUID> = []
+        before cutoff: Date
     ) -> Int64 {
         var balance = account.openingBalanceMinor
         for txn in transactions where txn.occurredAt < cutoff {
             switch txn.type {
             case .transfer:
-                if let target = txn.counterAccountId, loanAccountIds.contains(target), txn.accountId == account.id { continue }
                 if txn.accountId == account.id { balance -= txn.amountMinor }
                 if txn.counterAccountId == account.id { balance += txn.amountMinor }
             case .expense:

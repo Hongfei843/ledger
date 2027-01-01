@@ -81,7 +81,7 @@ struct AssetsHomeView: View {
                 openingBalanceMinor: account.openingBalanceMinor
             )
         }
-        let netWorth = BalanceService.totals(accounts: accounts, transactions: allTxns, bookId: BookScope.currentId)
+        let netWorth = BalanceService.totals(accounts: scopedAccounts, transactions: txns, bookId: nil)
         let portfolioValue = InvestmentService.portfolio(accounts: scopedAccounts, txns: txns)
 
         var credit: Int64 = 0
@@ -94,7 +94,7 @@ struct AssetsHomeView: View {
         let outstanding = loans
             .filter { $0.deletedAt == nil && $0.status == .active && bookMatches($0.bookId) }
             .reduce(Int64(0)) { $0 + $1.outstandingPrincipalMinor }
-        let debt = DebtService.summary(liveDebts)
+        let debt = DebtLedger.summary(debts: liveDebts, accounts: accounts, transactions: allTxns)
         return Totals(
             balances: map,
             netWorth: netWorth,
@@ -230,7 +230,7 @@ struct AssetsHomeView: View {
                 }
 
                 if loanOutstandingMinor > 0 {
-                    Label("贷款按计划单列 \(Money.format(loanOutstandingMinor))，不重复计入", systemImage: "info.circle")
+                    Label("贷款未还本金已计入总负债，还本付息同步减少账户余额与负债", systemImage: "info.circle")
                         .font(Theme.Fonts.small)
                         .foregroundStyle(Theme.textSecondary)
                 }
@@ -433,6 +433,11 @@ struct AssetsHomeView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+
+            Text("借出应收计入总资产，借入应付计入总负债；收回/归还同步增减资金账户，不重复计收支。")
+                .font(Theme.Fonts.small)
+                .foregroundStyle(Theme.textSecondary)
+                .padding(.top, 2)
         }
         .cardStyle(padding: Theme.Spacing.m)
     }

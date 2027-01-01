@@ -1,7 +1,7 @@
 import XCTest
 @testable import Ledger
 
-/// 月份胶片拨盘物理数学、Hero 横滑、底栏相邻/跨页切换规则与 2.0 版本号防倒退规则单测。
+/// 月份胶片拨盘物理数学、Hero 横滑、底栏统一胶囊滑动/根层横滑禁用规则与 2.0 版本号防倒退规则单测。
 final class MonthReelAndTabPlanTests: XCTestCase {
     private let calendar = AppCalendar.gregorian
 
@@ -95,32 +95,95 @@ final class MonthReelAndTabPlanTests: XCTestCase {
 
     // MARK: - TabTransitionPlan 底栏规则
 
-    func testTabAdjacencyAndPillSlideVsCrossPageJump() {
+    func testTabPhysicalAdjacencyAndUnifiedPillAnimation() {
+        // 物理相邻语义保留：今天↔洞察（槽 0↔1）、资产↔设置（槽 3↔4）
         XCTAssertTrue(TabTransitionPlan.isAdjacent(.today, .insights))
+        XCTAssertTrue(TabTransitionPlan.isAdjacent(.insights, .today))
         XCTAssertTrue(TabTransitionPlan.isAdjacent(.assets, .settings))
+        XCTAssertTrue(TabTransitionPlan.isAdjacent(.settings, .assets))
         XCTAssertFalse(TabTransitionPlan.isAdjacent(.today, .settings))
-        XCTAssertFalse(TabTransitionPlan.isAdjacent(.insights, .assets), "洞察与资产隔着中央记一笔动作槽，不横扫")
+        XCTAssertFalse(TabTransitionPlan.isAdjacent(.insights, .assets), "物理相邻仍指胶囊槽位紧邻（隔中央键不物理相邻）")
+        XCTAssertFalse(TabTransitionPlan.isAdjacent(.today, .today))
 
-        XCTAssertTrue(TabTransitionPlan.animatesPill(from: .today, to: .insights, reduceMotion: false))
-        XCTAssertFalse(TabTransitionPlan.animatesPill(from: .today, to: .insights, reduceMotion: true))
-        XCTAssertFalse(TabTransitionPlan.animatesPill(from: .today, to: .settings, reduceMotion: false), "跨多页胶囊瞬移不横扫中间页")
-        XCTAssertFalse(TabTransitionPlan.animatesPill(from: .today, to: .today, reduceMotion: false))
+        // 胶囊动画不再局限于物理相邻：所有 12 个有序不同 Tab 对均滑动，reduceMotion 全部不滑，同 Tab 不滑
+        var crossPairsChecked = 0
+        for from in LedgerTab.allCases {
+            for to in LedgerTab.allCases {
+                if from == to {
+                    XCTAssertFalse(TabTransitionPlan.animatesPill(from: from, to: to, reduceMotion: false), "同一 Tab 不播放胶囊滑动")
+                    XCTAssertFalse(TabTransitionPlan.animatesPill(from: from, to: to, reduceMotion: true))
+                } else {
+                    crossPairsChecked += 1
+                    XCTAssertTrue(TabTransitionPlan.animatesPill(from: from, to: to, reduceMotion: false), "\(from) → \(to) 胶囊必须滑动")
+                    XCTAssertFalse(TabTransitionPlan.animatesPill(from: from, to: to, reduceMotion: true), "reduceMotion 下 \(from) → \(to) 必须关闭动画")
+                }
+            }
+        }
+        XCTAssertEqual(crossPairsChecked, 12)
+        XCTAssertTrue(TabTransitionPlan.animatesPill(from: .insights, to: .assets, reduceMotion: false), "洞察↔资产跨中央键也滑动")
+        XCTAssertTrue(TabTransitionPlan.animatesPill(from: .today, to: .settings, reduceMotion: false), "今天↔设置跨中央键也滑动")
     }
 
-    func testSwipeTabsGuardBlocksOnPushOrSheetOrChildHorizontal() {
-        XCTAssertTrue(TabTransitionPlan.canSwipeTabs(detailOpen: false, sheetOpen: false, childHorizontalDragActive: false))
-        XCTAssertFalse(TabTransitionPlan.canSwipeTabs(detailOpen: true, sheetOpen: false, childHorizontalDragActive: false), "有 push 详情页打开时禁止切页手势")
-        XCTAssertFalse(TabTransitionPlan.canSwipeTabs(detailOpen: false, sheetOpen: true, childHorizontalDragActive: false))
-        XCTAssertFalse(TabTransitionPlan.canSwipeTabs(detailOpen: false, sheetOpen: false, childHorizontalDragActive: true), "Hero/胶片横滑时不得同时切 Tab")
+    func testRootSwipeTabsAlwaysDisabledRegardlessOfGuards() {
+        // 3 个布尔参数的全部 8 组真值组合 + 额外全 false 复核（≥9 组断言）恒为 false
+        var combinationsChecked = 0
+        for detailOpen in [false, true] {
+            for sheetOpen in [false, true] {
+                for childHorizontalDragActive in [false, true] {
+                    combinationsChecked += 1
+                    XCTAssertFalse(
+                        TabTransitionPlan.canSwipeTabs(
+                            detailOpen: detailOpen,
+                            sheetOpen: sheetOpen,
+                            childHorizontalDragActive: childHorizontalDragActive
+                        ),
+                        "根层横滑切 Tab 已移除，任意参数组合都必须返回 false"
+                    )
+                }
+            }
+        }
+        XCTAssertFalse(TabTransitionPlan.canSwipeTabs(detailOpen: false, sheetOpen: false, childHorizontalDragActive: false))
+        XCTAssertEqual(combinationsChecked, 8)
     }
 
-    func testTabTargetOnSwipeFollowsContentPagesSkippingCenterAction() {
-        XCTAssertEqual(TabTransitionPlan.targetTabOnSwipe(current: .today, translationX: -100, velocityX: 0), .insights)
-        XCTAssertEqual(TabTransitionPlan.targetTabOnSwipe(current: .insights, translationX: -100, velocityX: 0), .assets, "左滑内容页顺序跳过中央动作槽")
-        XCTAssertEqual(TabTransitionPlan.targetTabOnSwipe(current: .settings, translationX: 120, velocityX: 0), .assets)
-        XCTAssertNil(TabTransitionPlan.targetTabOnSwipe(current: .settings, translationX: -200, velocityX: 0), "最右一页再左滑不循环")
-        XCTAssertNil(TabTransitionPlan.targetTabOnSwipe(current: .today, translationX: 200, velocityX: 0), "最左一页再右滑不循环")
-        XCTAssertNil(TabTransitionPlan.targetTabOnSwipe(current: .today, translationX: -10, velocityX: 0), "位移不足阈值不切页")
+    func testTargetTabOnSwipeAlwaysReturnsNil() {
+        let translations: [Double] = [-200, -120, -100, -48, -10, 0, 10, 48, 100, 120, 200]
+        let velocities: [Double] = [-1000, -300, 0, 300, 1000]
+        for current in LedgerTab.allCases {
+            for translationX in translations {
+                for velocityX in velocities {
+                    XCTAssertNil(
+                        TabTransitionPlan.targetTabOnSwipe(current: current, translationX: translationX, velocityX: velocityX),
+                        "根层横滑禁用后 targetTabOnSwipe 对任意输入必须恒返回 nil"
+                    )
+                }
+            }
+        }
+        XCTAssertNil(TabTransitionPlan.targetTabOnSwipe(current: .today, translationX: -200, velocityX: 0))
+        XCTAssertNil(TabTransitionPlan.targetTabOnSwipe(current: .insights, translationX: -100, velocityX: 0))
+        XCTAssertNil(TabTransitionPlan.targetTabOnSwipe(current: .settings, translationX: 120, velocityX: 0))
+    }
+
+    func testContentIndexAndPageDirection() {
+        XCTAssertEqual(TabTransitionPlan.contentOrder, [.today, .insights, .assets, .settings])
+        XCTAssertEqual(TabTransitionPlan.contentIndex(of: .today), 0)
+        XCTAssertEqual(TabTransitionPlan.contentIndex(of: .insights), 1)
+        XCTAssertEqual(TabTransitionPlan.contentIndex(of: .assets), 2)
+        XCTAssertEqual(TabTransitionPlan.contentIndex(of: .settings), 3)
+
+        XCTAssertEqual(TabTransitionPlan.pageDirection(from: .today, to: .settings), 1)
+        XCTAssertEqual(TabTransitionPlan.pageDirection(from: .settings, to: .today), -1)
+        XCTAssertEqual(TabTransitionPlan.pageDirection(from: .insights, to: .assets), 1)
+        XCTAssertEqual(TabTransitionPlan.pageDirection(from: .assets, to: .insights), -1)
+        XCTAssertEqual(TabTransitionPlan.pageDirection(from: .today, to: .today), 0)
+
+        for from in LedgerTab.allCases {
+            for to in LedgerTab.allCases {
+                let delta = TabTransitionPlan.contentIndex(of: to) - TabTransitionPlan.contentIndex(of: from)
+                let expected: CGFloat = delta > 0 ? 1 : (delta < 0 ? -1 : 0)
+                XCTAssertEqual(TabTransitionPlan.pageDirection(from: from, to: to), expected)
+            }
+        }
     }
 
     // MARK: - 2.0 版本号与构建号防倒退（M0 / S-4）

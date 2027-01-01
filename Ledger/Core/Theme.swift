@@ -7,7 +7,7 @@ enum ThemeSkin: String, CaseIterable, Identifiable, Hashable {
     case pinePaper
     case silverSky
     case warmLatte
-    case slateMist
+    case lilacMist
 
     var id: String { rawValue }
 
@@ -16,7 +16,7 @@ enum ThemeSkin: String, CaseIterable, Identifiable, Hashable {
         case .pinePaper: return "松墨绿 · 清透浅纸"
         case .silverSky: return "天空蓝 · 冷银细线"
         case .warmLatte: return "暖咖 · 奶油纸"
-        case .slateMist: return "青灰 · 静谧雾蓝"
+        case .lilacMist: return "暮山紫 · 柔紫藤纸"
         }
     }
 
@@ -25,31 +25,37 @@ enum ThemeSkin: String, CaseIterable, Identifiable, Hashable {
         case .pinePaper: return "浅青纸底配松墨绿，干净清透"
         case .silverSky: return "冷银细线与天空蓝，理性克制"
         case .warmLatte: return "奶油暖纸配摩卡棕，柔和耐读"
-        case .slateMist: return "静谧蓝灰纸面，清爽沉静"
+        case .lilacMist: return "柔紫藤花纸底，和天蓝一眼分清"
         }
     }
 
     var defaultAccentHex: String {
         switch self {
         case .pinePaper: return "2F4A40"
-        case .silverSky: return "3D74B8"
+        case .silverSky: return "1478D4"
         case .warmLatte: return "7A5C3E"
-        case .slateMist: return "3E5F8A"
+        case .lilacMist: return "6D4C9C"
         }
     }
 
     var heroWeight: Font.Weight {
         switch self {
-        case .pinePaper, .slateMist: return .semibold
+        case .pinePaper, .lilacMist: return .semibold
         case .silverSky, .warmLatte: return .medium
         }
     }
 
     var numberDesign: Font.Design {
         switch self {
-        case .silverSky, .slateMist: return .rounded
+        case .silverSky, .lilacMist: return .rounded
         case .pinePaper, .warmLatte: return .default
         }
+    }
+
+    /// 兼容旧版本地存储：历史 `slateMist` 统一映射到 `lilacMist`，未知或空值回落默认皮肤。
+    static func resolved(rawValue: String?) -> ThemeSkin {
+        if rawValue == "slateMist" { return .lilacMist }
+        return ThemeSkin(rawValue: rawValue ?? "") ?? .pinePaper
     }
 
     struct Palette {
@@ -63,31 +69,32 @@ enum ThemeSkin: String, CaseIterable, Identifiable, Hashable {
         let control: UInt32
         let textSecondary: UInt32
         let textTertiary: UInt32
+        let heroBorder: UInt32
     }
 
     var lightPalette: Palette {
         switch self {
         case .pinePaper:
-            return Palette(page: 0xF3F5F4, card: 0xFFFFFF, subtle: 0xE5EBE7, tab: 0xFAFBFA, hero: 0xE9F0EB, hairline: 0xDCE4DE, borderStrong: 0xC4CFC8, control: 0xFFFFFF, textSecondary: 0x4F5B54, textTertiary: 0x56625B)
+            return Palette(page: 0xF3F5F4, card: 0xFFFFFF, subtle: 0xE5EBE7, tab: 0xFAFBFA, hero: 0xE9F0EB, hairline: 0xDCE4DE, borderStrong: 0xC4CFC8, control: 0xFFFFFF, textSecondary: 0x4F5B54, textTertiary: 0x56625B, heroBorder: 0xBCC9C0)
         case .silverSky:
-            return Palette(page: 0xF2F3F5, card: 0xFFFFFF, subtle: 0xE4E8EF, tab: 0xFAFBFD, hero: 0xE7EEF7, hairline: 0xDFE4EC, borderStrong: 0xC6CEDA, control: 0xFFFFFF, textSecondary: 0x50555E, textTertiary: 0x585D66)
+            return Palette(page: 0xF1F5FA, card: 0xFFFFFF, subtle: 0xE1EBF7, tab: 0xFAFBFD, hero: 0xE4F0FD, hairline: 0xD8E3F0, borderStrong: 0xC2D0E2, control: 0xFFFFFF, textSecondary: 0x50555E, textTertiary: 0x585D66, heroBorder: 0xBCCBDD)
         case .warmLatte:
-            return Palette(page: 0xF5F1EA, card: 0xFFFDF9, subtle: 0xE8DFD2, tab: 0xFBF8F2, hero: 0xEFE5D6, hairline: 0xE2D8CA, borderStrong: 0xCBBFAE, control: 0xFFFDF9, textSecondary: 0x5B5145, textTertiary: 0x62574B)
-        case .slateMist:
-            return Palette(page: 0xF1F4F8, card: 0xFFFFFF, subtle: 0xE2E8F2, tab: 0xFAFBFD, hero: 0xE7EFFA, hairline: 0xDAE2EE, borderStrong: 0xC2CEE0, control: 0xFFFFFF, textSecondary: 0x4C5768, textTertiary: 0x545F70)
+            return Palette(page: 0xF5F1EA, card: 0xFFFDF9, subtle: 0xE8DFD2, tab: 0xFBF8F2, hero: 0xEFE5D6, hairline: 0xE2D8CA, borderStrong: 0xCBBFAE, control: 0xFFFDF9, textSecondary: 0x5B5145, textTertiary: 0x62574B, heroBorder: 0xCFC0AC)
+        case .lilacMist:
+            return Palette(page: 0xF6F3FA, card: 0xFFFFFF, subtle: 0xEAE3F5, tab: 0xFBF9FD, hero: 0xEFE8FA, hairline: 0xE2DAF0, borderStrong: 0xC8BCE0, control: 0xFFFFFF, textSecondary: 0x554D63, textTertiary: 0x5F576D, heroBorder: 0xC6B8DE)
         }
     }
 
     var darkPalette: Palette {
         switch self {
         case .pinePaper:
-            return Palette(page: 0x131715, card: 0x1C221F, subtle: 0x28302C, tab: 0x181D1B, hero: 0x232C27, hairline: 0x2E3833, borderStrong: 0x414E47, control: 0x1C221F, textSecondary: 0xB6C0BA, textTertiary: 0xA6B1AA)
+            return Palette(page: 0x131715, card: 0x1C221F, subtle: 0x28302C, tab: 0x181D1B, hero: 0x232C27, hairline: 0x2E3833, borderStrong: 0x414E47, control: 0x1C221F, textSecondary: 0xB6C0BA, textTertiary: 0xA6B1AA, heroBorder: 0x4D5E54)
         case .silverSky:
-            return Palette(page: 0x121418, card: 0x1B1E24, subtle: 0x282C35, tab: 0x171A1F, hero: 0x232933, hairline: 0x2D323C, borderStrong: 0x414856, control: 0x1B1E24, textSecondary: 0xBBC0CA, textTertiary: 0xABB1BC)
+            return Palette(page: 0x121418, card: 0x1B1E24, subtle: 0x282C35, tab: 0x171A1F, hero: 0x232933, hairline: 0x2D323C, borderStrong: 0x414856, control: 0x1B1E24, textSecondary: 0xBBC0CA, textTertiary: 0xABB1BC, heroBorder: 0x4A5A70)
         case .warmLatte:
-            return Palette(page: 0x161310, card: 0x201C17, subtle: 0x2E2821, tab: 0x1B1814, hero: 0x2A231B, hairline: 0x352E26, borderStrong: 0x4B4135, control: 0x201C17, textSecondary: 0xC4B9AA, textTertiary: 0xB4A999)
-        case .slateMist:
-            return Palette(page: 0x11151C, card: 0x192029, subtle: 0x263040, tab: 0x151B24, hero: 0x222C3B, hairline: 0x2B3647, borderStrong: 0x40506A, control: 0x192029, textSecondary: 0xB8C2D1, textTertiary: 0xA7B2C2)
+            return Palette(page: 0x161310, card: 0x201C17, subtle: 0x2E2821, tab: 0x1B1814, hero: 0x2A231B, hairline: 0x352E26, borderStrong: 0x4B4135, control: 0x201C17, textSecondary: 0xC4B9AA, textTertiary: 0xB4A999, heroBorder: 0x5C4F40)
+        case .lilacMist:
+            return Palette(page: 0x15121D, card: 0x1F1A2B, subtle: 0x2C253D, tab: 0x191524, hero: 0x282138, hairline: 0x342C48, borderStrong: 0x52456E, control: 0x1F1A2B, textSecondary: 0xC6BED6, textTertiary: 0xB7AEC9, heroBorder: 0x5B4C7A)
         }
     }
 
@@ -107,8 +114,7 @@ enum Theme {
     static let defaultSkin: ThemeSkin = .pinePaper
 
     static var skin: ThemeSkin {
-        let raw = UserDefaults.standard.string(forKey: skinIDKey) ?? defaultSkin.rawValue
-        return ThemeSkin(rawValue: raw) ?? defaultSkin
+        ThemeSkin.resolved(rawValue: UserDefaults.standard.string(forKey: skinIDKey))
     }
 
     static var skins: [ThemeSkin] { ThemeSkin.allCases }
@@ -203,6 +209,7 @@ enum Theme {
     /// 兼容旧 token 名：grid / 分隔统一走 `hairline`。
     static var divider: Color { skinDynamicColor(\.hairline) }
     static var borderStrong: Color { skinDynamicColor(\.borderStrong) }
+    static var heroBorder: Color { skinDynamicColor(\.heroBorder) }
     static var textSecondary: Color { skinDynamicColor(\.textSecondary) }
     static var textTertiary: Color { skinDynamicColor(\.textTertiary) }
 
@@ -631,7 +638,7 @@ struct LedgerIconButton: View {
     }
 }
 
-/// 主卡外壳：2.0 平面主角（无框无投影，紧凑垂直留白，靠字阶与留白建立焦点）。
+/// 2.0 主卡外壳：纸面实底 + 单层清晰 heroBorder 细描边，零阴影
 struct HeroCard<Content: View>: View {
     private let content: Content
 
@@ -641,8 +648,14 @@ struct HeroCard<Content: View>: View {
 
     var body: some View {
         content
-            .padding(.vertical, Theme.Spacing.m)
+            .padding(Theme.Spacing.l)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous)
+                    .strokeBorder(Theme.heroBorder, lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
     }
 }
 

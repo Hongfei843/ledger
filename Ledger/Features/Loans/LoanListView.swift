@@ -48,14 +48,18 @@ struct LoanListView: View {
     }
 
     var body: some View {
-        List {
+        VStack(spacing: 0) {
+            LedgerPushHeader("负债", mode: .push) {
+                LedgerIconButton(systemName: "plus", label: "新建贷款") { showNew = true }
+            }
+            List {
                 Section {
                     summaryCard
                         .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
                         .listRowBackground(Color.clear)
                 }
 
-                Section("贷款") {
+                Section {
                     if activeLoans.isEmpty {
                         Text("还没有贷款记录，点右上角 + 新建贷款")
                             .foregroundStyle(Theme.textSecondary)
@@ -76,18 +80,18 @@ struct LoanListView: View {
                             .tint(Theme.accent)
                         }
                     }
+                } header: {
+                    Text("贷款")
+                } footer: {
+                    Text("未还贷款本金已计入资产页总负债；还本金同步减少扣款账户余额与贷款负债，付息减少净资产。")
                 }
             }
             .scrollContentBackground(.hidden)
             .background(Theme.pageBackground)
             .ledgerTabBarClearance()
-            .navigationTitle("负债")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { showNew = true } label: { Image(systemName: "plus").toolbarCapsuleLabel() }
-                }
-            }
+        }
+        .background(Theme.pageBackground)
+        .toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: $showNew) {
             NewLoanSheet()
                 .presentationDetents([.large])
@@ -197,6 +201,8 @@ struct NewLoanSheet: View {
     @State private var termText = "360"
     @State private var firstDueDate = Date()
     @State private var paymentAccountId: UUID?
+    /// nil 表示不记放款到账（直接形成负债期初）；非 nil 表示放款打入该资产账户。
+    @State private var disbursementAccountId: UUID?
 
     private var paymentAccounts: [Account] {
         let bookId = BookScope.currentId ?? books.first?.id
@@ -204,6 +210,10 @@ struct NewLoanSheet: View {
             $0.deletedAt == nil && !$0.isArchived && !$0.isSystem && !$0.type.isLiability
                 && $0.bookId == bookId
         })
+    }
+
+    private var disbursementAccounts: [Account] {
+        paymentAccounts
     }
 
     private var previewItems: [ScheduledPayment] {
@@ -223,64 +233,80 @@ struct NewLoanSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section("基本信息") {
-                    TextField("名称，如 公积金房贷", text: $name)
-                    Picker("类型", selection: $type) {
-                        ForEach(LoanType.allCases, id: \.self) { item in
-                            Text(item.displayName).tag(item)
-                        }
-                    }
-                    .onChange(of: type) { _, newValue in
-                        method = defaultMethod(for: newValue)
-                    }
-                }
-
-                Section("金额与利率") {
-                    TextField("本金（元）", text: $principalText)
-                        .keyboardType(.decimalPad)
-                    TextField("年利率（%）", text: $rateText)
-                        .keyboardType(.decimalPad)
-                    TextField("期数（月）", text: $termText)
-                        .keyboardType(.numberPad)
-                }
-
-                Section("还款") {
-                    Picker("方式", selection: $method) {
-                        ForEach(RepaymentMethod.allCases, id: \.self) { item in
-                            Text(item.displayName).tag(item)
-                        }
-                    }
-                    DatePicker("首次还款日", selection: $firstDueDate, displayedComponents: .date)
-                    Picker("还款账户", selection: $paymentAccountId) {
-                        Text("请选择").tag(UUID?.none)
-                        ForEach(paymentAccounts, id: \.id) { account in
-                            Text(account.name).tag(UUID?.some(account.id))
-                        }
-                    }
-                }
-
-                if let first = previewItems.first {
-                    Section("还款计划预览") {
-                        LabeledContent("每期还款", value: Money.format(first.totalMinor))
-                        LabeledContent("期数", value: "\(previewItems.count)")
-                        LabeledContent("利息合计", value: Money.format(LoanCalculator.totalInterest(previewItems)))
-                    }
-                }
-            }
-            .scrollContentBackground(.hidden)
-            .background(Theme.pageBackground)
-            .navigationTitle("新建贷款")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
+            VStack(spacing: 0) {
+                LedgerPushHeader("新建贷款", mode: .sheet) {
                     Button("保存") { save() }
+                        .buttonStyle(.plain)
+                        .ledgerHeaderCapsule(enabled: canSave)
                         .disabled(!canSave)
                 }
+                    Form {
+                        Section("基本信息") {
+                            TextField("名称，如 公积金房贷", text: $name)
+                            Picker("类型", selection: $type) {
+                                ForEach(LoanType.allCases, id: \.self) { item in
+                                    Text(item.displayName).tag(item)
+                                }
+                            }
+                            .onChange(of: type) { _, newValue in
+                                method = defaultMethod(for: newValue)
+                            }
+                        }
+
+                        Section("金额与利率") {
+                            TextField("本金（元）", text: $principalText)
+                                .keyboardType(.decimalPad)
+                            TextField("年利率（%）", text: $rateText)
+                                .keyboardType(.decimalPad)
+                            TextField("期数（月）", text: $termText)
+                                .keyboardType(.numberPad)
+                        }
+
+                        Section {
+                            Picker("放款到账", selection: $disbursementAccountId) {
+                                Text("不记放款到账（直接形成负债）").tag(UUID?.none)
+                                ForEach(disbursementAccounts, id: \.id) { account in
+                                    Text(account.name).tag(UUID?.some(account.id))
+                                }
+                            }
+                        } header: {
+                            Text("放款到账")
+                        } footer: {
+                            if disbursementAccountId == nil {
+                                Text("未记录放款到账，贷款本金直接计入总负债；若贷款已打入银行卡，请选择放款到账账户。")
+                            } else {
+                                Text("将记一笔放款转账：贷款负债账户转出到所选账户，银行卡余额与总负债同时增加本金金额，总资产与总负债等额增加，净资产不变。")
+                            }
+                        }
+
+                        Section("还款") {
+                            Picker("方式", selection: $method) {
+                                ForEach(RepaymentMethod.allCases, id: \.self) { item in
+                                    Text(item.displayName).tag(item)
+                                }
+                            }
+                            DatePicker("首次还款日", selection: $firstDueDate, displayedComponents: .date)
+                            Picker("还款账户", selection: $paymentAccountId) {
+                                Text("请选择").tag(UUID?.none)
+                                ForEach(paymentAccounts, id: \.id) { account in
+                                    Text(account.name).tag(UUID?.some(account.id))
+                                }
+                            }
+                        }
+
+                        if let first = previewItems.first {
+                            Section("还款计划预览") {
+                                LabeledContent("每期还款", value: Money.format(first.totalMinor))
+                                LabeledContent("期数", value: "\(previewItems.count)")
+                                LabeledContent("利息合计", value: Money.format(LoanCalculator.totalInterest(previewItems)))
+                            }
+                        }
+                    }
+                    .scrollContentBackground(.hidden)
+                    .background(Theme.pageBackground)
             }
+            .background(Theme.pageBackground)
+            .toolbar(.hidden, for: .navigationBar)
             .onAppear {
                 if paymentAccountId == nil { paymentAccountId = paymentAccounts.first?.id }
             }
@@ -330,12 +356,14 @@ struct NewLoanSheet: View {
         }
         context.insert(loan)
 
-        // 系统负债账户：余额为负，随还款逐步回到 0
+        // 系统负债账户：余额为负，随还款逐步回到 0。
+        // 记录放款到账时贷款负债账户期初为 0，由放款转账形成 -principal 负债，银行侧 +principal。
+        let opening: Int64 = disbursementAccountId == nil ? -principal : 0
         let liability = Account(
             bookId: bookId,
             name: loan.name,
             type: .loan,
-            openingBalanceMinor: -principal,
+            openingBalanceMinor: opening,
             iconEmoji: "🏦",
             colorHex: "C2410C",
             sortOrder: 100
@@ -343,6 +371,20 @@ struct NewLoanSheet: View {
         liability.isSystem = true
         liability.linkedLoanId = loan.id
         context.insert(liability)
+
+        if let fundingId = disbursementAccountId, fundingId != liability.id {
+            let disbursement = Txn(
+                bookId: bookId,
+                type: .transfer,
+                amountMinor: principal,
+                accountId: liability.id,
+                counterAccountId: fundingId,
+                occurredAt: loan.startDate,
+                note: "放款 · \(loan.name)"
+            )
+            disbursement.loanId = loan.id
+            context.insert(disbursement)
+        }
 
         for item in previewItems {
             let scheduleItem = LoanScheduleItem(
@@ -356,10 +398,17 @@ struct NewLoanSheet: View {
             context.insert(scheduleItem)
         }
 
+        refreshBalancesIfPossible()
         PersistenceGuard.save(context, "保存贷款")
         NotificationService.reschedule(context: context)
         Haptics.success()
         dismiss()
+    }
+
+    private func refreshBalancesIfPossible() {
+        guard let allAccounts = BalanceService.fetchAllAccounts(context),
+              let allTxns = BalanceService.fetchAllTransactions(context) else { return }
+        BalanceService.refreshAll(accounts: allAccounts, transactions: allTxns)
     }
 }
 /// K27 补齐：贷款编辑页。
@@ -403,47 +452,46 @@ struct LoanEditSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section("基本信息") {
-                    TextField("名称", text: $name)
-                    TextField("放款方（可选）", text: $lender)
-                    TextField("备注（可选）", text: $note)
-                }
-
-                Section("还款") {
-                    Picker("还款账户", selection: $paymentAccountId) {
-                        Text("请选择").tag(UUID?.none)
-                        ForEach(paymentAccounts, id: \.id) { account in
-                            Text(account.name).tag(UUID?.some(account.id))
-                        }
-                    }
-                    Stepper("每月还款日：\(dueDay) 日", value: $dueDay, in: 1...31)
-                }
-
-                Section {
-                    LabeledContent("本金", value: Money.format(loan.principalMinor))
-                    LabeledContent("剩余本金", value: Money.format(loan.outstandingPrincipalMinor))
-                    LabeledContent("年利率", value: String(format: "%.2f%%", Double(loan.annualRateBp) / 100))
-                    LabeledContent("期数", value: "\(loan.termMonths) 期")
-                } header: {
-                    Text("不可修改")
-                } footer: {
-                    Text("这几项决定已经生成的还款计划与负债账户余额；要调整请先把这笔贷款结清，再新建一条。")
-                }
-            }
-            .scrollContentBackground(.hidden)
-            .background(Theme.pageBackground)
-            .navigationTitle("编辑贷款")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
+            VStack(spacing: 0) {
+                LedgerPushHeader("编辑贷款", mode: .sheet) {
                     Button("保存") { save() }
+                        .buttonStyle(.plain)
+                        .ledgerHeaderCapsule(enabled: canSave)
                         .disabled(!canSave)
                 }
+                    Form {
+                        Section("基本信息") {
+                            TextField("名称", text: $name)
+                            TextField("放款方（可选）", text: $lender)
+                            TextField("备注（可选）", text: $note)
+                        }
+
+                        Section("还款") {
+                            Picker("还款账户", selection: $paymentAccountId) {
+                                Text("请选择").tag(UUID?.none)
+                                ForEach(paymentAccounts, id: \.id) { account in
+                                    Text(account.name).tag(UUID?.some(account.id))
+                                }
+                            }
+                            Stepper("每月还款日：\(dueDay) 日", value: $dueDay, in: 1...31)
+                        }
+
+                        Section {
+                            LabeledContent("本金", value: Money.format(loan.principalMinor))
+                            LabeledContent("剩余本金", value: Money.format(loan.outstandingPrincipalMinor))
+                            LabeledContent("年利率", value: String(format: "%.2f%%", Double(loan.annualRateBp) / 100))
+                            LabeledContent("期数", value: "\(loan.termMonths) 期")
+                        } header: {
+                            Text("不可修改")
+                        } footer: {
+                            Text("这几项决定已经生成的还款计划与负债账户余额；要调整请先把这笔贷款结清，再新建一条。")
+                        }
+                    }
+                    .scrollContentBackground(.hidden)
+                    .background(Theme.pageBackground)
             }
+            .background(Theme.pageBackground)
+            .toolbar(.hidden, for: .navigationBar)
         }
     }
 

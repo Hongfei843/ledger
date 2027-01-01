@@ -50,83 +50,95 @@ struct AccountDetailView: View {
     }
 
     var body: some View {
-        List {
-            Section {
-                header
-            }
-
-            if account.type.isCreditLike {
-                creditSection
-            }
-
-            if account.type == .investment {
-                investmentSection
-            }
-
-            Section {
-                HStack {
-                    TextField(account.type.isLiability ? "输入实际欠款" : "输入实际余额", text: $actualBalanceText)
-                        .keyboardType(.numbersAndPunctuation)
-                    Button("校准") { reconcile() }
-                        .disabled(Money.parse(actualBalanceText) == nil)
+        VStack(spacing: 0) {
+            LedgerPushHeader(account.name, mode: .push) {
+                Button("编辑") { showEdit = true }
+                    .buttonStyle(.plain)
+                    .ledgerHeaderCapsule()
+                if account.type.isCreditLike {
+                    Button("账单设置") { showCreditEditor = true }
+                        .buttonStyle(.plain)
+                        .ledgerHeaderCapsule()
                 }
-                if let reconcileMessage {
-                    Text(reconcileMessage)
-                        .font(.caption)
-                        .foregroundStyle(reconcileFailed ? Theme.danger : Theme.income)
-                }
-            } header: {
-                Text("余额校准")
-            } footer: {
-                Text(account.type.isLiability
-                     ? "填写银行 App 显示的全部欠款，不是仅本期账单；溢缴款可填负数。系统会生成不计收支的余额调整。"
-                     : "输入银行 App 里看到的实际余额，系统会生成一条「余额调整」把账面拉平，且不计入收支统计。")
             }
-
-            Section("最近流水") {
-                if liveTxns.isEmpty {
-                    LedgerEmptyRow(text: "这个账户还没有流水", symbol: "tray")
+            List {
+                Section {
+                    header
                 }
-                ForEach(liveTxns.prefix(20), id: \.id) { txn in
-                    NavigationLink {
-                        TxnDetailView(txn: txn)
-                            .hidesLedgerTabBarOnPush()
-                    } label: {
+
+                if account.type.isCreditLike {
+                    creditSection
+                }
+
+                if account.type == .investment {
+                    investmentSection
+                }
+
+                if account.type != .receivable && account.type != .payable {
+                    Section {
                         HStack {
-                            CategoryIconView(category: categories.first { $0.id == txn.categoryId }, size: 28)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(txn.note?.isEmpty == false ? (txn.note ?? "") : (categories.first { $0.id == txn.categoryId }?.name ?? txn.type.displayName))
-                                    .font(.subheadline)
-                                    .lineLimit(1)
-                                Text(DateFormatter.ledgerShort.string(from: txn.occurredAt))
-                                    .font(.caption2)
-                                    .foregroundStyle(Theme.textSecondary)
+                            TextField(account.type.isLiability ? "输入实际欠款" : "输入实际余额", text: $actualBalanceText)
+                                .keyboardType(.numbersAndPunctuation)
+                            Button("校准") { reconcile() }
+                                .disabled(Money.parse(actualBalanceText) == nil)
+                        }
+                        if let reconcileMessage {
+                            Text(reconcileMessage)
+                                .font(.caption)
+                                .foregroundStyle(reconcileFailed ? Theme.danger : Theme.income)
+                        }
+                    } header: {
+                        Text("余额校准")
+                    } footer: {
+                        Text(account.type.isLiability
+                             ? "填写银行 App 显示的全部欠款，不是仅本期账单；溢缴款可填负数。系统会生成不计收支的余额调整。"
+                             : "输入银行 App 里看到的实际余额，系统会生成一条「余额调整」把账面拉平，且不计入收支统计。")
+                    }
+                } else {
+                    Section {
+                        Text("该账户由借入借出台账自动维护，剩余金额以「借入借出」中的收回/归还记录为准。")
+                            .font(.caption)
+                            .foregroundStyle(Theme.textSecondary)
+                    } header: {
+                        Text("往来台账账户")
+                    }
+                }
+
+                Section("最近流水") {
+                    if liveTxns.isEmpty {
+                        LedgerEmptyRow(text: "这个账户还没有流水", symbol: "tray")
+                    }
+                    ForEach(liveTxns.prefix(20), id: \.id) { txn in
+                        NavigationLink {
+                            TxnDetailView(txn: txn)
+                                .hidesLedgerTabBarOnPush()
+                        } label: {
+                            HStack {
+                                CategoryIconView(category: categories.first { $0.id == txn.categoryId }, size: 28)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(txn.note?.isEmpty == false ? (txn.note ?? "") : (categories.first { $0.id == txn.categoryId }?.name ?? txn.type.displayName))
+                                        .font(.subheadline)
+                                        .lineLimit(1)
+                                    Text(DateFormatter.ledgerShort.string(from: txn.occurredAt))
+                                        .font(.caption2)
+                                        .foregroundStyle(Theme.textSecondary)
+                                }
+                                Spacer()
+                                Text(Money.format(Money.absMinor(txn.amountMinor)))
+                                    .font(Theme.Fonts.amountM)
+                                    .monospacedDigit()
+                                    .foregroundStyle(txn.type == .income ? Theme.income : .primary)
                             }
-                            Spacer()
-                            Text(Money.format(Money.absMinor(txn.amountMinor)))
-                                .font(Theme.Fonts.amountM)
-                                .monospacedDigit()
-                                .foregroundStyle(txn.type == .income ? Theme.income : .primary)
                         }
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Theme.pageBackground)
+            .ledgerTabBarClearance()
         }
-        .scrollContentBackground(.hidden)
         .background(Theme.pageBackground)
-        .ledgerTabBarClearance()
-        .navigationTitle(account.name)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("编辑") { showEdit = true }
-            }
-            if account.type.isCreditLike {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("账单设置") { showCreditEditor = true }
-                }
-            }
-        }
+        .toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: $showEdit) {
             AccountEditView(account: account)
         }
@@ -273,6 +285,7 @@ struct AccountDetailView: View {
     }
 
     private func reconcile() {
+        guard account.type != .receivable && account.type != .payable else { return }
         guard let actualInput = Money.parse(actualBalanceText) else { return }
         let actual = BalanceService.signedBalance(fromActualInput: actualInput, accountType: account.type)
         let delta = actual - balance
@@ -316,7 +329,8 @@ struct AccountDetailView: View {
     }
 }
 
-struct CreditCardSettingsSheet: View {    let account: Account
+struct CreditCardSettingsSheet: View {
+    let account: Account
 
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
@@ -331,28 +345,27 @@ struct CreditCardSettingsSheet: View {    let account: Account
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section("额度") {
-                    TextField("信用额度（元）", text: $limitText)
-                        .keyboardType(.decimalPad)
-                }
-                Section("账单周期") {
-                    Stepper("账单日：每月 \(billDay) 日", value: $billDay, in: 1...28)
-                    Stepper("还款日：每月 \(dueDay) 日", value: $dueDay, in: 1...28)
-                }
-            }
-            .scrollContentBackground(.hidden)
-            .background(Theme.pageBackground)
-            .navigationTitle("账单设置")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
+            VStack(spacing: 0) {
+                LedgerPushHeader("账单设置", mode: .sheet) {
                     Button("保存") { save() }
+                        .buttonStyle(.plain)
+                        .ledgerHeaderCapsule()
                 }
+                Form {
+                    Section("额度") {
+                        TextField("信用额度（元）", text: $limitText)
+                            .keyboardType(.decimalPad)
+                    }
+                    Section("账单周期") {
+                        Stepper("账单日：每月 \(billDay) 日", value: $billDay, in: 1...28)
+                        Stepper("还款日：每月 \(dueDay) 日", value: $dueDay, in: 1...28)
+                    }
+                }
+                .scrollContentBackground(.hidden)
+                .background(Theme.pageBackground)
             }
+            .background(Theme.pageBackground)
+            .toolbar(.hidden, for: .navigationBar)
             .onAppear {
                 if let limit = account.creditLimitMinor {
                     limitText = Money.rawText(limit)
@@ -402,30 +415,29 @@ struct StatementEntrySheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
-                    TextField("账单金额（元）", text: $amountText)
-                        .keyboardType(.decimalPad)
-                    TextField("最低还款（元，可留空）", text: $minimumText)
-                        .keyboardType(.decimalPad)
-                    DatePicker("最后还款日", selection: $dueDate, displayedComponents: .date)
-                } footer: {
-                    Text("填银行 App 里显示的「本期应还」。App 自己算的金额仅供参考，两者不一致时以银行为准。")
-                }
-            }
-            .scrollContentBackground(.hidden)
-            .background(Theme.pageBackground)
-            .navigationTitle("登记本期账单")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
+            VStack(spacing: 0) {
+                LedgerPushHeader("登记本期账单", mode: .sheet) {
                     Button("保存") { save() }
+                        .buttonStyle(.plain)
+                        .ledgerHeaderCapsule(enabled: (Money.parse(amountText) ?? 0) > 0)
                         .disabled((Money.parse(amountText) ?? 0) <= 0)
                 }
+                Form {
+                    Section {
+                        TextField("账单金额（元）", text: $amountText)
+                            .keyboardType(.decimalPad)
+                        TextField("最低还款（元，可留空）", text: $minimumText)
+                            .keyboardType(.decimalPad)
+                        DatePicker("最后还款日", selection: $dueDate, displayedComponents: .date)
+                    } footer: {
+                        Text("填银行 App 里显示的「本期应还」。App 自己算的金额仅供参考，两者不一致时以银行为准。")
+                    }
+                }
+                .scrollContentBackground(.hidden)
+                .background(Theme.pageBackground)
             }
+            .background(Theme.pageBackground)
+            .toolbar(.hidden, for: .navigationBar)
             .onAppear {
                 if amountText.isEmpty, suggestedAmount > 0 {
                     amountText = Money.rawText(suggestedAmount)
@@ -486,40 +498,39 @@ struct StatementRepaySheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section("还款金额") {
-                    TextField("0.00", text: $amountText)
-                        .keyboardType(.decimalPad)
-                    Text("本期待还 \(Money.format(statement.outstandingMinor))")
-                        .font(.caption2)
-                        .foregroundStyle(Theme.textSecondary)
-                }
-                Section {
-                    Picker("付款账户", selection: $paymentAccountId) {
-                        Text("请选择").tag(UUID?.none)
-                        ForEach(paymentAccounts, id: \.id) { item in
-                            Text(item.name).tag(UUID?.some(item.id))
-                        }
-                    }
-                } header: {
-                    Text("从哪个账户还款")
-                } footer: {
-                    Text("会生成一笔「转账」：付款账户 → 信用卡。信用卡还款不算支出，不会影响你的消费统计。")
-                }
-            }
-            .scrollContentBackground(.hidden)
-            .background(Theme.pageBackground)
-            .navigationTitle("记还款")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
+            VStack(spacing: 0) {
+                LedgerPushHeader("记还款", mode: .sheet) {
                     Button("确认") { repay() }
+                        .buttonStyle(.plain)
+                        .ledgerHeaderCapsule(enabled: paymentAccountId != nil && (Money.parse(amountText) ?? 0) > 0)
                         .disabled(paymentAccountId == nil || (Money.parse(amountText) ?? 0) <= 0)
                 }
+                Form {
+                    Section("还款金额") {
+                        TextField("0.00", text: $amountText)
+                            .keyboardType(.decimalPad)
+                        Text("本期待还 \(Money.format(statement.outstandingMinor))")
+                            .font(.caption2)
+                            .foregroundStyle(Theme.textSecondary)
+                    }
+                    Section {
+                        Picker("付款账户", selection: $paymentAccountId) {
+                            Text("请选择").tag(UUID?.none)
+                            ForEach(paymentAccounts, id: \.id) { item in
+                                Text(item.name).tag(UUID?.some(item.id))
+                            }
+                        }
+                    } header: {
+                        Text("从哪个账户还款")
+                    } footer: {
+                        Text("会生成一笔「转账」：付款账户 → 信用卡。信用卡还款不算支出，不会影响你的消费统计。")
+                    }
+                }
+                .scrollContentBackground(.hidden)
+                .background(Theme.pageBackground)
             }
+            .background(Theme.pageBackground)
+            .toolbar(.hidden, for: .navigationBar)
             .onAppear {
                 if amountText.isEmpty {
                     amountText = Money.rawText(statement.outstandingMinor)

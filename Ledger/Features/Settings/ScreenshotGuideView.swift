@@ -4,7 +4,9 @@ import UIKit
 /// 截图记账 / 快捷指令 / 操作按钮 的接入说明。
 struct ScreenshotGuideView: View {
     var body: some View {
-        List {
+        VStack(spacing: 0) {
+            LedgerPushHeader("截图记账", mode: .push)
+            List {
             Section {
                 Text("截图里识别金额、商户和付款方式（银行/卡号后四位），打开「记一笔」并预填，核对后保存。OCR 全部在本机完成，图片不上传。")
                     .font(.callout)
@@ -47,12 +49,13 @@ struct ScreenshotGuideView: View {
                     .font(.caption)
                     .foregroundStyle(Theme.textSecondary)
             }
+            }
+            .scrollContentBackground(.hidden)
+            .background(Theme.pageBackground)
+            .ledgerTabBarClearance()
         }
-        .scrollContentBackground(.hidden)
         .background(Theme.pageBackground)
-        .ledgerTabBarClearance()
-        .navigationTitle("截图记账")
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .navigationBar)
     }
 
     private func openShortcutsApp() {

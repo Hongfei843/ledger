@@ -1,6 +1,7 @@
 import Foundation
+import CoreGraphics
 
-/// 底栏切换的动效与手势守卫规则（Florin 规则：相邻短滑、跨页瞬移不横扫中间页；有 push 页禁切页手势）。
+/// 底栏切换的动效与方向规则：四个 Tab 胶囊统一滑动；根层横滑切 Tab 已移除。
 enum TabTransitionPlan {
     /// 内容页顺序（不含正中央记一笔动作槽）。
     static let contentOrder: [LedgerTab] = [.today, .insights, .assets, .settings]
@@ -15,36 +16,45 @@ enum TabTransitionPlan {
         }
     }
 
-    /// 相邻页：今天↔洞察（槽 0↔1）、资产↔设置（槽 3↔4）；洞察↔资产中间隔中央动作槽（1↔3），不做长距离横扫。
+    /// 物理相邻页（胶囊槽位紧邻）：今天↔洞察（槽 0↔1）、资产↔设置（槽 3↔4）；洞察↔资产隔中央槽（1↔3）。
+    /// 注意：胶囊滑动动画不再局限于物理相邻，任意两个不同 Tab 之间都滑动；此属性保留物理相邻语义供需要处查询。
     static func isAdjacent(_ from: LedgerTab, _ to: LedgerTab) -> Bool {
         abs(barSlot(from) - barSlot(to)) == 1
     }
 
-    /// 选中胶囊是否播放滑动弹簧：跨多页 / reduceMotion 都返回 false（瞬移，不扫过中间槽）。
+    /// 选中胶囊是否播放滑动动画：任意两个不同 Tab 之间（含跨中央记一笔槽）统一滑动；reduceMotion 或同 Tab 返回 false。
     static func animatesPill(from: LedgerTab, to: LedgerTab, reduceMotion: Bool) -> Bool {
-        guard from != to else { return false }
-        return isAdjacent(from, to) && !reduceMotion
+        from != to && !reduceMotion
     }
 
-    /// 当前页面是否允许横滑切 Tab：有 push 详情页打开、弹窗/sheet 打开或子视图正在横滑（如 Hero 翻页）时禁止。
+    /// 根层横滑切 Tab 已按产品拍板移除（彻底防误触）。参数保留兼容调用签名，恒返回 false。
     static func canSwipeTabs(
         detailOpen: Bool,
         sheetOpen: Bool,
         childHorizontalDragActive: Bool
     ) -> Bool {
-        !detailOpen && !sheetOpen && !childHorizontalDragActive
+        false
     }
 
-    /// 横滑松手目标 Tab：左滑去下一个内容 Tab，右滑去上一个，不循环、跨页不自动补中间页。
+    /// 根层横滑切 Tab 已禁用：纯函数契约同步收口，任意输入恒返回 nil。参数保留兼容调用签名。
     static func targetTabOnSwipe(
         current: LedgerTab,
         translationX: Double,
         velocityX: Double
     ) -> LedgerTab? {
-        let predicted = translationX + velocityX * MonthReelMath.velocityPredictionSeconds
-        guard abs(predicted) >= 48, let index = contentOrder.firstIndex(of: current) else { return nil }
-        let nextIndex = predicted < 0 ? index + 1 : index - 1
-        guard contentOrder.indices.contains(nextIndex) else { return nil }
-        return contentOrder[nextIndex]
+        nil
+    }
+
+    /// 内容页在 `contentOrder` 中的下标（0 / 1 / 2 / 3），用于计算跨页相对方向。
+    static func contentIndex(of tab: LedgerTab) -> Int {
+        contentOrder.firstIndex(of: tab) ?? 0
+    }
+
+    /// 页面过渡方向：目标页在内容顺序右侧返回 1，左侧返回 -1，相同返回 0。
+    static func pageDirection(from: LedgerTab, to: LedgerTab) -> CGFloat {
+        let delta = contentIndex(of: to) - contentIndex(of: from)
+        if delta > 0 { return 1 }
+        if delta < 0 { return -1 }
+        return 0
     }
 }

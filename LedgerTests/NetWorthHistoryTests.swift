@@ -56,7 +56,7 @@ final class NetWorthHistoryTests: XCTestCase {
         XCTAssertEqual(points.first?.netWorthMinor, 70_000)
     }
 
-    func testLoanArchivedAndDeletedAccountsExcluded() {
+    func testLoanIncludedButArchivedDeletedAndExcludedStillFiltered() {
         let cash = makeAccount(.debit, opening: 50_000)
         let loan = makeAccount(.loan, opening: -200_000)
         let archived = makeAccount(.debit, opening: 90_000, archived: true)
@@ -68,8 +68,9 @@ final class NetWorthHistoryTests: XCTestCase {
             accounts: [cash, loan, archived, deleted, excluded],
             transactions: []
         )
-        XCTAssertEqual(points.first?.netWorthMinor, 50_000)
-        XCTAssertEqual(points.first?.liabilitiesMinor, 0)
+        XCTAssertEqual(points.first?.assetsMinor, 50_000)
+        XCTAssertEqual(points.first?.netWorthMinor, -150_000)
+        XCTAssertEqual(points.first?.liabilitiesMinor, 200_000)
     }
 
     func testTransferMovesValueWithoutChangingNetWorth() {

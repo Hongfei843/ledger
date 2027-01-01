@@ -58,13 +58,17 @@ struct AssetOverviewView: View {
                 openingBalanceMinor: account.openingBalanceMinor
             )
         }
-        let assets = accounts
-            .filter { !$0.type.isLiability && $0.includeInNetWorth && !$0.isSystem }
+        // 严格 B 口径：按账户带符号余额的正负分组（与 BalanceService.totals 完全同一划分），
+        // 贷款负债、借入应付自然落入负债侧，借出应收与信用卡溢缴款落入资产侧，
+        // 因此下方两栏明细逐行加总严格等于 totalAssets / totalLiabilities。
+        let included = accounts.filter { $0.includeInNetWorth }
+        let assets = included
+            .filter { (balances[$0.id] ?? 0) >= 0 }
             .sorted { (balances[$0.id] ?? 0) > (balances[$1.id] ?? 0) }
-        let liabilities = accounts
-            .filter { $0.type.isLiability && $0.type != .loan && $0.includeInNetWorth && !$0.isSystem }
+        let liabilities = included
+            .filter { (balances[$0.id] ?? 0) < 0 }
             .sorted { (balances[$0.id] ?? 0) < (balances[$1.id] ?? 0) }
-        let total = BalanceService.totals(accounts: accounts, transactions: txns, bookId: BookScope.currentId)
+        let total = BalanceService.totals(accounts: accounts, transactions: txns, bookId: nil)
         let monthly = NetWorthHistory.monthly(months: 6, accounts: accounts, transactions: txns)
         return OverviewSnapshot(
             balances: balances,
@@ -97,112 +101,123 @@ struct AssetOverviewView: View {
     private var netWorth: Int64 { totals.netWorthMinor }
 
     var body: some View {
-        List {
-            Section {
-                VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-                    Text("净资产")
-                        .font(.caption2)
-                        .foregroundStyle(Theme.textSecondary)
-                    Text(Money.format(netWorth))
-                        .font(Theme.Fonts.amountXL)
-                        .monospacedDigit()
-                        .foregroundStyle(netWorth < 0 ? Theme.danger : .primary)
+        VStack(spacing: 0) {
+            LedgerPushHeader("资产总览", mode: .push)
+            List {
+                Section {
+                    VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+                        Text("净资产")
+                            .font(.caption2)
+                            .foregroundStyle(Theme.textSecondary)
+                        Text(Money.format(netWorth))
+                            .font(Theme.Fonts.amountXL)
+                            .monospacedDigit()
+                            .foregroundStyle(netWorth < 0 ? Theme.danger : .primary)
 
-                    HStack(spacing: Theme.Spacing.xl) {
-                        summary("总资产", Money.format(totalAssets), Theme.income)
-                        summary("总负债", Money.format(totalLiabilities), Theme.warning)
+                        HStack(spacing: Theme.Spacing.xl) {
+                            summary("总资产", Money.format(totalAssets), Theme.income)
+                            summary("总负债", Money.format(totalLiabilities), Theme.warning)
+                        }
                     }
+                    .padding(.vertical, Theme.Spacing.s)
                 }
-                .padding(.vertical, Theme.Spacing.s)
-            }
 
-            Section {
-                if history.count >= 2 {
-                    Chart(history) { point in
-                        LineMark(
-                            x: .value("月份", monthLabel(point)),
-                            y: .value("净资产", Double(point.netWorthMinor) / 100.0)
-                        )
-                        .foregroundStyle(Theme.accent)
-                        .interpolationMethod(.catmullRom)
+                Section {
+                    if history.count >= 2 {
+                        Chart(history) { point in
+                            LineMark(
+                                x: .value("月份", monthLabel(point)),
+                                y: .value("净资产", Double(point.netWorthMinor) / 100.0)
+                            )
+                            .foregroundStyle(Theme.accent)
+                            .interpolationMethod(.catmullRom)
 
-                        AreaMark(
-                            x: .value("月份", monthLabel(point)),
-                            y: .value("净资产", Double(point.netWorthMinor) / 100.0)
-                        )
-                        .foregroundStyle(Theme.accent.opacity(0.12))
-                    }
-                    .frame(height: 150)
-                    .chartYAxis {
-                        AxisMarks(position: .leading) { value in
-                            AxisGridLine()
-                            AxisValueLabel {
-                                if let yuan = value.as(Double.self) {
-                                    Text(shortYuan(yuan))
+                            AreaMark(
+                                x: .value("月份", monthLabel(point)),
+                                y: .value("净资产", Double(point.netWorthMinor) / 100.0)
+                            )
+                            .foregroundStyle(Theme.accent.opacity(0.12))
+                        }
+                        .frame(height: 150)
+                        .chartYAxis {
+                            AxisMarks(position: .leading) { value in
+                                AxisGridLine()
+                                AxisValueLabel {
+                                    if let yuan = value.as(Double.self) {
+                                        Text(shortYuan(yuan))
+                                    }
                                 }
                             }
                         }
-                    }
 
-                    if let latest = history.last {
-                        HStack(spacing: Theme.Spacing.m) {
-                            Text("本月净资产 \(Money.format(latest.netWorthMinor))")
-                                .font(.caption)
-                                .foregroundStyle(Theme.textSecondary)
-                            Spacer()
-                            if let delta = latestDelta {
-                                Text(deltaText(delta))
-                                    .font(.caption.weight(.medium))
-                                    .monospacedDigit()
-                                    .foregroundStyle(delta >= 0 ? Theme.income : Theme.danger)
+                        if let latest = history.last {
+                            HStack(spacing: Theme.Spacing.m) {
+                                Text("本月净资产 \(Money.format(latest.netWorthMinor))")
+                                    .font(.caption)
+                                    .foregroundStyle(Theme.textSecondary)
+                                Spacer()
+                                if let delta = latestDelta {
+                                    Text(deltaText(delta))
+                                        .font(.caption.weight(.medium))
+                                        .monospacedDigit()
+                                        .foregroundStyle(delta >= 0 ? Theme.income : Theme.danger)
+                                }
                             }
                         }
+                    } else {
+                        Text("数据还太少，记几笔后这里会自动生成趋势。")
+                            .font(.caption)
+                            .foregroundStyle(Theme.textSecondary)
                     }
-                } else {
-                    Text("数据还太少，记几笔后这里会自动生成趋势。")
-                        .font(.caption)
-                        .foregroundStyle(Theme.textSecondary)
+                } header: {
+                    Text("净资产趋势")
+                } footer: {
+                    Text("按每个月最后一天重算余额，当前月份截止今天；贷款未还本金与借入应付计入总负债，借出应收计入总资产。")
                 }
-            } header: {
-                Text("净资产趋势")
-            } footer: {
-                Text("按每个月最后一天重算余额，当前月份截止今天；贷款账户不重复计入。")
-            }
 
-            Section("资产结构") {
-                if assetAccounts.isEmpty {
-                    Text("还没有资产账户 · 到「资产」页右上角 + 新建").font(Theme.Fonts.footnote).foregroundStyle(Theme.textSecondary)
+                Section {
+                    if assetAccounts.isEmpty {
+                        Text("还没有计入净资产的资产账户 · 到「资产」页右上角 + 新建").font(Theme.Fonts.footnote).foregroundStyle(Theme.textSecondary)
+                    }
+                    ForEach(assetAccounts, id: \.id) { account in
+                        row(account, ratioBase: totalAssets)
+                    }
+                } header: {
+                    Text("资产结构")
+                } footer: {
+                    Text("含现金储蓄、投资、借出应收及信用卡溢缴等正余额账户，明细加总等于总资产。")
                 }
-                ForEach(assetAccounts, id: \.id) { account in
-                    row(account, ratioBase: totalAssets)
+
+                Section {
+                    if liabilityAccounts.isEmpty {
+                        Text("还没有计入净资产的负债账户 · 到「资产」页右上角 + 新建").font(Theme.Fonts.footnote).foregroundStyle(Theme.textSecondary)
+                    }
+                    ForEach(liabilityAccounts, id: \.id) { account in
+                        row(account, ratioBase: totalLiabilities)
+                    }
+                } header: {
+                    Text("负债结构")
+                } footer: {
+                    Text("含信用卡欠款、贷款负债与借入应付等负余额账户，明细加总等于总负债。")
                 }
             }
-
-            Section("负债结构") {
-                if liabilityAccounts.isEmpty {
-                    Text("还没有负债账户 · 到「资产」页右上角 + 新建").font(Theme.Fonts.footnote).foregroundStyle(Theme.textSecondary)
-                }
-                ForEach(liabilityAccounts, id: \.id) { account in
-                    row(account, ratioBase: totalLiabilities)
+            .scrollContentBackground(.hidden)
+            .background(Theme.pageBackground)
+            .ledgerTabBarClearance()
+            .task(id: overviewTaskID) {
+                guard isActiveTab else { return }
+                let key = overviewKey
+                if snapBox.value == nil {
+                    snapBox.value = makeSnapshot()
+                    cachedKey = key
+                } else if cachedKey != key {
+                    snapBox.value = makeSnapshot()
+                    cachedKey = key
                 }
             }
         }
-        .scrollContentBackground(.hidden)
         .background(Theme.pageBackground)
-        .ledgerTabBarClearance()
-        .task(id: overviewTaskID) {
-            guard isActiveTab else { return }
-            let key = overviewKey
-            if snapBox.value == nil {
-                snapBox.value = makeSnapshot()
-                cachedKey = key
-            } else if cachedKey != key {
-                snapBox.value = makeSnapshot()
-                cachedKey = key
-            }
-        }
-        .navigationTitle("资产总览")
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .navigationBar)
     }
 
     // MARK: - 趋势
@@ -239,7 +254,9 @@ struct AssetOverviewView: View {
     }
 
     private func row(_ account: Account, ratioBase: Int64) -> some View {
-        let value = Money.absMinor(balance(account))
+        let signed = balance(account)
+        let value = Money.absMinor(signed)
+        let isNegative = signed < 0
         let ratio = ratioBase > 0 ? Double(value) / Double(ratioBase) : 0
 
         return VStack(spacing: 5) {
@@ -250,13 +267,13 @@ struct AssetOverviewView: View {
                 Text(Money.format(value))
                     .font(.subheadline)
                     .monospacedDigit()
-                    .foregroundStyle(account.type.isLiability ? Theme.warning : .primary)
+                    .foregroundStyle(isNegative ? Theme.warning : .primary)
             }
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     Capsule().fill(Color(.secondarySystemBackground))
                     Capsule()
-                        .fill(account.type.isLiability ? Theme.warning : Theme.accent)
+                        .fill(isNegative ? Theme.warning : Theme.accent)
                         .frame(width: max(2, geo.size.width * ratio))
                 }
             }

@@ -252,56 +252,9 @@ struct TextDraftParser: DraftParser {
         return text
     }
 
-    /// 中文数字 → 整数
+    /// 中文数字 → 整数（统一委托 SpokenAmountParser，支持口语省略尾零：三千二=3200、一万二=12000）。
     static func chineseNumber(_ raw: String) -> Int64? {
-        let digits: [Character: Int] = [
-            "零": 0, "〇": 0, "一": 1, "二": 2, "两": 2, "三": 3, "四": 4,
-            "五": 5, "六": 6, "七": 7, "八": 8, "九": 9
-        ]
-        let units: [Character: Int] = ["十": 10, "百": 100, "千": 1000]
-        var total: Int64 = 0
-        var section: Int64 = 0
-        var number: Int64 = 0
-        var sawAny = false
-        for ch in raw {
-            if let digit = digits[ch] {
-                number = Int64(digit)
-                sawAny = true
-            } else if let unit = units[ch] {
-                let n = number == 0 ? 1 : number
-                let (product, mulOverflow) = n.multipliedReportingOverflow(by: Int64(unit))
-                let (sum, addOverflow) = section.addingReportingOverflow(product)
-                guard !mulOverflow, !addOverflow else { return nil }
-                section = sum
-                number = 0
-                sawAny = true
-            } else if ch == "万" {
-                let (value, addOverflow) = section.addingReportingOverflow(number)
-                let (scaled, mulOverflow) = value.multipliedReportingOverflow(by: 10000)
-                let (sum, totalOverflow) = total.addingReportingOverflow(scaled)
-                guard !addOverflow, !mulOverflow, !totalOverflow else { return nil }
-                total = sum
-                section = 0
-                number = 0
-                sawAny = true
-            } else if ch == "亿" {
-                let (a, o1) = total.addingReportingOverflow(section)
-                let (b, o2) = a.addingReportingOverflow(number)
-                let (scaled, o3) = b.multipliedReportingOverflow(by: 100000000)
-                guard !o1, !o2, !o3 else { return nil }
-                total = scaled
-                section = 0
-                number = 0
-                sawAny = true
-            } else {
-                return nil
-            }
-        }
-        guard sawAny else { return nil }
-        let (a, o1) = total.addingReportingOverflow(section)
-        let (b, o2) = a.addingReportingOverflow(number)
-        guard !o1, !o2 else { return nil }
-        return b
+        SpokenAmountParser.parseChineseInteger(raw)
     }
 
     // MARK: - 关键词表
@@ -623,6 +576,41 @@ struct TextDraftParser: DraftParser {
             strongRanges.append(range)
         }
 
+        // 2.5) 中文口语块/元补充（先于原规则 3 占位，避免「三块五」被拆成「三块」+ 残余「五」）：
+        // 毛后裸分（两块五毛八=258）、零后分（三十块零五=3005）、块后裸角（三块五=350）
+        let chineseJiaoFenExtras: [(pattern: String, kind: Int)] = [
+            (#"([零〇一二两三四五六七八九十百千万亿]+)\s*(?:块钱|块|元|圆)\s*([零〇一二两三四五六七八九])\s*[毛角]\s*([零〇一二两三四五六七八九])(?!\s*分)"#, 0),
+            (#"([零〇一二两三四五六七八九十百千万亿]+)\s*(?:块钱|块|元|圆)\s*零\s*([零〇一二两三四五六七八九])(?:\s*分)?(?![零〇一二两三四五六七八九\d])"#, 1),
+            (#"([零〇一二两三四五六七八九十百千万亿]+)\s*(?:块钱|块|元|圆)\s*([零〇一二两三四五六七八九])(?!\s*[毛角分零〇一二两三四五六七八九十百千万亿\d个人天次件个])"#, 2)
+        ]
+        for extra in chineseJiaoFenExtras {
+            for m in matches(extra.pattern, in: masked) {
+                guard let range = Range(m.range, in: masked),
+                      !overlaps(range, strongRanges),
+                      let wholeText = group(m, 1, in: masked),
+                      let whole = chineseNumber(wholeText), whole >= 0 else { continue }
+                let (baseMinor, baseOverflow) = whole.multipliedReportingOverflow(by: 100)
+                guard !baseOverflow else { continue }
+                let offsetMinor: Int64
+                if extra.kind == 0 {
+                    guard let jiaoText = group(m, 2, in: masked), let j = chineseSingleDigit(jiaoText),
+                          let fenText = group(m, 3, in: masked), let f = chineseSingleDigit(fenText) else { continue }
+                    offsetMinor = Int64(j) * 10 + Int64(f)
+                } else if extra.kind == 1 {
+                    guard let fenText = group(m, 2, in: masked), let f = chineseSingleDigit(fenText) else { continue }
+                    offsetMinor = Int64(f)
+                } else {
+                    guard let jiaoText = group(m, 2, in: masked), let j = chineseSingleDigit(jiaoText) else { continue }
+                    offsetMinor = Int64(j) * 10
+                }
+                let (minor, addOverflow) = baseMinor.addingReportingOverflow(offsetMinor)
+                guard !addOverflow else { continue }
+                let ctx = context(for: range, in: masked)
+                candidates.append(.init(minor: minor, score: 3.0 + ctx.bonus - ctx.penalty, strong: true, wasChinese: true, negative: ctx.negative, raw: String(masked[range])))
+                strongRanges.append(range)
+            }
+        }
+
         // 3) 中文数字 + 块 / 元（可带 毛 / 角 / 分；支持「亿」）
         for m in matches(#"([零〇一二两三四五六七八九十百千万亿]+)\s*(?:块钱|块|元)\s*(?:([零一二三四五六七八九])\s*[毛角])?(?:\s*([零一二三四五六七八九])\s*分)?"#, in: masked) {
             guard let range = Range(m.range, in: masked) else { continue }
@@ -674,8 +662,10 @@ struct TextDraftParser: DraftParser {
             guard let range = Range(m.range, in: residual),
                   let part = group(m, 1, in: residual),
                   let minor = chineseNumber(part), minor > 0 else { continue }
+            let (scaledMinor, overflow) = minor.multipliedReportingOverflow(by: 100)
+            guard !overflow else { continue }
             let ctx = context(for: range, in: residual)
-            candidates.append(.init(minor: minor * 100, score: 0.8 + ctx.bonus - ctx.penalty, strong: false, wasChinese: true, negative: ctx.negative, raw: part))
+            candidates.append(.init(minor: scaledMinor, score: 0.8 + ctx.bonus - ctx.penalty, strong: false, wasChinese: true, negative: ctx.negative, raw: part))
         }
 
         guard !candidates.isEmpty else {

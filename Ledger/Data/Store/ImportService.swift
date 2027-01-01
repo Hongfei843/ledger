@@ -51,6 +51,10 @@ struct ImportReceipt: Codable, Equatable {
         UserDefaults.standard.set(data, forKey: Self.key)
     }
 
+    static func clear(defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: key)
+    }
+
     /// 「9 月 1 日 14:32 · 支付宝：支出 29 笔 ¥2,930.04 · 收入 6 笔 ¥24,078.00」
     var text: String {
         let stamp = DateFormatter.ledgerShort.string(from: importedAt)

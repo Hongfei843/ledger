@@ -4,7 +4,7 @@ import Foundation
 
 /// 两条核心不变量：
 /// ① 余额恒等式 balance = opening + Σincome − Σexpense + ΣtransferIn − ΣtransferOut + Σadjustment
-/// ② 净资产恒等式 assets − liabilities = netWorth（贷款系统账户、排除账户、归档、软删除、跨账本隔离）
+/// ② 净资产恒等式 assets − liabilities = netWorth（严格 B 口径：贷款系统账户计入，排除账户、归档、软删除、跨账本隔离）
 final class BalanceInvariantTests: XCTestCase {
     private let bookId = UUID()
 
@@ -105,16 +105,16 @@ final class BalanceInvariantTests: XCTestCase {
 
     // MARK: - 净资产恒等式
 
-    func testNetWorthExcludesLoanSystemAccount() {
+    func testNetWorthIncludesLoanSystemAccount() {
         let debit = makeAccount(opening: 100_000, type: .debit)
         let credit = makeAccount(opening: -30_000, type: .credit)
         let loan = makeAccount(opening: -500_000, type: .loan)
         let txns = [makeTxn(.expense, 5_000, account: credit.id)]
         let totals = BalanceService.totals(accounts: [debit, credit, loan], transactions: txns)
         XCTAssertEqual(totals.assetsMinor, 100_000)
-        XCTAssertEqual(totals.liabilitiesMinor, 35_000)
+        XCTAssertEqual(totals.liabilitiesMinor, 535_000)
         XCTAssertEqual(totals.assetsMinor - totals.liabilitiesMinor, totals.netWorthMinor)
-        XCTAssertEqual(totals.netWorthMinor, 65_000, "贷款系统账户不计入净资产")
+        XCTAssertEqual(totals.netWorthMinor, -435_000, "严格 B：贷款系统账户余额计入总负债与净资产")
     }
 
     func testNetWorthExcludesFlaggedAccount() {

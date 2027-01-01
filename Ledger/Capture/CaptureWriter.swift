@@ -471,6 +471,10 @@ enum ImportBatchStore {
         defaults.set(data, forKey: storageKey)
     }
 
+    static func clear(defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: storageKey)
+    }
+
     static func record(_ batch: ImportBatch, defaults: UserDefaults = .standard) {
         guard !batch.txnIds.isEmpty else { return }
         var all = load(defaults: defaults)

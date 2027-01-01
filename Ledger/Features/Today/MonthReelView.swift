@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// 月份胶片拨盘的横向胶片带：居中对齐当前选中月份，两侧相邻月份自然露出半张卡引导搓动。
-/// 手感：手指 1:1 跟手搓动（首尾 0.28 橡皮筋）→ 跨格轻刻度触感 → 松手 `translation + velocity*0.16` 惯性预测 →
-/// `interpolatingSpring(stiffness: 230, damping: 24)` 吸附落月。零玻璃、零渐变、零阴影。
+/// 手感：手指 1:1 跟手搓动（无起步死区、首尾 0.28 橡皮筋）→ 跨格轻刻度触感 → 松手 `translation + velocity*0.16` 惯性预测 →
+/// `.spring(response: 0.34, dampingFraction: 0.88)` 利落弹簧吸附落月。零玻璃、零渐变、零阴影。
 struct MonthReelView: View {
     let items: [MonthReelItem]
     @Binding var selectedMonth: Date
@@ -14,6 +14,7 @@ struct MonthReelView: View {
     @State private var position: Double = 0
     @State private var velocityX = PanVelocityEstimator()
     @State private var lastHapticIndex: Int = -1
+    @State private var scrubMoved = false
 
     private let cardWidth: CGFloat = 164
     private let cardSpacing: CGFloat = 10
@@ -49,10 +50,20 @@ struct MonthReelView: View {
             .allowsHitTesting(false)
 
             ForEach(visibleIndices, id: \.self) { index in
-                cardView(at: index, isCentered: index == centeredIndex)
-                    .frame(width: cardWidth, height: 68)
-                    .offset(x: CGFloat(Double(index) - position) * CGFloat(step))
-                    .zIndex(index == centeredIndex ? 2 : 1)
+                let item = items[index]
+                MonthReelCardView(
+                    title: item.title,
+                    monthKey: AppCalendar.monthKey(item.monthStart),
+                    expenseMinor: item.expenseMinor,
+                    balanceMinor: item.balanceMinor,
+                    isCentered: index == centeredIndex,
+                    isSelected: index == selectedIndex,
+                    onTap: { selectMonth(at: index) }
+                )
+                .equatable()
+                .frame(width: cardWidth, height: 68)
+                .offset(x: CGFloat(Double(index) - position) * CGFloat(step))
+                .zIndex(index == centeredIndex ? 2 : 1)
             }
         }
         .frame(maxWidth: .infinity)
@@ -68,11 +79,12 @@ struct MonthReelView: View {
         .onAppear {
             position = Double(selectedIndex)
             lastHapticIndex = centeredIndex
+            scrubMoved = false
         }
         .onChange(of: selectedMonth) { _, _ in
             let target = Double(selectedIndex)
             guard abs(position - target) > 0.001 else { return }
-            withAnimation(Theme.Motion.resolved(Theme.Motion.snapReel, reduceMotion: reduceMotion)) {
+            withAnimation(Theme.Motion.resolved(.spring(response: 0.34, dampingFraction: 0.88), reduceMotion: reduceMotion)) {
                 position = target
             }
         }
@@ -100,31 +112,149 @@ struct MonthReelView: View {
         .accessibilityHidden(true)
     }
 
-    private func cardView(at index: Int, isCentered: Bool) -> some View {
-        let item = items[index]
-        return Button {
-            selectMonth(at: index)
-        } label: {
+    private var scrubGesture: some Gesture {
+        DragGesture(minimumDistance: 0, coordinateSpace: .local)
+            .onChanged { value in
+                let dx = value.translation.width
+                let dy = value.translation.height
+                if !scrubMoved {
+                    // 2pt 内微小位移或竖向占优不启动搓动，保证轻点与按钮点击零干扰；
+                    // 一旦启动则按完整原始 dx 1:1 计算，不扣除阈值、无突跳。
+                    guard abs(dx) > 2, abs(dx) >= abs(dy) else { return }
+                    scrubMoved = true
+                    velocityX.reset()
+                    lastHapticIndex = selectedIndex
+                }
+                velocityX.record(time: value.time.timeIntervalSince1970, value: dx)
+
+                let next = MonthReelMath.continuousPosition(
+                    selectedIndex: selectedIndex,
+                    translationX: dx,
+                    cardStep: step,
+                    count: items.count
+                )
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) {
+                    position = next
+                }
+
+                let nearest = MonthReelMath.clampIndex(Int(next.rounded()), count: items.count)
+                if nearest != lastHapticIndex {
+                    lastHapticIndex = nearest
+                    Haptics.selection()
+                }
+            }
+            .onEnded { value in
+                let dx = value.translation.width
+                let didScrub = scrubMoved
+                scrubMoved = false
+                swipeArbiter?.childHorizontalActive = false
+
+                guard didScrub, abs(dx) >= 6 else {
+                    // 轻点或净位移过小：不 commit 月份变更（跳转交给卡片 Button action），仅把位置复位到当前选中月。
+                    velocityX.reset()
+                    lastHapticIndex = selectedIndex
+                    withAnimation(Theme.Motion.resolved(.spring(response: 0.34, dampingFraction: 0.88), reduceMotion: reduceMotion)) {
+                        position = Double(selectedIndex)
+                    }
+                    return
+                }
+
+                let vx = velocityX.velocityPerSecond
+                let target = MonthReelMath.snappedIndex(
+                    selectedIndex: selectedIndex,
+                    translationX: dx,
+                    velocityX: vx,
+                    cardStep: step,
+                    count: items.count
+                )
+                velocityX.reset()
+                lastHapticIndex = target
+                commitSelection(targetIndex: target, animatePositionFromCurrent: true)
+            }
+    }
+
+    private func selectMonth(at index: Int) {
+        guard !items.isEmpty else { return }
+        let clamped = MonthReelMath.clampIndex(index, count: items.count)
+        if clamped != selectedIndex {
+            Haptics.selection()
+        }
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            selectedMonth = items[clamped].monthStart
+        }
+        withAnimation(Theme.Motion.resolved(.spring(response: 0.34, dampingFraction: 0.88), reduceMotion: reduceMotion)) {
+            position = Double(clamped)
+        }
+    }
+
+    private func commitSelection(targetIndex: Int, animatePositionFromCurrent: Bool) {
+        guard !items.isEmpty else { return }
+        let clamped = MonthReelMath.clampIndex(targetIndex, count: items.count)
+        if clamped != selectedIndex {
+            Haptics.selection()
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                selectedMonth = items[clamped].monthStart
+            }
+        }
+        let targetPosition = Double(clamped)
+        if animatePositionFromCurrent {
+            withAnimation(Theme.Motion.resolved(.spring(response: 0.34, dampingFraction: 0.88), reduceMotion: reduceMotion)) {
+                position = targetPosition
+            }
+        } else {
+            position = targetPosition
+        }
+    }
+}
+
+/// Equatable 胶片卡片：搓动每帧只改外层 offset，只有中心态/选中态/金额变化的那几张卡才重算 body。
+private struct MonthReelCardView: View, Equatable {
+    let title: String
+    let monthKey: String
+    let expenseMinor: Int64
+    let balanceMinor: Int64
+    let isCentered: Bool
+    let isSelected: Bool
+    let onTap: () -> Void
+
+    /// 忽略动作闭包（每次父视图求值都会新建），只比较值字段。
+    static func == (lhs: MonthReelCardView, rhs: MonthReelCardView) -> Bool {
+        lhs.title == rhs.title
+            && lhs.monthKey == rhs.monthKey
+            && lhs.expenseMinor == rhs.expenseMinor
+            && lhs.balanceMinor == rhs.balanceMinor
+            && lhs.isCentered == rhs.isCentered
+            && lhs.isSelected == rhs.isSelected
+    }
+
+    var body: some View {
+        Button(action: onTap) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 4) {
-                    Text(item.title)
+                    Text(title)
                         .font(Theme.Fonts.footnoteStrong)
                         .foregroundStyle(isCentered ? Theme.accent : Color.primary)
                         .lineLimit(1)
                     Spacer(minLength: 0)
-                    if index == selectedIndex {
+                    if isSelected {
                         Image(systemName: "checkmark")
                             .font(.system(size: 10, weight: .bold))
                             .foregroundStyle(Theme.accent)
                     }
                 }
-                Text("支出 \(Money.format(item.expenseMinor))")
+                Text("支出 \(Money.format(expenseMinor))")
                     .font(Theme.Fonts.micro)
                     .monospacedDigit()
                     .foregroundStyle(Theme.textSecondary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.82)
-                Text("结余 \(Money.format(item.balanceMinor, showSign: true))")
+                Text("结余 \(Money.format(balanceMinor, showSign: true))")
                     .font(Theme.Fonts.micro)
                     .monospacedDigit()
                     .foregroundStyle(Theme.textSecondary)
@@ -145,78 +275,8 @@ struct MonthReelView: View {
             .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(item.title)，支出 \(Money.format(item.expenseMinor))，结余 \(Money.format(item.balanceMinor))")
+        .accessibilityLabel("\(title)，支出 \(Money.format(expenseMinor))，结余 \(Money.format(balanceMinor))")
         .accessibilityAddTraits(isCentered ? .isSelected : [])
-        .accessibilityIdentifier("monthReel.card.\(AppCalendar.monthKey(item.monthStart))")
-    }
-
-    private var scrubGesture: some Gesture {
-        DragGesture(minimumDistance: 6, coordinateSpace: .local)
-            .onChanged { value in
-                swipeArbiter?.childHorizontalActive = true
-                velocityX.record(time: value.time.timeIntervalSince1970, value: value.translation.width)
-                let next = MonthReelMath.continuousPosition(
-                    selectedIndex: selectedIndex,
-                    translationX: value.translation.width,
-                    cardStep: step,
-                    count: items.count
-                )
-                position = next
-                let nearest = MonthReelMath.clampIndex(Int(next.rounded()), count: items.count)
-                if nearest != lastHapticIndex {
-                    lastHapticIndex = nearest
-                    Haptics.selection()
-                }
-            }
-            .onEnded { value in
-                let vx = velocityX.velocityPerSecond
-                let target = MonthReelMath.snappedIndex(
-                    selectedIndex: selectedIndex,
-                    translationX: value.translation.width,
-                    velocityX: vx,
-                    cardStep: step,
-                    count: items.count
-                )
-                commitSelection(targetIndex: target, animatePositionFromCurrent: true)
-                velocityX.reset()
-                lastHapticIndex = target
-                swipeArbiter?.childHorizontalActive = false
-            }
-    }
-
-    private func selectMonth(at index: Int) {
-        let clamped = MonthReelMath.clampIndex(index, count: items.count)
-        guard !items.isEmpty else { return }
-        if clamped != selectedIndex {
-            Haptics.selection()
-        }
-        var transaction = Transaction()
-        transaction.disablesAnimations = true
-        withTransaction(transaction) {
-            selectedMonth = items[clamped].monthStart
-        }
-        withAnimation(Theme.Motion.resolved(Theme.Motion.snapReel, reduceMotion: reduceMotion)) {
-            position = Double(clamped)
-        }
-    }
-
-    private func commitSelection(targetIndex: Int, animatePositionFromCurrent: Bool) {
-        guard !items.isEmpty else { return }
-        if targetIndex != selectedIndex {
-            Haptics.selection()
-            var transaction = Transaction()
-            transaction.disablesAnimations = true
-            withTransaction(transaction) {
-                selectedMonth = items[targetIndex].monthStart
-            }
-        }
-        let targetPosition = Double(targetIndex)
-        if animatePositionFromCurrent {
-            withAnimation(Theme.Motion.resolved(Theme.Motion.snapReel, reduceMotion: reduceMotion)) {
-                position = targetPosition
-            }
-        } else {
-            position = targetPosition
-        }
+        .accessibilityIdentifier("monthReel.card.\(monthKey)")
     }
 }

@@ -1,6 +1,7 @@
 import SwiftUI
 import SwiftData
 import Charts
+import UIKit
 
 /// 月度报告：收入/支出/结余、环比、储蓄率、分类排行、每日趋势、大额支出。
 struct MonthlyReportView: View {
@@ -11,6 +12,7 @@ struct MonthlyReportView: View {
     @State private var monthAnchor: Date
     @State private var pdfURL: URL?
     @State private var shareImage: UIImage?
+    private let headerMode: LedgerHeaderMode
 
     /// 引用盒缓存：body 与分享任务读同一份报告，避免每次访问都重跑 MonthlyReportBuilder。
     private final class ReportBox {
@@ -19,7 +21,8 @@ struct MonthlyReportView: View {
     }
     @State private var reportBox = ReportBox()
 
-    init(month: Date) {
+    init(month: Date, headerMode: LedgerHeaderMode = .push) {
+        self.headerMode = headerMode
         _monthAnchor = State(initialValue: month)
     }
 
@@ -50,7 +53,56 @@ struct MonthlyReportView: View {
 
     var body: some View {
         let report = report
-        ScrollView {
+        VStack(spacing: 0) {
+            LedgerPushHeader("月度报告", mode: headerMode) {
+                HStack(spacing: Theme.Spacing.s) {
+                    NavigationLink {
+                        YearOverviewView(year: AppCalendar.gregorian.component(.year, from: monthAnchor))
+                            .hidesLedgerTabBarOnPush()
+                    } label: {
+                        Image(systemName: "calendar")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(Color.primary)
+                            .frame(width: 44, height: 44)
+                            .background(Theme.controlBackground, in: Circle())
+                            .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 0.5))
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(PressableStyle())
+                    .accessibilityLabel("年度视角")
+
+                    Menu {
+                        ShareLink(item: shareText(report)) {
+                            Label("分享文字", systemImage: "text.alignleft")
+                        }
+                        if let url = pdfURL {
+                            ShareLink(item: url) {
+                                Label("分享 PDF", systemImage: "doc.richtext")
+                            }
+                        }
+                        if let image = shareImage {
+                            ShareLink(
+                                item: Image(uiImage: image),
+                                preview: SharePreview("轻账月报 \(monthTitle)", image: Image(uiImage: image))
+                            ) {
+                                Label("分享图片", systemImage: "photo")
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "square.and.arrow.up")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(report.hasData ? Color.primary : Theme.textSecondary)
+                            .frame(width: 44, height: 44)
+                            .background(Theme.controlBackground, in: Circle())
+                            .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 0.5))
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!report.hasData)
+                    .accessibilityLabel("分享月报")
+                }
+            }
+            ScrollView {
             VStack(spacing: Theme.Spacing.l) {
                 monthSwitcher
                 summaryCard(report)
@@ -66,46 +118,12 @@ struct MonthlyReportView: View {
             }
             .padding(.horizontal, Theme.Spacing.l)
             .padding(.bottom, Theme.Spacing.xxl)
+            }
+            .background(Theme.pageBackground)
+            .ledgerTabBarClearance()
         }
         .background(Theme.pageBackground)
-        .ledgerTabBarClearance()
-        .navigationTitle("月度报告")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                NavigationLink {
-                    YearOverviewView(year: AppCalendar.gregorian.component(.year, from: monthAnchor))
-                        .hidesLedgerTabBarOnPush()
-                } label: {
-                    Image(systemName: "calendar")
-                }
-                .accessibilityLabel("年度视角")
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    ShareLink(item: shareText(report)) {
-                        Label("分享文字", systemImage: "text.alignleft")
-                    }
-                    if let url = pdfURL {
-                        ShareLink(item: url) {
-                            Label("分享 PDF", systemImage: "doc.richtext")
-                        }
-                    }
-                    if let image = shareImage {
-                        ShareLink(
-                            item: Image(uiImage: image),
-                            preview: SharePreview("轻账月报 \(monthTitle)", image: Image(uiImage: image))
-                        ) {
-                            Label("分享图片", systemImage: "photo")
-                        }
-                    }
-                } label: {
-                    Image(systemName: "square.and.arrow.up")
-                }
-                .disabled(!report.hasData)
-                .accessibilityLabel("分享月报")
-            }
-        }
+        .toolbar(.hidden, for: .navigationBar)
         .task(id: reportKey) {
             await refreshShareAssets()
         }

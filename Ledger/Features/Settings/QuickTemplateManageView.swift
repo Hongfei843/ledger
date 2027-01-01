@@ -21,7 +21,12 @@ struct QuickTemplateListView: View {
     }
 
     var body: some View {
-        List {
+        VStack(spacing: 0) {
+            LedgerPushHeader("常用组合", mode: .push) {
+                LedgerIconButton(systemName: "plus", label: "新建常用组合") { showAdd = true }
+                    .accessibilityIdentifier("quickTemplates.add")
+            }
+            List {
             Section {
                 if live.isEmpty {
                     Text("还没有常用组合。\n在「记一笔」里填好金额和分类后，点右上角「···」→ 保存为常用组合。")
@@ -47,10 +52,13 @@ struct QuickTemplateListView: View {
             } footer: {
                 Text("点一下编辑，左滑删除。记一笔时点模板即可一键套用。")
             }
+            }
+            .ledgerTabBarClearance()
+            .scrollContentBackground(.hidden)
+            .background(Theme.pageBackground)
         }
-        .ledgerTabBarClearance()
-        .scrollContentBackground(.hidden)
         .background(Theme.pageBackground)
+        .toolbar(.hidden, for: .navigationBar)
         .confirmationDialog(
             "删除这个常用组合？",
             isPresented: $showDeleteConfirm,
@@ -60,19 +68,6 @@ struct QuickTemplateListView: View {
             Button("取消", role: .cancel) { deleteTarget = nil }
         } message: {
             Text("删除后记一笔时不能再一键套用；已记的流水不受影响。")
-        }
-        .navigationTitle("常用组合")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    showAdd = true
-                } label: {
-                    Image(systemName: "plus").toolbarCapsuleLabel()
-                }
-                .accessibilityLabel("新建常用组合")
-                .accessibilityIdentifier("quickTemplates.add")
-            }
         }
         .sheet(item: $editing) { template in
             QuickTemplateEditView(template: template)
@@ -192,7 +187,14 @@ struct QuickTemplateEditView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            VStack(spacing: 0) {
+                LedgerPushHeader(template == nil ? "新建常用组合" : "编辑常用组合", mode: .sheet) {
+                    Button("保存") { save() }
+                        .buttonStyle(.plain)
+                        .ledgerHeaderCapsule(enabled: canSave)
+                        .disabled(!canSave)
+                }
+                Form {
                 Section("名称") {
                     TextField("如 星巴克拿铁", text: $name)
                 }
@@ -242,24 +244,16 @@ struct QuickTemplateEditView: View {
                     TextField("商家 / 对方", text: $payee)
                     TextField("备注", text: $note)
                 }
+                }
+                .scrollContentBackground(.hidden)
+                .background(Theme.pageBackground)
+                .onAppear { categoryId = normalizedCategoryId() }
+                .onChange(of: type) { _, newValue in
+                    categoryId = normalizedCategoryId(for: newValue)
+                }
             }
-            .scrollContentBackground(.hidden)
             .background(Theme.pageBackground)
-            .onAppear { categoryId = normalizedCategoryId() }
-            .onChange(of: type) { _, newValue in
-                categoryId = normalizedCategoryId(for: newValue)
-            }
-            .navigationTitle(template == nil ? "新建常用组合" : "编辑常用组合")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") { save() }
-                        .disabled(!canSave)
-                }
-            }
+            .toolbar(.hidden, for: .navigationBar)
         }
     }
 
