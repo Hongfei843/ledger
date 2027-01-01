@@ -210,8 +210,8 @@ final class EntryLBM2Tests: XCTestCase {
     func testVisibleCategoriesUseFixedSortOrderAndFilterSpecialKinds() {
         let bookId = UUID()
         let otherBook = UUID()
-        func makeCat(_ name: String, _ order: Int, kind: CategoryKind = .expense, book: UUID? = nil) -> Category {
-            Category(bookId: book ?? bookId, name: name, kind: kind, sortOrder: order)
+        func makeCat(_ name: String, _ order: Int, kind: Ledger.CategoryKind = .expense, book: UUID? = nil) -> Ledger.Category {
+            Ledger.Category(bookId: book ?? bookId, name: name, kind: kind, sortOrder: order)
         }
         let transport = makeCat("交通", 40)
         let food = makeCat("餐饮", 10)
