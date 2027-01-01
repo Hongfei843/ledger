@@ -340,7 +340,8 @@ struct ImportPreviewStepView: View {
             if buckets[day] == nil { order.append(day) }
             buckets[day, default: []].append(item)
         }
-        return order.map { day in PreviewDayGroup(day: day, items: buckets[day] ?? []) }
+        // 日期分组按日期降序排列（最新日期在上，与 iCost 一致），仅排序 UI 分组不改原始 items 顺序
+        return order.sorted(by: { $0 > $1 }).map { day in PreviewDayGroup(day: day, items: buckets[day] ?? []) }
     }
 
     private func isEffectivelySkipped(_ item: ImportPreviewItem) -> Bool {
@@ -368,11 +369,11 @@ struct ImportPreviewStepView: View {
     }
 
     private var expenseCountToImport: Int {
-        willImportItems.filter { $0.row.kind == .expense }.count
+        willImportItems.filter { $0.row.kind == .expense && !$0.isTransferLike }.count
     }
 
     private var incomeCountToImport: Int {
-        willImportItems.filter { $0.row.kind == .income }.count
+        willImportItems.filter { $0.row.kind == .income && !$0.isTransferLike }.count
     }
 
     private var estimatedNewAccountCount: Int {
@@ -502,7 +503,7 @@ struct ImportPreviewStepView: View {
                     .font(Theme.Fonts.rowTitleStrong)
                     .foregroundStyle(.primary)
                 if transferLikeCount > 0 && importTransfers {
-                    Text("含 \(items.filter { $0.isTransferLike && !isEffectivelySkipped($0) }.count) 笔记为转账")
+                    Text("另有 \(items.filter { $0.isTransferLike && !isEffectivelySkipped($0) }.count) 笔提现/互转记为转账（不计收支）")
                         .font(Theme.Fonts.small)
                         .foregroundStyle(Theme.textSecondary)
                 }
@@ -767,14 +768,27 @@ struct ImportPreviewStepView: View {
                     .minimumScaleFactor(0.8)
                 if !isSelecting {
                     if item.isHardDuplicate {
-                        Text("跳过").font(Theme.Fonts.small).foregroundStyle(Theme.textTertiary)
+                        Text("已导入·跳过").font(Theme.Fonts.small).foregroundStyle(Theme.textTertiary)
+                            .lineLimit(1).minimumScaleFactor(0.8)
                     } else if item.isTransferLike && !importTransfers {
                         Text("不导入").font(Theme.Fonts.small).foregroundStyle(Theme.textTertiary)
-                    } else {
-                        Button(item.isSkipped ? "恢复" : "跳过") { toggleSkip(item.id) }
+                    } else if item.isSkipped {
+                        Button("已跳过·恢复") { toggleSkip(item.id) }
                             .font(Theme.Fonts.smallStrong)
-                            .foregroundStyle(item.isSkipped ? Theme.accent : Theme.textSecondary)
+                            .foregroundStyle(Theme.warning)
+                            .lineLimit(1).minimumScaleFactor(0.8)
                             .frame(minHeight: 28)
+                    } else {
+                        // 正常待导入行只放低调的减号小图标钮供单行跳过，避免每行都印「跳过」二字造成全跳过的错觉
+                        Button { toggleSkip(item.id) } label: {
+                            Image(systemName: "minus.circle")
+                                .font(.system(size: 14))
+                                .foregroundStyle(Theme.textTertiary)
+                                .frame(width: 32, height: 28)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("跳过这条")
                     }
                 }
             }

@@ -4,10 +4,12 @@ import SwiftData
 import UIKit
 @testable import Ledger
 
-/// CI 截图管线：在模拟器里把全部预览页（2.0 M1 起 39 个业务/专项页 + 2 个诊断页 = 41 页，light/dark 共 82 张）渲染成 PNG，
+/// CI 截图管线：在模拟器里把全部预览页（2.2 M3 起 43 个业务/专项页 + 2 个诊断页 = 45 页，light/dark 共 90 张）渲染成 PNG，
 /// 写到仓库根目录的 preview-shots/（由 workflow 上传为 artifact，供肉眼检查视觉迭代）。
 /// 任何单页渲染失败都不应让测试套件崩掉——记入 manifest，只有「全部失败」才 XCTFail。
 final class ScreenshotRendererTests: XCTestCase {
+
+    private var previewBookIdForRender: UUID?
 
     private static let outputRoot: URL = {
         var url = URL(fileURLWithPath: #filePath)
@@ -30,6 +32,7 @@ final class ScreenshotRendererTests: XCTestCase {
             return b
         }()
         BookScope.setCurrent(book.id)
+        self.previewBookIdForRender = book.id
 
         let calendar = AppCalendar.gregorian
         let now = Date()
@@ -141,7 +144,7 @@ final class ScreenshotRendererTests: XCTestCase {
 
         let claim = Claim(bookId: book.id, title: "本月报销", periodMonth: AppCalendar.monthKey(now))
         context.insert(claim)
-        let reimbursable1 = txn(.expense, 420_00, debit, -6, category: "交通", note: "打车 · 出差")
+        let reimbursable1 = txn(.expense, 420_00, debit, -6, category: "交通出行", note: "打车 · 出差")
         reimbursable1.isReimbursable = true
         reimbursable1.claimId = claim.id
         let reimbursable2 = txn(.expense, 88_00, debit, -7, category: "餐饮", note: "客户午餐")
@@ -266,6 +269,10 @@ final class ScreenshotRendererTests: XCTestCase {
 
     @MainActor
     private func render(_ name: String, scheme: ColorScheme, content: AnyView) -> Bool {
+        // 防止测试宿主 App 自身的 RootTabView 磁盘库启动自检把全局 BookScope 覆盖成磁盘库账本 id
+        if let bid = previewBookIdForRender {
+            BookScope.setCurrent(bid)
+        }
         let root = ZStack {
             Theme.pageBackground
             content
@@ -287,6 +294,11 @@ final class ScreenshotRendererTests: XCTestCase {
 
         // 等布局与 @Query 数据就绪；先 layout 一次触发 onAppear，再给异步状态一个短窗口提交。
         RunLoop.main.run(until: Date().addingTimeInterval(0.8))
+        // 首轮 RunLoop 期间宿主异步 boot 若写入了磁盘库 BookScope，这里再纠正回预览账本并让 @AppStorage 完成刷新
+        if let bid = previewBookIdForRender {
+            BookScope.setCurrent(bid)
+        }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
         hosting.view.setNeedsLayout()
         hosting.view.layoutIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.2))
