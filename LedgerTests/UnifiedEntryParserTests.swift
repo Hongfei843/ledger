@@ -199,7 +199,7 @@ final class UnifiedEntryParserTests: XCTestCase {
         let result = parse("午饭32块，打车18块5，然后超市花了200")
         XCTAssertEqual(result.items.count, 3)
         XCTAssertEqual(result.items.map { $0.amountMinor }, [3200, 1850, 20000])
-        XCTAssertEqual(result.items.map { $0.categoryId }, [foodId, transitId, foodId])
+        XCTAssertEqual(result.items.map { $0.categoryId }, [foodId, transitId, dailyId]) // 「超市」按 TextDraftParser 规则归「日用」dailyId
         XCTAssertTrue(result.items.allSatisfy { $0.hasValidAmount })
         XCTAssertTrue(result.rejectedAccountBalanceNotice == nil)
         XCTAssertEqual(result.primary.amountMinor, 3200)

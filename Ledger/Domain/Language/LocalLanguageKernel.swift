@@ -447,10 +447,7 @@ enum LocalLanguageKernel {
 
         // 特殊隔离保护：账户余额陈述不应硬当成消费/收入金额
         let hasBalanceCue = utterance.contains("余额") || utterance.contains("欠款")
-        let hasExpenseAction = utterance.range(
-            of: #"花了|买了|消费|支付|付了|吃饭|午饭|晚饭|早饭|早餐|午餐|晚餐|打车|购物|还了|交了"#,
-            options: .regularExpression
-        ) != nil
+        let hasExpenseAction = LedgerRegex.firstRange(#"花了|买了|消费|支付|付了|吃饭|午饭|晚饭|早饭|早餐|午餐|晚餐|打车|购物|还了|交了"#, in: utterance) != nil
         if utterance.contains("余额"), hasBalanceCue, !hasExpenseAction {
             draft.amountMinor = nil
             draft.categoryNameHint = nil
@@ -462,10 +459,7 @@ enum LocalLanguageKernel {
         // 金额：优先改口结果；无改口时用 bestAmountMatch（支持 原价99优惠10实付89）
         let prefText = SpokenAmountParser.preferredAmountText(in: utterance)
         let preferredMinor = prefText.isEmpty ? nil : SpokenAmountParser.amountMinor(fromPhrase: prefText)
-        let hasCorrectionMarker = utterance.range(
-            of: #"不对|改成|改为|不是|说错了|应该是"#,
-            options: .regularExpression
-        ) != nil
+        let hasCorrectionMarker = LedgerRegex.firstRange(#"不对|改成|改为|不是|说错了|应该是"#, in: utterance) != nil
 
         if let minor = preferredMinor {
             draft.amountMinor = minor
@@ -790,10 +784,7 @@ enum LocalLanguageKernel {
         if !anchor && balanceSignal && text.contains("期") && text.contains("账单") { return false }
         // 无账户锚点的纯消费句（如「午饭花了32块」）不进入建账/校准
         if !anchor {
-            let pureExpense = text.range(
-                of: #"午饭|晚饭|早饭|早餐|午餐|晚餐|外卖|奶茶|咖啡|买菜|购物|消费了|花了\d+[元块]?"#,
-                options: .regularExpression
-            ) != nil
+            let pureExpense = LedgerRegex.firstRange(#"午饭|晚饭|早饭|早餐|午餐|晚餐|外卖|奶茶|咖啡|买菜|购物|消费了|花了\d+[元块]?"#, in: text) != nil
             if pureExpense { return false }
         }
         return true
@@ -958,7 +949,7 @@ enum LocalLanguageKernel {
         let candidates = SpokenAmountParser.allAmounts(in: norm)
         for candidate in candidates {
             let before = contextBefore(range: candidate.range, in: norm, length: 10)
-            if before.range(of: #"额度\s*$"#, options: .regularExpression) != nil { continue }
+            if LedgerRegex.firstRange(#"额度\s*$"#, in: before) != nil { continue }
             let near = contextBefore(range: candidate.range, in: norm, length: 3)
             let neg = near.hasSuffix("负")
             return AmountInfo(
@@ -1005,7 +996,7 @@ enum LocalLanguageKernel {
 
     private static func flexibleInt(_ token: String) -> Int? {
         let t = token.trimmingCharacters(in: .whitespaces)
-        if t.range(of: #"^\d+$"#, options: .regularExpression) != nil {
+        if LedgerRegex.firstRange(#"^\d+$"#, in: t) != nil {
             return Int(t)
         }
         guard let value = SpokenAmountParser.parseChineseInteger(t), value >= 0, value <= Int64(Int.max) else { return nil }
@@ -1027,7 +1018,7 @@ enum LocalLanguageKernel {
                   prevRange.upperBound <= curRange.lowerBound else { continue }
             let gap = String(segment[prevRange.upperBound..<curRange.lowerBound])
             let gapHasChinese = gap.contains { $0 >= "\u{4e00}" && $0 <= "\u{9fff}" }
-            let gapHasBlocker = gap.range(of: #"不对|不是|改|说错|优惠|原价|立减|满减"#, options: .regularExpression) != nil
+            let gapHasBlocker = LedgerRegex.firstRange(#"不对|不是|改|说错|优惠|原价|立减|满减"#, in: gap) != nil
             guard !gap.isEmpty, gap.count <= 12, gapHasChinese, !gapHasBlocker else { continue }
 
             let piece = SpokenAmountParser.normalize(String(segment[currentStartIndex..<prevRange.upperBound]))

@@ -132,18 +132,12 @@ enum UnifiedEntryParser {
         }
 
         // 2) 花/买/付/刷 动词紧邻金额（如「余额宝花 32」「余额付 50」）：是一笔流水，不拦截
-        if text.range(
-            of: #"(?:花|买|付|刷)\s*(?:了\s*)?(?:¥\s*)?(?:\d|[零〇一二两三四五六七八九十百千万亿])"#,
-            options: .regularExpression
-        ) != nil {
+        if LedgerRegex.firstRange(#"(?:花|买|付|刷)\s*(?:了\s*)?(?:¥\s*)?(?:\d|[零〇一二两三四五六七八九十百千万亿])"#, in: text) != nil {
             return false
         }
 
         // 3) 支付渠道扣款语境（如「余额宝代扣」「余额扣款」）：「余额」指扣款来源而非报余额
-        if text.range(
-            of: #"(?:余额宝|账户余额|余额|零钱)\s*(?:扣|付|刷|代扣)"#,
-            options: .regularExpression
-        ) != nil {
+        if LedgerRegex.firstRange(#"(?:余额宝|账户余额|余额|零钱)\s*(?:扣|付|刷|代扣)"#, in: text) != nil {
             return false
         }
 
@@ -233,7 +227,7 @@ enum UnifiedEntryParser {
         }
 
         if baseMinor == nil {
-            let hasOverlongDigits = utterance.range(of: #"\d{10,}"#, options: .regularExpression) != nil
+            let hasOverlongDigits = LedgerRegex.firstRange(#"\d{10,}"#, in: utterance) != nil
             if !hasOverlongDigits, let k = kernelMinor, k > 0 {
                 let conf = min(max(kernelConf, 0.65), 0.95)
                 return (k, conf, true, nil)
@@ -250,10 +244,7 @@ enum UnifiedEntryParser {
         let baseHasDoubt = baseConf < 0.85 || base.warnings.contains(where: {
             $0.contains("听到多个金额") || $0.contains("只听到标价")
         })
-        let hasExplicitUnitInUtterance = utterance.range(
-            of: #"实付|实际支付|块钱|块|元|圆"#,
-            options: .regularExpression
-        ) != nil
+        let hasExplicitUnitInUtterance = LedgerRegex.firstRange(#"实付|实际支付|块钱|块|元|圆"#, in: utterance) != nil
 
         if baseConf >= 0.9, hasExplicitUnitInUtterance, !baseHasDoubt {
             return (b, baseConf, false, nil)
@@ -264,17 +255,11 @@ enum UnifiedEntryParser {
         let spokenMatch = SpokenAmountParser.bestAmountMatch(in: matchSource)
         let spokenConfirmsKernel = spokenMatch.map { $0.minor == k } ?? false
         let matchText = spokenMatch?.matchedText ?? preferredPhrase
-        let matchedHasChineseDigit = matchText.range(
-            of: #"[零〇一二两三四五六七八九十百千万亿]"#,
-            options: .regularExpression
-        ) != nil
+        let matchedHasChineseDigit = LedgerRegex.firstRange(#"[零〇一二两三四五六七八九十百千万亿]"#, in: matchText) != nil
 
         if spokenConfirmsKernel, baseHasDoubt || matchedHasChineseDigit {
             let spokenConf = spokenMatch?.confidence ?? 0.8
-            let matchedHasUnit = matchText.range(
-                of: #"块|元|圆|毛|角|分|¥"#,
-                options: .regularExpression
-            ) != nil
+            let matchedHasUnit = LedgerRegex.firstRange(#"块|元|圆|毛|角|分|¥"#, in: matchText) != nil
             if matchedHasUnit {
                 let targetConf = min(0.96, max(0.9, max(kernelConf, spokenConf * 0.95)))
                 return (k, targetConf, true, "口语金额已按「\(matchText)」校准为 \(Money.format(k))，请核对。")

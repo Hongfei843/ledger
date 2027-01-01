@@ -180,7 +180,7 @@ enum SpokenAmountParser {
         }
         guard !s.isEmpty, !s.contains("¥") else { return nil }
 
-        let hasYuan = s.range(of: #"块钱|块|元|圆"#, options: .regularExpression) != nil
+        let hasYuan = LedgerRegex.firstRange(#"块钱|块|元|圆"#, in: s) != nil
         if !hasYuan {
             // 1) 纯毛/角短语：八毛 = 80，五毛五 = 55，五角五分 = 55
             if let jm = firstMatch(#"^([零〇一二两三四五六七八九十百\d]{1,6})[毛角]([\s\S]*)$"#, in: s),
@@ -221,7 +221,7 @@ enum SpokenAmountParser {
         }
 
         // 含块/元/圆：拆出整数（或小数）主部 + 零/毛/分尾
-        guard let unitRange = s.range(of: #"块钱|块|元|圆"#, options: .regularExpression) else { return nil }
+        guard let unitRange = LedgerRegex.firstRange(#"块钱|块|元|圆"#, in: s) else { return nil }
         let head = String(s[..<unitRange.lowerBound])
         let rest = String(s[unitRange.upperBound...])
         guard !head.isEmpty else { return nil }
@@ -232,7 +232,7 @@ enum SpokenAmountParser {
         }
 
         let yuan: Int64?
-        if head.range(of: #"^(?:\d{1,3}(?:,\d{3})+|\d+)$"#, options: .regularExpression) != nil {
+        if LedgerRegex.firstRange(#"^(?:\d{1,3}(?:,\d{3})+|\d+)$"#, in: head) != nil {
             yuan = Int64(head.replacingOccurrences(of: ",", with: ""))
         } else {
             yuan = parseChineseInteger(head)
@@ -252,7 +252,7 @@ enum SpokenAmountParser {
         }
 
         // 毛/角 + 可选分
-        if let jmRange = rest.range(of: #"[毛角]"#, options: .regularExpression) {
+        if let jmRange = LedgerRegex.firstRange(#"[毛角]"#, in: rest) {
             let jiaoToken = String(rest[..<jmRange.lowerBound])
             var fenPart = String(rest[jmRange.upperBound...])
             guard let j = parseSmallNumberToken(jiaoToken), (0..<100).contains(j) else { return nil }
@@ -375,7 +375,7 @@ enum SpokenAmountParser {
                   let phrase = substring(of: m.range, in: text),
                   let minor = amountMinor(fromPhrase: phrase), minor != 0 else { continue }
             let ctx = contextWindow(around: m.range, in: text, before: 12, after: 4)
-            if ctx.before.range(of: #"(?:版本|version|v|V)\s*$"#, options: [.regularExpression, .caseInsensitive]) != nil {
+            if LedgerRegex.firstRange(#"(?:版本|version|v|V)\s*$"#, in: ctx.before, options: .caseInsensitive) != nil {
                 continue
             }
             appendClaim(range: m.range, phrase: phrase, minor: minor, confidence: 0.92)
@@ -503,11 +503,11 @@ enum SpokenAmountParser {
             if negativeWords.contains(where: { beforeNear.contains($0) }) {
                 score -= 5.0
             }
-            if ctx.before.range(of: #"(?:信用)?额度\s*$"#, options: .regularExpression) != nil,
+            if LedgerRegex.firstRange(#"(?:信用)?额度\s*$"#, in: ctx.before) != nil,
                !ctx.before.hasSuffix("已用额度") {
                 score -= 5.0
             }
-            if ctx.before.range(of: #"余额\s*$"#, options: .regularExpression) != nil {
+            if LedgerRegex.firstRange(#"余额\s*$"#, in: ctx.before) != nil {
                 score -= 2.0
             }
             if score > bestScore {
@@ -618,10 +618,10 @@ enum SpokenAmountParser {
         if before.trimmingCharacters(in: .whitespaces).hasSuffix("-") {
             return true
         }
-        if before.range(of: #"(?:尾号|卡号|账号|后四位|末四位|卡尾|银行卡号|单号|订单号|编号|手机号|电话号|电话|身份证|卡)\s*:?\s*$"#, options: .regularExpression) != nil {
+        if LedgerRegex.firstRange(#"(?:尾号|卡号|账号|后四位|末四位|卡尾|银行卡号|单号|订单号|编号|手机号|电话号|电话|身份证|卡)\s*:?\s*$"#, in: before) != nil {
             return true
         }
-        if after.range(of: #"^\s*(?:尾号|卡尾)"#, options: .regularExpression) != nil {
+        if LedgerRegex.firstRange(#"^\s*(?:尾号|卡尾)"#, in: after) != nil {
             return true
         }
         // ≥7 位无分隔连续数字且无货币单位 → 银行卡/手机号等长号码
@@ -629,16 +629,16 @@ enum SpokenAmountParser {
             return true
         }
         let suffixExcluded = #"^\s*(?:年|月|日|号|点|期|岁|层|楼|倍|%|％|个人|人|个|杯|份|次|天|小时|分钟|件|张|笔|公里|斤|瓶|箱|包|顿|间|晚|折|元|块|圆|毛|角|分)"#
-        if after.range(of: suffixExcluded, options: .regularExpression) != nil {
+        if LedgerRegex.firstRange(suffixExcluded, in: after) != nil {
             return true
         }
-        if after.range(of: #"^\s*[-/]\s*\d"#, options: .regularExpression) != nil {
+        if LedgerRegex.firstRange(#"^\s*[-/]\s*\d"#, in: after) != nil {
             return true
         }
-        if before.range(of: #"(?:月|年|第|:|：|周|星期|礼拜)\s*$"#, options: .regularExpression) != nil {
+        if LedgerRegex.firstRange(#"(?:月|年|第|:|：|周|星期|礼拜)\s*$"#, in: before) != nil {
             return true
         }
-        if before.range(of: #"(?:\d{4}|\d{1,2})\s*[-/]\s*$"#, options: .regularExpression) != nil {
+        if LedgerRegex.firstRange(#"(?:\d{4}|\d{1,2})\s*[-/]\s*$"#, in: before) != nil {
             return true
         }
         return false
@@ -691,7 +691,7 @@ enum SpokenAmountParser {
     private static func parseSmallNumberToken(_ token: String) -> Int64? {
         let t = token.trimmingCharacters(in: .whitespaces)
         guard !t.isEmpty else { return nil }
-        if t.range(of: #"^\d{1,2}$"#, options: .regularExpression) != nil {
+        if LedgerRegex.firstRange(#"^\d{1,2}$"#, in: t) != nil {
             return Int64(t)
         }
         if let ascii = chineseDigitsToAscii(t), (1...2).contains(ascii.count) {
@@ -703,7 +703,7 @@ enum SpokenAmountParser {
 
     /// 精确阿拉伯小数转分（整数位运算，第 3 位小数四舍五入到分，无 Double、溢出返回 nil）。
     private static func arabicDecimalMinor(_ raw: String) -> Int64? {
-        guard raw.range(of: #"^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$"#, options: .regularExpression) != nil else { return nil }
+        guard LedgerRegex.firstRange(#"^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$"#, in: raw) != nil else { return nil }
         let clean = raw.replacingOccurrences(of: ",", with: "")
         let parts = clean.components(separatedBy: ".")
         guard parts.count <= 2, let yuan = Int64(parts[0]) else { return nil }

@@ -320,7 +320,7 @@ enum AccountBatchApplier {
             .replacingOccurrences(of: "\u{00A0}", with: "")
             .replacingOccurrences(of: " ", with: "")
             .lowercased()
-        if let r = text.range(of: #"(\(\d{2,6}\)|••\d{2,6})$"#, options: .regularExpression) {
+        if let r = LedgerRegex.firstRange(#"(\(\d{2,6}\)|••\d{2,6})$"#, in: text) {
             text.removeSubrange(r)
         }
         return text

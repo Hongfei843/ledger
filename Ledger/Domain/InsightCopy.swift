@@ -156,7 +156,7 @@ enum InsightCopy {
     }
 
     private static func cleanedHomeHeroDetail(_ detail: String) -> String {
-        let separators = CharacterSet(charactersIn: "，。；、,;!\n")
+        let separators = CharacterSet(charactersIn: "，。；、;!\n")
         let guidanceStarters = ["点下方", "点击下方", "查看下方", "点击分类", "点这里"]
         var kept: [String] = []
         for raw in detail.components(separatedBy: separators) {
@@ -189,7 +189,7 @@ enum InsightCopy {
                 }
             }
 
-            clause = clause.trimmingCharacters(in: CharacterSet(charactersIn: " \t\n，。；、,.;:："))
+            clause = clause.trimmingCharacters(in: CharacterSet(charactersIn: " \t\n，。；、.;:："))
             if clause.isEmpty || clause == "可以看明细" || clause == "查看明细" || clause == "看明细" {
                 continue
             }

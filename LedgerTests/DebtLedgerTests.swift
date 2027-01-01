@@ -150,6 +150,7 @@ final class DebtLedgerTests: XCTestCase {
 
         // 部分收回后 tracking 余额决定真实剩余
         let receivableAcc = Account(bookId: bookId, name: "借出 · 同学甲", type: .receivable, openingBalanceMinor: 10_000)
+        receivableAcc.id = DebtLedger.trackingAccountId(for: lend.id) // 真实跟踪账户用确定性 ID 关联
         // 应收账户转出 5_000 = 收回 5_000，余额剩 5_000
         let outTxn = Txn(bookId: bookId, type: .transfer, amountMinor: 5_000, accountId: receivableAcc.id, counterAccountId: UUID())
         XCTAssertEqual(DebtLedger.outstandingMinor(for: lend, trackingAccount: receivableAcc, transactions: [outTxn]), 5_000)
@@ -158,6 +159,7 @@ final class DebtLedgerTests: XCTestCase {
         XCTAssertEqual(DebtLedger.outstandingMinor(for: lend, trackingAccount: receivableAcc, transactions: [overTxn]), 0)
 
         let payableAcc = Account(bookId: bookId, name: "借入 · 同事乙", type: .payable, openingBalanceMinor: -6_000)
+        payableAcc.id = DebtLedger.trackingAccountId(for: borrow.id)
         XCTAssertEqual(DebtLedger.outstandingMinor(for: borrow, trackingAccount: payableAcc, transactions: []), 6_000)
         // 应付账户转入 2_000 = 归还 2_000，负债余额从 -6000 变为 -4000，剩余应付 4000
         let repayInTxn = Txn(bookId: bookId, type: .transfer, amountMinor: 2_000, accountId: UUID(), counterAccountId: payableAcc.id)
