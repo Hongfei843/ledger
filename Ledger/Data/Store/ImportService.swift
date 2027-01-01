@@ -968,14 +968,24 @@ enum ImportService {
         // 3. 刷新缓存余额 + 单次原子保存；fetch 失败立即 rollback 并 throw，绝不当空数组刷余额
         let refreshedAccounts: [Account]
         let allTxns: [Txn]
+        let allStatements: [Statement]
         do {
             refreshedAccounts = try context.fetch(FetchDescriptor<Account>())
             allTxns = try context.fetch(FetchDescriptor<Txn>())
+            allStatements = try context.fetch(FetchDescriptor<Statement>())
         } catch {
             context.rollback()
             throw ImportError.balanceRefreshFailed("读取全量账户或流水失败：\(error.localizedDescription)")
         }
         BalanceService.refreshAll(accounts: refreshedAccounts, transactions: allTxns)
+        // 导入含还信用卡互转或信用卡消费时，同步重建账单核销（paidAmountMinor/statusRaw 为持久化字段），与启动自检同口径
+        for account in refreshedAccounts where account.type.isCreditLike && account.deletedAt == nil {
+            StatementSettlementService.rebuild(
+                accountId: account.id,
+                transactions: allTxns,
+                statements: allStatements
+            )
+        }
 
         guard PersistenceGuard.save(context, "导入账单") else {
             context.rollback()

@@ -410,6 +410,9 @@ struct ImportBatch: Codable, Equatable, Identifiable {
         var occurredAt: Date
         var payee: String?
         var note: String?
+        /// 报销标记与报销单归属纳入「是否被手工改过」比对；可选属性保证旧版本 UserDefaults JSON 无此键也能正常解码。
+        var isReimbursable: Bool? = nil
+        var claimId: UUID? = nil
 
         init(txn: Txn) {
             txnId = txn.id
@@ -420,16 +423,26 @@ struct ImportBatch: Codable, Equatable, Identifiable {
             occurredAt = txn.occurredAt
             payee = txn.payee
             note = txn.note
+            isReimbursable = txn.isReimbursable
+            claimId = txn.claimId
         }
 
         func matches(_ txn: Txn) -> Bool {
-            txn.amountMinor == amountMinor
+            let reimbMatches: Bool
+            if let expectedReimb = isReimbursable {
+                reimbMatches = (txn.isReimbursable == expectedReimb) && (txn.claimId == claimId)
+            } else {
+                // 旧快照无报销字段：若流水现在勾了报销或挂了报销单，保守视为已编辑不撤，防误删报销明细
+                reimbMatches = !txn.isReimbursable && txn.claimId == nil
+            }
+            return txn.amountMinor == amountMinor
                 && txn.accountId == accountId
                 && txn.categoryId == categoryId
                 && txn.typeRaw == typeRaw
                 && abs(txn.occurredAt.timeIntervalSince(occurredAt)) < 0.5
                 && (txn.payee ?? "") == (payee ?? "")
                 && (txn.note ?? "") == (note ?? "")
+                && reimbMatches
         }
     }
 
@@ -519,6 +532,8 @@ enum ImportBatchStore {
         let editCutoff = batch.createdAt.addingTimeInterval(2)
         var count = 0
         var skippedEdited = 0
+        var revokedAccountIds = Set<UUID>()
+        var revokedCounterAccountIds = Set<UUID>()
         for txn in all where ids.contains(txn.id) && txn.deletedAt == nil {
             let unchanged: Bool
             if let snapshot = snapshotById[txn.id] {
@@ -530,15 +545,30 @@ enum ImportBatchStore {
                 txn.deletedAt = now
                 txn.updatedAt = now
                 count += 1
+                revokedAccountIds.insert(txn.accountId)
+                if let counterId = txn.counterAccountId {
+                    revokedCounterAccountIds.insert(counterId)
+                }
             } else {
                 skippedEdited += 1
             }
         }
         if count > 0 {
+            // 先刷新账户余额与受影响信用卡账单核销，再一次原子保存（原先先 save 后 refreshBalance 会导致余额改动未及时落盘且不刷账单状态）
+            let allAccounts = (try? context.fetch(FetchDescriptor<Account>())) ?? accounts
+            BalanceService.refreshAll(accounts: allAccounts, transactions: all)
+            let allStatements = (try? context.fetch(FetchDescriptor<Statement>())) ?? []
+            let affectedIds = revokedAccountIds.union(revokedCounterAccountIds)
+            for account in allAccounts where affectedIds.contains(account.id) && account.type.isCreditLike && account.deletedAt == nil {
+                StatementSettlementService.rebuild(
+                    accountId: account.id,
+                    transactions: all,
+                    statements: allStatements
+                )
+            }
             guard PersistenceGuard.save(context, "撤销本次导入") else {
                 return ImportBatchUndoOutcome(revoked: 0, skippedEdited: skippedEdited)
             }
-            CaptureWriter.refreshBalances(context: context, accounts: accounts)
             // 保留下批次历史并标记已撤销，便于核对；随 30 天窗口自然过期。
             batches[index].revokedAt = now
             save(batches, defaults: defaults)

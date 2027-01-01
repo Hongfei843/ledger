@@ -1182,6 +1182,7 @@ struct TransactionListView: View {
             if refreshBalance {
                 let accountsAll = (try? context.fetch(FetchDescriptor<Account>())) ?? []
                 BalanceService.refreshAll(accounts: accountsAll, transactions: allTxns)
+                rebuildCreditStatementsAfterBatch(transactions: allTxns)
             }
             PersistenceGuard.save(context, "撤销批量编辑")
         }
@@ -1207,9 +1208,16 @@ struct TransactionListView: View {
             }
             HStack(spacing: Theme.Spacing.s) {
                 batchBarButton(title: "改分类", icon: "tag") {
-                    batchCategoryKind = .expense
-                    batchPickedCategoryId = categories.first {
-                        $0.bookId == targetBatchBookId && $0.kind == .expense && $0.deletedAt == nil && !$0.isArchived
+                    let selected = fetchSelectedLiveTxns().filter { $0.deletedAt == nil && $0.canEditInEntrySheet && $0.type != .transfer }
+                    let hasNonIncome = selected.contains { $0.type != .income }
+                    batchCategoryKind = (!selected.isEmpty && !hasNonIncome) ? .income : .expense
+                    let firstCatId = selected.first?.categoryId
+                    let allShareSameCat = !selected.isEmpty && firstCatId != nil && selected.allSatisfy { $0.categoryId == firstCatId }
+                    let sharedValidCat = allShareSameCat ? categories.first(where: {
+                        $0.id == firstCatId && $0.kind == batchCategoryKind && $0.deletedAt == nil && !$0.isArchived
+                    }) : nil
+                    batchPickedCategoryId = sharedValidCat?.id ?? categories.first {
+                        $0.bookId == targetBatchBookId && $0.kind == batchCategoryKind && $0.deletedAt == nil && !$0.isArchived
                     }?.id
                     showBatchCategoryPicker = true
                 }
@@ -1437,12 +1445,34 @@ struct TransactionListView: View {
         .background(Theme.pageBackground)
     }
 
+    /// 批量改分类准入：只改未删、可在记一笔编辑且非转账的流水，且流水收支方向必须与目标分类 `kind` 一致。
+    static func canApplyBatchCategory(_ txn: Txn, to category: Category) -> Bool {
+        guard txn.deletedAt == nil, txn.canEditInEntrySheet, txn.type != .transfer else { return false }
+        switch txn.type {
+        case .income: return category.kind == .income
+        case .expense: return category.kind == .expense
+        default: return false
+        }
+    }
+
+    private func rebuildCreditStatementsAfterBatch(transactions allTxns: [Txn]) {
+        let allAccounts = (try? context.fetch(FetchDescriptor<Account>())) ?? accounts
+        let allStatements = (try? context.fetch(FetchDescriptor<Statement>())) ?? statements
+        for account in allAccounts where account.type.isCreditLike && account.deletedAt == nil {
+            StatementSettlementService.rebuild(
+                accountId: account.id,
+                transactions: allTxns,
+                statements: allStatements
+            )
+        }
+    }
+
     private func applyBatchCategory() {
         guard let categoryId = batchPickedCategoryId,
               let targetCategory = categories.first(where: { $0.id == categoryId }) else { return }
         let selected = fetchSelectedLiveTxns()
-        // 只改 deletedAt == nil && canEditInEntrySheet 的流水，贷款关联流水不碰
-        let editable = selected.filter { $0.deletedAt == nil && $0.canEditInEntrySheet && $0.type != .transfer }
+        // 只改方向与目标分类 kind 一致的普通收支流水：防收入挂支出分类并锁定、防转账与贷款关联流水被误改
+        let editable = selected.filter { Self.canApplyBatchCategory($0, to: targetCategory) }
         let snapshots: [(UUID, TxnEditSnapshot)] = editable.map { ($0.id, TxnEditSnapshot(txn: $0)) }
         let now = Date()
         for txn in editable {
@@ -1513,6 +1543,7 @@ struct TransactionListView: View {
                 return
             }
             BalanceService.refreshAll(accounts: allAccounts, transactions: allTxns)
+            rebuildCreditStatementsAfterBatch(transactions: allTxns)
         }
         guard PersistenceGuard.save(context, "批量编辑流水") else {
             context.rollback()

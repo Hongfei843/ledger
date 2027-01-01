@@ -424,7 +424,8 @@ struct EntrySheet: View {
                 Label("语音 / 文字快速填入", systemImage: "mic")
             }
 
-            if !activeBooks.isEmpty {
+            // 编辑已有流水时不提供切换账本：避免跨账本账户/报销单错挂，也避免取消编辑却改了全局当前账本
+            if !activeBooks.isEmpty && editingTxn == nil {
                 Menu {
                     ForEach(activeBooks, id: \.id) { book in
                         Button {
@@ -1182,6 +1183,7 @@ struct EntrySheet: View {
     }
 
     private func switchBook(_ book: Book) {
+        guard editingTxn == nil else { return }
         guard book.id.uuidString != currentBookRaw else { return }
         BookScope.setCurrent(book.id)
         currentBookRaw = book.id.uuidString

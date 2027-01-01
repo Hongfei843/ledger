@@ -454,6 +454,7 @@ struct ImportPreviewStepView: View {
         .sheet(isPresented: $showCategorySheet) {
             ImportPreviewCategorySheet(
                 initialKind: initialCategorySheetKind,
+                initialCategoryId: initialCategorySheetCategoryId,
                 categories: activeStoreCategories.isEmpty ? fallbackCategories : activeStoreCategories
             ) { pickedCategoryId, rememberRule in
                 applyCategoryChange(categoryId: pickedCategoryId, rememberRule: rememberRule)
@@ -483,7 +484,7 @@ struct ImportPreviewStepView: View {
             Text(errorText)
         }
         .onAppear {
-            if !isPreviewRendering, previewSeed == nil {
+            if !isPreviewRendering, previewSeed == nil, !didHydrateFromStore {
                 hydrateFromStoreOnce()
             } else if previewSeed != nil, !didHydrateFromStore {
                 hydrateFromStoreOnce()
@@ -964,6 +965,16 @@ struct ImportPreviewStepView: View {
         return .expense
     }
 
+    /// 单个修改或批量多选且所选行预测分类一致时，预选该分类而不是列表第一项，避免用户直接点保存误改分类。
+    private var initialCategorySheetCategoryId: UUID? {
+        guard !categoryTargetIds.isEmpty else { return nil }
+        let targetSet = Set(categoryTargetIds)
+        let targets = items.filter { targetSet.contains($0.id) && !$0.isTransferLike }
+        guard !targets.isEmpty, targets.count == categoryTargetIds.count else { return nil }
+        guard let first = targets.first?.predictedCategoryId else { return nil }
+        return targets.allSatisfy { $0.predictedCategoryId == first } ? first : nil
+    }
+
     private func applyCategoryChange(categoryId: UUID, rememberRule: Bool) {
         let pool = activeStoreCategories.isEmpty ? fallbackCategories : activeStoreCategories
         guard let category = pool.first(where: { $0.id == categoryId }) else { return }
@@ -1088,6 +1099,7 @@ struct ImportPreviewStepView: View {
                     copy.didEditCategory = true
                 }
                 copy.isSkipped = old.isSkipped
+                copy.accountIdOverride = old.accountIdOverride
             }
             return copy
         }
@@ -1238,6 +1250,7 @@ struct ImportPreviewStepView: View {
 private struct ImportPreviewCategorySheet: View {
     @Environment(\.dismiss) private var dismiss
     let initialKind: CategoryKind
+    let initialCategoryId: UUID?
     let categories: [Category]
     let onConfirm: (UUID, Bool) -> Void
 
@@ -1246,8 +1259,9 @@ private struct ImportPreviewCategorySheet: View {
     @State private var rememberRule = false
     @State private var didInitPick = false
 
-    init(initialKind: CategoryKind, categories: [Category], onConfirm: @escaping (UUID, Bool) -> Void) {
+    init(initialKind: CategoryKind, initialCategoryId: UUID? = nil, categories: [Category], onConfirm: @escaping (UUID, Bool) -> Void) {
         self.initialKind = initialKind
+        self.initialCategoryId = initialCategoryId
         self.categories = categories
         self.onConfirm = onConfirm
         _selectedKind = State(initialValue: initialKind)
@@ -1330,7 +1344,13 @@ private struct ImportPreviewCategorySheet: View {
             .onAppear {
                 if !didInitPick {
                     didInitPick = true
-                    pickedCategoryId = pool.first?.id
+                    if let initialId = initialCategoryId,
+                       let cat = categories.first(where: { $0.id == initialId && $0.deletedAt == nil && !$0.isArchived }) {
+                        selectedKind = cat.kind
+                        pickedCategoryId = cat.id
+                    } else {
+                        pickedCategoryId = pool.first?.id
+                    }
                 }
             }
             .onChange(of: selectedKind) { _, _ in

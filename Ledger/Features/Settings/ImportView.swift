@@ -78,7 +78,7 @@ struct ImportView: View {
             _selectedSource = State(initialValue: source)
             if source != nil { _sourceExplicitlyPicked = State(initialValue: seed.initialStep == 1) }
             // 仅预览截图用：让第 1 步预览展示「文件与来源已就绪、可点解析」的亮色按钮态；真机路径 previewSeed 恒为 nil 不受影响。
-            if seed.initialStep == 1, seed.fileName?.isEmpty == false {
+            if seed.initialStep == 1, !seed.fileName.isEmpty {
                 _selectedFileData = State(initialValue: Data("preview-seed".utf8))
             }
         }
