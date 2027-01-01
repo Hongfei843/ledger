@@ -549,7 +549,7 @@ final class CategoryV14MigrationTests: XCTestCase {
         let data = try Data(contentsOf: backupURL)
         XCTAssertGreaterThan(data.count, 0, "备份文件必须非空")
 
-        let decoded = try JSONDecoder().decode(LedgerBackup.self, from: data)
+        let decoded = try BackupService.decode(data)
         XCTAssertEqual(decoded.txns.count, beforeTxns, "备份必须是迁移前的流水条数")
         XCTAssertEqual(decoded.categories.count, beforeCategories, "备份必须是迁移前的分类条数（尚未补建 30+11）")
         let decodedLegacy = decoded.categories.first { $0.id == legacy.id }

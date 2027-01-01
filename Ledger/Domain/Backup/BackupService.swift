@@ -492,7 +492,8 @@ enum BackupService {
         try writePrivate(data, to: url)
         // 落盘自检：读回解码核对核心条数，失败即抛错阻止迁移。
         let reread = try Data(contentsOf: url)
-        let decoded = try JSONDecoder().decode(LedgerBackup.self, from: reread)
+        // 必须与 encode 的 .iso8601 日期策略对称解码，不能用默认期望 Double 时间戳的裸 JSONDecoder
+        let decoded = try decode(reread)
         guard decoded.txns.count == backup.txns.count, decoded.categories.count == backup.categories.count else {
             try? FileManager.default.removeItem(at: url)
             throw MigrationSafetyBackupError.verificationFailed

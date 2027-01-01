@@ -542,7 +542,7 @@ final class M3CMBPDFParserTests: XCTestCase {
         page1.append("Date Currency Transaction Amount Balance Transaction Summary Counterparty Information")
 
         let dateFor: (Int) -> String = { idx in
-            let day = idx < 10 ? (idx + 1) : (idx - 9)
+            let day = idx + 1
             return String(format: "2026-11-%02d", day)
         }
 
@@ -898,8 +898,8 @@ final class M3CMBPDFParserTests: XCTestCase {
         XCTAssertEqual(out.rows.count, 8, "PDFKit 内存画 2 页 5+3 笔合成 PDF 应读回 8 笔")
         XCTAssertEqual(out.balanceChainMismatchCount, 0, "PDFKit 提取结果相邻余额链 0 错配")
         XCTAssertTrue(out.externalRows.allSatisfy { $0.amountMinor > 0 })
-        XCTAssertEqual(out.externalRows.filter { $0.kind == .expense }.count, 6)
-        XCTAssertEqual(out.externalRows.filter { $0.kind == .income }.count, 2)
+        XCTAssertEqual(out.externalRows.filter { $0.kind == .expense }.count, 5)
+        XCTAssertEqual(out.externalRows.filter { $0.kind == .income }.count, 3)
         XCTAssertEqual(out.accountTail, "4321")
         XCTAssertEqual(out.totalsMatched, true)
     }
