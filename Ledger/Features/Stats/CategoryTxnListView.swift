@@ -48,22 +48,6 @@ struct CategoryTxnListView: View {
         return max(0, gross - refunds)
     }
 
-    /// 同一分类下的二级分布：从备注前缀取标签，没打标签的归到「未标注」。
-    private var subcategoryBreakdown: [(name: String, minor: Int64, count: Int)] {
-        var buckets: [String: (minor: Int64, count: Int)] = [:]
-        for txn in expenseItems {
-            let tag = SeedData.subcategoryTag(in: txn.note) ?? "未标注"
-            let current = buckets[tag] ?? (0, 0)
-            buckets[tag] = (current.0 + txn.amountMinor, current.1 + 1)
-        }
-        return buckets
-            .map { (name: $0.key, minor: $0.value.minor, count: $0.value.count) }
-            .sorted { lhs, rhs in
-                if lhs.minor != rhs.minor { return lhs.minor > rhs.minor }
-                return lhs.name < rhs.name
-            }
-    }
-
     /// 近 6 个自然月的月初（含本月），用于该分类的趋势条。
     private var recentMonths: [Date] {
         let calendar = AppCalendar.gregorian
@@ -100,10 +84,6 @@ struct CategoryTxnListView: View {
         recentValues.filter { $0 > 0 }.count >= 2
     }
 
-    private var showSubcategories: Bool {
-        subcategoryBreakdown.count > 1 || subcategoryBreakdown.first?.name != "未标注"
-    }
-
     var body: some View {
         VStack(spacing: 0) {
             LedgerPushHeader(title, mode: .push)
@@ -113,10 +93,6 @@ struct CategoryTxnListView: View {
 
                 if hasTrend {
                     trendCard
-                }
-
-                if showSubcategories {
-                    subcategoryCard
                 }
 
                 detailCard
@@ -183,34 +159,6 @@ struct CategoryTxnListView: View {
             .chartYScale(domain: 0...(Double(recentValues.max() ?? 0) / 100 * 1.15 + 0.01))
             .chartYAxis(.hidden)
             .frame(height: 120)
-        }
-        .padding(Theme.Spacing.l)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .cardStyle()
-    }
-
-    private var subcategoryCard: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-            Text("二级分布")
-                .font(Theme.Fonts.sectionTitle)
-            ForEach(Array(subcategoryBreakdown.enumerated()), id: \.offset) { index, row in
-                HStack(spacing: Theme.Spacing.s) {
-                    Text(row.name)
-                        .font(Theme.Fonts.rowTitle)
-                        .lineLimit(1)
-                    Spacer(minLength: Theme.Spacing.s)
-                    Text("\(row.count) 笔")
-                        .font(Theme.Fonts.small)
-                        .foregroundStyle(Theme.textTertiary)
-                    Text(Money.format(row.minor))
-                        .font(Theme.Fonts.rowTitle)
-                        .monospacedDigit()
-                }
-                .frame(minHeight: 36)
-                if index < subcategoryBreakdown.count - 1 {
-                    LedgerHairline()
-                }
-            }
         }
         .padding(Theme.Spacing.l)
         .frame(maxWidth: .infinity, alignment: .leading)

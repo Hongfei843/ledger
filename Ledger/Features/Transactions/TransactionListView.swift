@@ -289,7 +289,7 @@ struct TransactionListView: View {
                 if previewBatchSeedCount > 0, !didApplyPreviewBatch {
                     didApplyPreviewBatch = true
                     let candidates = (cachedSnapshot?.groups.flatMap { $0.items } ?? [])
-                        .filter { $0.deletedAt == nil && $0.canEditInEntrySheet }
+                        .filter { $0.deletedAt == nil && $0.canEditInEntrySheet && $0.type != .transfer }
                     batchSelectedIds = Set(candidates.prefix(previewBatchSeedCount).map(\.id))
                     isBatchSelecting = !batchSelectedIds.isEmpty
                 }
