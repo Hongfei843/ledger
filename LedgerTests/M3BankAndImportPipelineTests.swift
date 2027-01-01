@@ -1413,7 +1413,7 @@ final class M3ImportPipelinePersistenceTests: XCTestCase {
         let ctx = seed.context
         let otherBook = Book(name: "外部隔离账本")
         ctx.insert(otherBook)
-        let foreignCat = Ledger.Ledger.Category(bookId: otherBook.id, name: "外部专属分类", kind: .expense)
+        let foreignCat = Ledger.Category(bookId: otherBook.id, name: "外部专属分类", kind: .expense)
         ctx.insert(foreignCat)
         try ctx.save()
 
@@ -1450,7 +1450,7 @@ final class M3ImportPipelinePersistenceTests: XCTestCase {
     func testAIExportBuilderCSVUsesFormulaEscaperOnNote() throws {
         let bookId = UUID()
         let account = Account(bookId: bookId, name: "测试现金", type: .cash)
-        let cat = Ledger.Ledger.Category(bookId: bookId, name: "餐饮", kind: .expense)
+        let cat = Ledger.Category(bookId: bookId, name: "餐饮", kind: .expense)
         let txn = Txn(
             bookId: bookId, type: .expense, amountMinor: 1_000, accountId: account.id,
             occurredAt: date(5), categoryId: cat.id, payee: "公式测试", note: "=SUM(1,2)", source: .imported
