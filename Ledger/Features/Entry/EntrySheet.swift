@@ -784,7 +784,7 @@ struct EntrySheet: View {
 
     private var categoryScroll: some View {
         ScrollView(showsIndicators: false) {
-            LazyVGrid(columns: categoryColumns, alignment: .top, spacing: Self.categoryGridSpacing) {
+            LazyVGrid(columns: categoryColumns, alignment: .leading, spacing: Self.categoryGridSpacing) {
                 ForEach(filteredCategories, id: \.id) { category in
                     EntryCategoryCell(
                         category: category,

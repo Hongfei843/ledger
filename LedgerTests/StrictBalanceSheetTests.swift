@@ -423,8 +423,8 @@ final class StrictBalanceSheetTests: XCTestCase {
             type: .transfer,
             amountMinor: loan.principalMinor,
             accountId: liability.id,
-            counterAccountId: bank.id,
             occurredAt: loan.startDate,
+            counterAccountId: bank.id,
             note: "放款 · \(loan.name)"
         )
         disbursement.loanId = loan.id

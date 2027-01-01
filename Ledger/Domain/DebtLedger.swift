@@ -281,8 +281,8 @@ enum DebtLedger {
                 type: .transfer,
                 amountMinor: amountMinor,
                 accountId: pair.accountId,
-                counterAccountId: pair.counterAccountId,
                 occurredAt: occurredAt,
+                counterAccountId: pair.counterAccountId,
                 note: "\(verb) · \(trimmed)"
             )
             // 不设 loanId（避免污染贷款查询与审计），不设 externalId。
@@ -550,7 +550,7 @@ enum DebtLedger {
         if let trackingAccount, trackingAccount.id == targetTrackingId, trackingAccount.deletedAt == nil {
             existingTracking = trackingAccount
         } else {
-            existingTracking = trackingAccount(for: debt, in: accounts).flatMap { $0.deletedAt == nil ? $0 : nil }
+            existingTracking = Self.trackingAccount(for: debt, in: accounts).flatMap { $0.deletedAt == nil ? $0 : nil }
         }
 
         // 先纯校验，全部通过后再做任何写入，失败时保证零副作用。
@@ -572,8 +572,8 @@ enum DebtLedger {
             type: .transfer,
             amountMinor: amountMinor,
             accountId: pair.accountId,
-            counterAccountId: pair.counterAccountId,
             occurredAt: occurredAt,
+            counterAccountId: pair.counterAccountId,
             note: "\(verb) · \(debt.counterparty)"
         )
         context.insert(txn)

@@ -17,6 +17,7 @@ struct BackupPassphraseSheet: View {
     let onCancel: () -> Void
     let onSubmit: (String) -> Void
 
+    @Environment(\.dismiss) private var dismiss
     @State private var passphrase = ""
     @State private var confirmation = ""
     @State private var reveal = false

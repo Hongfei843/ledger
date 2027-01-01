@@ -378,8 +378,8 @@ struct NewLoanSheet: View {
                 type: .transfer,
                 amountMinor: principal,
                 accountId: liability.id,
-                counterAccountId: fundingId,
                 occurredAt: loan.startDate,
+                counterAccountId: fundingId,
                 note: "放款 · \(loan.name)"
             )
             disbursement.loanId = loan.id
