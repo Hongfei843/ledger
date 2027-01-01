@@ -87,11 +87,20 @@ final class ImportDuplicateDetectorTests: XCTestCase {
             row(amount: 1890, payee: nil, at: date(2026, 12, 10, 9))
         ]
         let marks = ImportDuplicateDetector.analyze(rows: rows, existingTxns: existing)
-        XCTAssertEqual(marks[0].reason, "同日同额同商户", "同日同额同商户（无订单号）应判重复")
-        XCTAssertFalse(marks[1].isDuplicate, "金额不同不算重复")
-        XCTAssertFalse(marks[2].isDuplicate, "日期不同不算重复")
-        XCTAssertFalse(marks[3].isDuplicate, "收支方向不同不算重复")
-        XCTAssertFalse(marks[4].isDuplicate, "没有商户名不做指纹兜底")
+        XCTAssertEqual(marks[0].reason, "同日同额疑似重复", "同日同额软提示文案")
+        XCTAssertTrue(marks[0].isSoftSuggestion)
+        XCTAssertFalse(marks[0].isHardDuplicate, "同日同额只是软提示，不做硬去重")
+        XCTAssertFalse(marks[0].isDuplicate, "isDuplicate 仅表示硬重复")
+        XCTAssertFalse(marks[1].isSoftSuggestion, "金额不同不给疑似提示")
+        XCTAssertFalse(marks[2].isSoftSuggestion, "日期不同不给疑似提示")
+        XCTAssertFalse(marks[3].isSoftSuggestion, "收支方向不同不给疑似提示")
+        XCTAssertTrue(marks[4].isSoftSuggestion, "同日同额软提示不以商户名为前提")
+        XCTAssertEqual(ImportDuplicateDetector.importableCount(rows: rows, marks: marks), 5, "软提示行默认全部计入可导入")
+        XCTAssertEqual(
+            ImportDuplicateDetector.importableCount(rows: rows, marks: marks, skipSoftSuggestions: true),
+            3,
+            "用户勾选跳过软提示行后才排除 2 条软提示"
+        )
     }
 
     func testExternalIdRowStillBlocksFingerprintDuplicateLaterInBatch() {
@@ -102,7 +111,12 @@ final class ImportDuplicateDetectorTests: XCTestCase {
         ]
         let marks = ImportDuplicateDetector.analyze(rows: rows, existingTxns: [])
         XCTAssertNil(marks[0].reason)
-        XCTAssertEqual(marks[1].reason, "同日同额同商户", "带订单号的行也要进入批次内指纹兜底")
+        XCTAssertFalse(marks[0].isHardDuplicate)
+        XCTAssertTrue(marks[1].isSoftSuggestion, "批次内同日同额后续行给软提示")
+        XCTAssertEqual(marks[1].reason, "同日同额疑似重复")
+        XCTAssertFalse(marks[1].isHardDuplicate, "软提示不硬杀，避免同价两杯咖啡被误跳")
+        XCTAssertEqual(ImportDuplicateDetector.duplicateCount(marks), 0, "duplicateCount 统计硬重复笔数")
+        XCTAssertEqual(ImportDuplicateDetector.importableCount(rows: rows, marks: marks), 2)
     }
 
     func testNeutralRowsIgnored() {
@@ -197,10 +211,25 @@ final class ImportPreviewIntegrationTests: XCTestCase {
             bookId: bookId,
             context: context
         )
-        XCTAssertEqual(second.inserted, 0, "无订单号的同商户同日同额第二次导入应跳过")
-        XCTAssertEqual(second.skippedDuplicate, 1)
+        XCTAssertEqual(second.inserted, 1, "无订单号的同日同额第二次导入默认允许插入（不自动误杀）")
+        XCTAssertEqual(second.skippedDuplicate, 0, "只有 externalId 重复才计入 skippedDuplicate")
         let live = try context.fetch(FetchDescriptor<Txn>()).filter { $0.deletedAt == nil }
-        XCTAssertEqual(live.count, 1)
+        XCTAssertEqual(live.count, 2)
+
+        // 写库层 explicitSkipExternalIds 与预览勾选过滤对齐：显式跳过的行不插入
+        let explicitSkipped = try ImportService.importExternalRows(
+            [ImportService.ExternalBillRow(
+                occurredAt: day, externalId: "EXPLICIT-SKIP-1", amountMinor: 500,
+                kind: .expense, categoryHint: "餐饮", payee: nil, note: nil, accountRaw: nil
+            )],
+            skippedNeutral: 0,
+            defaultAccountId: seed.cash.id,
+            bookId: bookId,
+            context: context,
+            explicitSkipExternalIds: ["EXPLICIT-SKIP-1"]
+        )
+        XCTAssertEqual(explicitSkipped.inserted, 0)
+        XCTAssertEqual(explicitSkipped.skippedDuplicate, 1)
     }
 
     func testBatchHistoryCanUndoOlderBatchIndependently() throws {

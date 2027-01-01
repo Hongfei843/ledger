@@ -13,6 +13,7 @@ struct TxnEditSnapshot: Equatable {
     let occurredAt: Date
     let isReimbursable: Bool
     let claimId: UUID?
+    let isCategoryLocked: Bool
 
     init(txn: Txn) {
         self.type = txn.type
@@ -25,6 +26,7 @@ struct TxnEditSnapshot: Equatable {
         self.occurredAt = txn.occurredAt
         self.isReimbursable = txn.isReimbursable
         self.claimId = txn.claimId
+        self.isCategoryLocked = txn.isCategoryLocked
     }
 
     func apply(to txn: Txn) {
@@ -38,6 +40,7 @@ struct TxnEditSnapshot: Equatable {
         txn.occurredAt = occurredAt
         txn.isReimbursable = isReimbursable
         txn.claimId = claimId
+        txn.isCategoryLocked = isCategoryLocked
         txn.updatedAt = Date()
     }
 }

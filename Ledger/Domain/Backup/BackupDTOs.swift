@@ -288,9 +288,10 @@ struct TxnDTO: Codable {
     var createdAt: Date
     var updatedAt: Date
     var deletedAt: Date?
+    var isCategoryLocked: Bool
 
     enum CodingKeys: String, CodingKey {
-        case id, bookId, typeRaw, amountMinor, accountId, counterAccountId, categoryId, occurredAt, payee, note, isReimbursable, claimId, refundOfTxnId, loanId, loanScheduleItemId, principalMinor, interestMinor, sourceRaw, externalId, captureId, createdAt, updatedAt, deletedAt
+        case id, bookId, typeRaw, amountMinor, accountId, counterAccountId, categoryId, occurredAt, payee, note, isReimbursable, claimId, refundOfTxnId, loanId, loanScheduleItemId, principalMinor, interestMinor, sourceRaw, externalId, captureId, createdAt, updatedAt, deletedAt, isCategoryLocked
     }
 }
 
@@ -319,6 +320,7 @@ extension TxnDTO {
         self.createdAt = model.createdAt
         self.updatedAt = model.updatedAt
         self.deletedAt = model.deletedAt
+        self.isCategoryLocked = model.isCategoryLocked
     }
 
     func apply(to model: Txn) {
@@ -345,6 +347,7 @@ extension TxnDTO {
         model.createdAt = createdAt
         model.updatedAt = updatedAt
         model.deletedAt = deletedAt
+        model.isCategoryLocked = isCategoryLocked
     }
 
     /// 宽容解码：缺失字段用默认值，兼容旧备份与后续新增字段。
@@ -373,6 +376,7 @@ extension TxnDTO {
         self.createdAt = try container.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date(timeIntervalSince1970: 0)
         self.updatedAt = try container.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date(timeIntervalSince1970: 0)
         self.deletedAt = try container.decodeIfPresent(Date.self, forKey: .deletedAt)
+        self.isCategoryLocked = try container.decodeIfPresent(Bool.self, forKey: .isCategoryLocked) ?? false
     }
 }
 
@@ -854,9 +858,12 @@ struct MerchantRuleDTO: Codable {
     var createdAt: Date
     var updatedAt: Date
     var deletedAt: Date?
+    var isEnabled: Bool
+    var kindRaw: String
+    var priority: Int
 
     enum CodingKeys: String, CodingKey {
-        case id, payeeKey, categoryId, bookId, hitCount, lastUsedAt, createdAt, updatedAt, deletedAt
+        case id, payeeKey, categoryId, bookId, hitCount, lastUsedAt, createdAt, updatedAt, deletedAt, isEnabled, kindRaw, priority
     }
 }
 
@@ -871,6 +878,9 @@ extension MerchantRuleDTO {
         self.createdAt = model.createdAt
         self.updatedAt = model.updatedAt
         self.deletedAt = model.deletedAt
+        self.isEnabled = model.isEnabled
+        self.kindRaw = model.kindRaw
+        self.priority = model.priority
     }
 
     func apply(to model: MerchantRule) {
@@ -883,6 +893,9 @@ extension MerchantRuleDTO {
         model.createdAt = createdAt
         model.updatedAt = updatedAt
         model.deletedAt = deletedAt
+        model.isEnabled = isEnabled
+        model.kindRaw = kindRaw
+        model.priority = priority
     }
 
     /// 宽容解码：缺失字段用默认值，兼容旧备份与后续新增字段。
@@ -897,6 +910,9 @@ extension MerchantRuleDTO {
         self.createdAt = try container.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date(timeIntervalSince1970: 0)
         self.updatedAt = try container.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date(timeIntervalSince1970: 0)
         self.deletedAt = try container.decodeIfPresent(Date.self, forKey: .deletedAt)
+        self.isEnabled = try container.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? true
+        self.kindRaw = try container.decodeIfPresent(String.self, forKey: .kindRaw) ?? "learned"
+        self.priority = try container.decodeIfPresent(Int.self, forKey: .priority) ?? 0
     }
 }
 

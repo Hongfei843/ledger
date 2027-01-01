@@ -19,15 +19,17 @@ enum BankTableImporter {
         let externalId: String
     }
 
-    /// 银行里「不算支出」的摘要关键词：这些是账户之间搬钱或还负债。
+    /// 银行里「不算消费支出」的本人互转摘要关键词：账户之间搬钱或还本人信用卡/贷款。
+    /// 注意：手续费是真实费用（归 `金融` 消费），结息/利息是利息收入，代扣/代缴多为生活缴费，均不属于互转。
     static let transferKeywords = [
-        "还款", "充值", "提现", "转入", "转出", "汇兑", "结息", "利息", "手续费",
-        "跨行", "银联入账", "支付机构", "代扣", "代缴"
+        "还款", "充值", "提现", "转入", "转出", "汇兑", "跨行划转", "本人互转", "同名划转"
     ]
 
     static func isTransferSummary(_ summary: String) -> Bool {
         let text = summary.trimmingCharacters(in: .whitespaces)
         guard !text.isEmpty else { return false }
+        if text.contains("手续费") || text.contains("结息") || text.contains("利息") { return false }
+        if text.contains("话费") || text.contains("流量") { return false }
         if text.contains("入账") && !text.contains("跨行") { return false }
         return transferKeywords.contains { text.contains($0) }
     }
@@ -67,6 +69,7 @@ enum BankTableImporter {
         let columns = CSVHeaderResolver.resolve(header)
         guard columns.date >= 0, columns.amount >= 0 else { return [] }
 
+        let preambleAccount = ownAccountHint(fromPreambleRows: Array(lines.prefix(headerIndex)).map { [$0] })
         var result: [Record] = []
         for line in lines[(headerIndex + 1)...] {
             let values = fields(in: line)
@@ -74,11 +77,13 @@ enum BankTableImporter {
             guard let date = parseDate(values[columns.date]) else { continue }
             guard let amountMinor = parseAmount(values[columns.amount]) else { continue }
             let summary = columns.summary >= 0 ? value(values, columns.summary) : ""
-            let payee = columns.payee >= 0 ? value(values, columns.payee) : ""
+            let rawPayee = columns.payee >= 0 ? value(values, columns.payee) : ""
+            let payee = cleanCounterpartyPayee(rawPayee)
             let note = columns.note >= 0 ? value(values, columns.note) : ""
-            let account = columns.account >= 0 ? value(values, columns.account) : ""
+            let rawAccount = columns.account >= 0 ? value(values, columns.account) : ""
+            let account = rawAccount.isEmpty ? preambleAccount : rawAccount
             let balance = columns.balance >= 0 ? value(values, columns.balance) : ""
-            let key = [formatted(date), String(amountMinor), summary, payee, note].joined(separator: "|")
+            let key = [formatted(date), String(amountMinor), balance, summary, payee, note].joined(separator: "|")
             result.append(Record(
                 occurredAt: date,
                 amountMinor: amountMinor,
@@ -92,6 +97,114 @@ enum BankTableImporter {
             ))
         }
         return result.sorted { $0.occurredAt < $1.occurredAt }
+    }
+
+    /// 从二维网格解析建行 `.xls` 表格（由 `BIFF8XLSReader.rows(data:)` 读出的 `[[String]]`）。
+    ///
+    /// - 保持表头之后原始文件行序（绝不按日期非稳定排序，保证余额逐行连续勾稽）；
+    /// - 本行 `accountRaw` 取自表头之前 `卡号/账号` 行的**本行卡尾后 4 位**（绝不拿 `对方账号与户名` 建本行账户）；
+    /// - `payee` 取 `对方账号与户名` 按 `/` 切开后的**户名段**；
+    /// - `Record.amountMinor` 保留银行原始带符号值（负=支出、正=收入），写库由 `ImportService` 统一取 `abs` 配 `kind`。
+    static func records(grid: [[String]]) -> [Record] {
+        guard !grid.isEmpty else { return [] }
+        guard let headerIndex = grid.firstIndex(where: { row in
+            let joined = row.joined(separator: "|")
+            return (joined.contains("交易日期") || joined.contains("日期") || joined.contains("交易时间"))
+                && (joined.contains("交易金额") || joined.contains("金额") || joined.contains("发生额"))
+                && joined.contains("摘要")
+        }) else {
+            return []
+        }
+        let header = grid[headerIndex].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        let columns = CSVHeaderResolver.resolve(header)
+        guard columns.date >= 0, columns.amount >= 0 else { return [] }
+
+        let preambleAccount = ownAccountHint(fromPreambleRows: Array(grid.prefix(headerIndex)))
+        var result: [Record] = []
+        for row in grid[(headerIndex + 1)...] {
+            let values = row.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            guard values.count > columns.amount else { continue }
+            guard let date = parseDate(values[columns.date]) else { continue }
+            guard let amountMinor = parseAmount(values[columns.amount]) else { continue }
+            let summary = columns.summary >= 0 ? value(values, columns.summary) : ""
+            let rawPayee = columns.payee >= 0 ? value(values, columns.payee) : ""
+            let payee = cleanCounterpartyPayee(rawPayee)
+            let note = columns.note >= 0 ? value(values, columns.note) : ""
+            let fallbackAccount = columns.account >= 0 ? value(values, columns.account) : ""
+            let account = preambleAccount.isEmpty ? fallbackAccount : preambleAccount
+            let balance = columns.balance >= 0 ? value(values, columns.balance) : ""
+            let key = [formatted(date), String(amountMinor), balance, summary, payee, note].joined(separator: "|")
+            result.append(Record(
+                occurredAt: date,
+                amountMinor: amountMinor,
+                isIncome: amountMinor > 0 || (columns.direction >= 0 && value(values, columns.direction).contains("收")),
+                summary: summary,
+                payee: payee,
+                note: note,
+                accountRaw: account,
+                balanceText: balance,
+                externalId: "bank-" + hash(key)
+            ))
+        }
+        return result
+    }
+
+    /// 从表头前的说明区找本行卡号尾号（如 `卡号/账号：6227...`），只保留纯数字后 4 位拼成账户提示。
+    private static func ownAccountHint(fromPreambleRows rows: [[String]]) -> String {
+        var detectedBank: String? = nil
+        for row in rows {
+            for cell in row where cell.contains("银行") {
+                if cell.contains("建设银行") { detectedBank = "中国建设银行" }
+                else if cell.contains("招商银行") { detectedBank = "招商银行" }
+            }
+        }
+        for row in rows {
+            for (index, cell) in row.enumerated() {
+                let trimmed = cell.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard trimmed.contains("卡号") || trimmed.contains("账号") else { continue }
+                var sourceText: String = ""
+                if let colon = trimmed.range(of: "：") ?? trimmed.range(of: ":") {
+                    sourceText = String(trimmed[colon.upperBound...])
+                }
+                if sourceText.filter({ $0.isNumber }).count < 4 {
+                    // 「卡号/账号」标签单独一格时，取同一行后面第一个含 ≥4 位数字的格
+                    for nextCell in row.dropFirst(index + 1) {
+                        if nextCell.filter({ $0.isNumber }).count >= 4 {
+                            sourceText = nextCell
+                            break
+                        }
+                    }
+                }
+                let digits = sourceText.unicodeScalars.filter { $0.value >= 48 && $0.value <= 57 }.map { Character($0) }
+                guard digits.count >= 4 else { continue }
+                let tail = String(digits.suffix(4))
+                // AccountHint.parse 从圆括号内数字提取 tail，这里格式化为「银行储蓄卡(尾号)」，绝不含全号
+                return "\(detectedBank ?? "银行")储蓄卡(\(tail))"
+            }
+        }
+        return detectedBank.map { "\($0)储蓄卡" } ?? ""
+    }
+
+    /// 「对方账号与户名」清理：有 `/` 取户名段；纯数字、纯星号或占位符段清空；连续 `*` 收敛。
+    static func cleanCounterpartyPayee(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != "/" else { return "" }
+        let candidate: String
+        if trimmed.contains("/") {
+            let parts = trimmed.components(separatedBy: "/")
+            candidate = parts.count >= 2 ? parts.dropFirst().joined(separator: "/") : parts[0]
+        } else {
+            candidate = trimmed
+        }
+        var cleaned = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
+        while cleaned.contains("**") {
+            cleaned = cleaned.replacingOccurrences(of: "**", with: "*")
+        }
+        let stripped = cleaned.trimmingCharacters(in: CharacterSet(charactersIn: " *·"))
+        if stripped.isEmpty { return "" }
+        if stripped.allSatisfy({ $0.isNumber }) { return "" }
+        if BillText.isPlaceholder(cleaned) { return "" }
+        return cleaned
     }
 
     // MARK: 列识别（统一由 CSVHeaderResolver 两轮精确表头处理）

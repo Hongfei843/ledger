@@ -40,8 +40,10 @@ enum CaptureWriter {
     /// 四路输入（语音 / 截图 / 快捷指令 / 导入）最终都走这里，保证口径一致：
     /// - 账户：草稿里选中的有效账户 → 传入的兜底账户 → 本账本第一个有效账户
     /// - 分类：必须是同方向、同账本、未删除的分类，否则置空（未分类）
-    /// - 分类确认后写入 MerchantRule 学习表（只学支出）
-    /// - 写一条 CaptureRecord 供后续评估
+    /// - `explicitlyConfirmedCategory == true` 且最终分类非空、非转账时锁定该笔分类（`isCategoryLocked = true`）
+    /// - 写 MerchantRule 学习层由 `learnRule` 控制：`learnRule == nil` 时默认等于 `explicitlyConfirmedCategory`（旧调用兼容）；
+    ///   显式传 `learnRule: false` 可只锁定本笔分类而不写任何学习规则（只学支出，且不覆盖用户确认层）
+    /// - 写一条 CaptureRecord 供后续评估（id 与 draft.id / txn.captureId 对齐）
     @MainActor
     static func commit(
         _ draft: CaptureDraft,
@@ -50,7 +52,9 @@ enum CaptureWriter {
         accounts: [Account],
         categories: [Category],
         fallbackAccountId: UUID? = nil,
-        now: Date = Date()
+        now: Date = Date(),
+        explicitlyConfirmedCategory: Bool = false,
+        learnRule: Bool? = nil
     ) throws -> CommitOutcome {
         guard let amount = draft.amountMinor, amount > 0 else { throw CommitError.invalidAmount }
 
@@ -114,18 +118,22 @@ enum CaptureWriter {
             source: draft.source.txnSource
         )
         txn.captureId = draft.id
+        txn.isCategoryLocked = explicitlyConfirmedCategory && kind != .transfer && resolvedCategoryId != nil
         if let original = linkedRefund {
             txn.refundOfTxnId = original.id
         }
         context.insert(txn)
 
-        learnMerchantRule(
-            context: context,
-            payee: draft.payee,
-            categoryId: resolvedCategoryId,
-            kind: linkedRefund == nil ? kind : .expense,
-            bookId: bookId
-        )
+        // 停止把自动初判无脑写进规则库：学习规则由显式 learnRule（或兼容默认 explicitlyConfirmedCategory）且非退款关联决定。
+        if (learnRule ?? explicitlyConfirmedCategory) && linkedRefund == nil {
+            learnMerchantRule(
+                context: context,
+                payee: draft.payee,
+                categoryId: resolvedCategoryId,
+                kind: kind,
+                bookId: bookId
+            )
+        }
         recordCapture(context: context, draft: draft)
 
         guard PersistenceGuard.save(context, "保存记账改动") else {
@@ -216,27 +224,18 @@ enum CaptureWriter {
         bookId: UUID
     ) {
         guard kind == .expense, let payee, let categoryId else { return }
-        let key = MerchantRuleKey.normalize(payee)
-        guard key.count >= 2 else { return }
-        let rules = (try? context.fetch(FetchDescriptor<MerchantRule>())) ?? []
-        if let existing = rules.first(where: {
-            $0.deletedAt == nil && $0.payeeKey == key && ($0.bookId == bookId || $0.bookId == nil)
-        }) {
-            // 旧版无账本归属的规则首次命中时认领到当前账本，避免继续跨账本候选。
-            if existing.bookId == nil { existing.bookId = bookId }
-            if existing.categoryId == categoryId {
-                existing.hitCount += 1
-            } else {
-                // 用户换过分类：以最新选择为准
-                existing.categoryId = categoryId
-                existing.hitCount = 1
-            }
-            existing.lastUsedAt = Date()
-            existing.updatedAt = Date()
-        } else {
-            let rule = MerchantRule(payeeKey: key, categoryId: categoryId, bookId: bookId)
-            context.insert(rule)
-        }
+        guard RuleHubStore.canonicalKeyword(payee) != nil else { return }
+        // 统一走规则中枢安全写入：按 key+bookId 隔离、认领 bookId=nil 旧规则、绝不覆盖用户确认层规则。
+        // save: false 交由外层 commit 的 PersistenceGuard.save 随流水一起原子提交（失败一起回滚）。
+        _ = try? RuleHubStore.rememberRule(
+            context: context,
+            keyword: payee,
+            categoryId: categoryId,
+            kind: kind,
+            bookId: bookId,
+            asUserConfirmed: false,
+            save: false
+        )
     }
 
     /// 批准冻结提案：先回放零误伤，再写 MerchantRule 并重分类「自动未确认」流水。
@@ -271,7 +270,7 @@ enum CaptureWriter {
                 id: txn.id,
                 payee: txn.payee ?? "",
                 categoryID: txn.categoryId,
-                isConfirmed: MerchantRuleReclassifier.isUserConfirmed(txn),
+                isConfirmed: MerchantRuleReclassifier.isUserConfirmed(txn) || txn.isCategoryLocked,
                 isInterAccount: false,
                 isSameDirection: true,
                 expectedCategoryID: txn.categoryId
@@ -296,6 +295,7 @@ enum CaptureWriter {
             ocrText: String((draft.rawText ?? "").prefix(600)),
             sourceType: draft.source.rawValue
         )
+        record.id = draft.id
         record.parsedAmountMinor = draft.amountMinor
         record.parsedPayee = draft.payee
         record.parsedAccountId = draft.accountId

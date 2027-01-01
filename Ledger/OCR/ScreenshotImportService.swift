@@ -101,10 +101,18 @@ enum ScreenshotImportService {
             draft.occurredAt = parsed.date
         }
 
-        // 分类：已学商家规则 > 关键词
+        // 收支方向：默认支出；仅在明确退款状态或「已存入零钱/收款到账/已到账」入账词时判为收入（退款带 isRefund）。
+        // 不用「收款」泛词：付款截图里的「收款方：xxx」是商户标签，绝不能误判为收入。
+        let isRefundStatus = parsed.transactionStatus == .refund
+        if isRefundStatus || OCRTransactionStatus.incomeWords.contains(where: { parsed.rawText.contains($0) }) {
+            draft.type = .income
+            if isRefundStatus { draft.isRefund = true }
+        }
+
+        // 分类：统一规则中枢（已确认/学习规则在 catalog.ruleHubEntries 中随 catalog 传入）+ 按实际收支方向匹配
         let category = TextDraftParser.resolveCategory(
             text: parsed.rawText,
-            type: .expense,
+            type: draft.type,
             payee: parsed.payee,
             catalog: catalog,
             fallbackId: catalog.lastCategoryId

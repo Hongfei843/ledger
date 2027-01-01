@@ -42,10 +42,28 @@ struct TransactionListView: View {
     @ObservedObject private var undoCenter = UndoCenter.shared
     @State private var screenshotItem: PhotosPickerItem?
     @State private var isScreenshotBusy = false
+    /// 导入后批量多选编辑（分类 / 账户 / 备注）
+    @State private var isBatchSelecting = false
+    @State private var batchSelectedIds: Set<UUID> = []
+    @State private var showBatchCategoryPicker = false
+    @State private var showBatchAccountPicker = false
+    @State private var showBatchNoteEditor = false
+    @State private var batchNoteText = ""
+    @State private var batchRememberRule = false
+    @State private var batchCategoryKind: CategoryKind = .expense
+    @State private var batchPickedCategoryId: UUID?
+    @State private var batchPickedAccountId: UUID?
+
+    private let initialPeriodOverride: PeriodRange?
+    private let previewBatchSeedCount: Int
+    @State private var didApplyPreviewBatch = false
 
     /// 其余存储属性都有默认值，这里显式给出带参 init（成员逐一初始化器因 private 属性不可跨文件使用）。
-    init(showsBackButton: Bool = false) {
+    init(showsBackButton: Bool = false, initialPeriod: PeriodRange? = nil, previewBatchSeedCount: Int = 0) {
         self.showsBackButton = showsBackButton
+        self.initialPeriodOverride = initialPeriod
+        self.previewBatchSeedCount = previewBatchSeedCount
+        self._period = State(initialValue: initialPeriod ?? PeriodRange())
     }
 
     private struct ToastState: Equatable {
@@ -268,6 +286,13 @@ struct TransactionListView: View {
                 // 快照必须随键变化重算：之前只在首次（缓存为空）算一次，
                 // 换月份、换账户筛选都不会生效，表现为「要重启 App 才切换」。
                 cachedSnapshot = makeSnapshot()
+                if previewBatchSeedCount > 0, !didApplyPreviewBatch {
+                    didApplyPreviewBatch = true
+                    let candidates = (cachedSnapshot?.groups.flatMap { $0.items } ?? [])
+                        .filter { $0.deletedAt == nil && $0.canEditInEntrySheet }
+                    batchSelectedIds = Set(candidates.prefix(previewBatchSeedCount).map(\.id))
+                    isBatchSelecting = !batchSelectedIds.isEmpty
+                }
             }
             .overlay(alignment: .top) {
                 if let toast {
@@ -348,10 +373,24 @@ struct TransactionListView: View {
                 SearchView()
                     .hidesLedgerTabBarOnPush()
             }
+            .safeAreaInset(edge: .bottom) {
+                if isBatchSelecting {
+                    batchEditToolbar
+                }
+            }
+            .sheet(isPresented: $showBatchCategoryPicker) {
+                batchCategorySheet
+            }
+            .sheet(isPresented: $showBatchAccountPicker) {
+                batchAccountSheet
+            }
+            .sheet(isPresented: $showBatchNoteEditor) {
+                batchNoteSheet
+            }
             .onAppear {
                 if !didRestorePeriod {
                     didRestorePeriod = true
-                    if let saved = PeriodPreference.load() {
+                    if initialPeriodOverride == nil, let saved = PeriodPreference.load() {
                         period = saved
                     }
                 }
@@ -359,7 +398,9 @@ struct TransactionListView: View {
                 customEnd = period.customEnd ?? Date()
             }
             .onChange(of: period) { _, newValue in
-                PeriodPreference.save(range: newValue)
+                if initialPeriodOverride == nil {
+                    PeriodPreference.save(range: newValue)
+                }
             }
             .onChange(of: undoCenter.pending) { _, entry in
                 guard let entry, let consumed = undoCenter.consume() else { return }
@@ -390,7 +431,7 @@ struct TransactionListView: View {
 
     private func transactionList(_ snap: Snapshot) -> some View {
         List {
-            if !snap.dueReminders.isEmpty {
+            if !isBatchSelecting, !snap.dueReminders.isEmpty {
                 Section {
                     ForEach(snap.dueReminders) { item in
                         NavigationLink {
@@ -405,7 +446,7 @@ struct TransactionListView: View {
                 }
             }
 
-            if !snap.staleAccounts.isEmpty {
+            if !isBatchSelecting, !snap.staleAccounts.isEmpty {
                 Section {
                     NavigationLink {
                         ReconciliationView()
@@ -434,35 +475,60 @@ struct TransactionListView: View {
                 ForEach(snap.groups) { group in
                     Section {
                         ForEach(group.items, id: \.id) { txn in
-                            NavigationLink {
-                                TxnDetailView(txn: txn)
-                                    .hidesLedgerTabBarOnPush()
-                            } label: {
-                                TxnRow(
-                                    txn: txn,
-                                    category: category(for: txn, snap),
-                                    accountName: accountName(for: txn, snap),
-                                    refundedMinor: snap.refundedByTxnId[txn.id] ?? 0
+                            if isBatchSelecting {
+                                Button {
+                                    toggleBatchSelection(txn.id)
+                                } label: {
+                                    HStack(spacing: Theme.Spacing.s) {
+                                        Image(systemName: batchSelectedIds.contains(txn.id) ? "checkmark.circle.fill" : "circle")
+                                            .font(.system(size: 21))
+                                            .foregroundStyle(batchSelectedIds.contains(txn.id) ? Theme.accent : Theme.textTertiary)
+                                        TxnRow(
+                                            txn: txn,
+                                            category: category(for: txn, snap),
+                                            accountName: accountName(for: txn, snap),
+                                            refundedMinor: snap.refundedByTxnId[txn.id] ?? 0
+                                        )
+                                    }
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            } else {
+                                NavigationLink {
+                                    TxnDetailView(txn: txn)
+                                        .hidesLedgerTabBarOnPush()
+                                } label: {
+                                    TxnRow(
+                                        txn: txn,
+                                        category: category(for: txn, snap),
+                                        accountName: accountName(for: txn, snap),
+                                        refundedMinor: snap.refundedByTxnId[txn.id] ?? 0
+                                    )
+                                }
+                                .swipeActions(edge: .leading) {
+                                    if txn.canEditInEntrySheet {
+                                        Button {
+                                            editingTxn = txn
+                                        } label: {
+                                            Text("编辑")
+                                        }
+                                        .tint(Theme.accent)
+                                    }
+                                }
+                                .swipeActions(edge: .trailing) {
+                                    if txn.canDeleteFromTransactionList {
+                                        Button(role: .destructive) {
+                                            delete(txn)
+                                        } label: {
+                                            Label("删除", systemImage: "trash")
+                                        }
+                                    }
+                                }
+                                .simultaneousGesture(
+                                    LongPressGesture(minimumDuration: 0.35).onEnded { _ in
+                                        enterBatchSelection(selecting: txn.id)
+                                    }
                                 )
-                            }
-                            .swipeActions(edge: .leading) {
-                                if txn.canEditInEntrySheet {
-                                    Button {
-                                        editingTxn = txn
-                                    } label: {
-                                        Text("编辑")
-                                    }
-                                    .tint(Theme.accent)
-                                }
-                            }
-                            .swipeActions(edge: .trailing) {
-                                if txn.canDeleteFromTransactionList {
-                                    Button(role: .destructive) {
-                                        delete(txn)
-                                    } label: {
-                                        Label("删除", systemImage: "trash")
-                                    }
-                                }
                             }
                         }
                     } header: {
@@ -563,6 +629,35 @@ struct TransactionListView: View {
             HStack(spacing: 0) {
                 periodMenu
                 Spacer(minLength: 0)
+                if isBatchSelecting {
+                    HStack(spacing: Theme.Spacing.s) {
+                        Text("已选 \(batchSelectedIds.count) 笔")
+                            .font(Theme.Fonts.smallStrong)
+                            .foregroundStyle(Theme.textSecondary)
+                        Button("取消") { exitBatchSelection() }
+                            .font(Theme.Fonts.footnoteStrong)
+                            .foregroundStyle(Theme.accent)
+                            .frame(minHeight: 44)
+                    }
+                } else {
+                    Button {
+                        enterBatchSelection(selecting: nil)
+                    } label: {
+                        Text("多选")
+                            .font(Theme.Fonts.footnoteStrong)
+                            .foregroundStyle(Theme.accent)
+                            .padding(.horizontal, 12)
+                            .frame(height: 32)
+                            .background(Theme.cardBackground, in: Capsule())
+                            .overlay {
+                                Capsule().strokeBorder(Theme.hairline, lineWidth: 0.5)
+                            }
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("transactions.batchSelect")
+                }
             }
             .padding(.horizontal, Theme.Spacing.m)
             .padding(.bottom, Theme.Spacing.s)
@@ -1040,6 +1135,395 @@ struct TransactionListView: View {
         }
         BalanceService.refreshAll(accounts: accounts, transactions: all)
         PersistenceGuard.save(context, "账单操作")
+    }
+
+    // MARK: - 批量多选编辑（导入后改分类 / 改账户 / 改备注）
+
+    private func enterBatchSelection(selecting id: UUID?) {
+        Haptics.tap()
+        isBatchSelecting = true
+        if let id {
+            batchSelectedIds.insert(id)
+        }
+    }
+
+    private func exitBatchSelection() {
+        isBatchSelecting = false
+        batchSelectedIds = []
+    }
+
+    private func toggleBatchSelection(_ id: UUID) {
+        if batchSelectedIds.contains(id) {
+            batchSelectedIds.remove(id)
+        } else {
+            batchSelectedIds.insert(id)
+        }
+    }
+
+    private func fetchSelectedLiveTxns() -> [Txn] {
+        let fetched = (try? context.fetch(FetchDescriptor<Txn>())) ?? []
+        return fetched.filter { batchSelectedIds.contains($0.id) && $0.deletedAt == nil }
+    }
+
+    private func registerBatchEditUndo(
+        snapshots: [(UUID, TxnEditSnapshot)],
+        message: String,
+        refreshBalance: Bool
+    ) {
+        guard !snapshots.isEmpty else { return }
+        UndoCenter.shared.offer(message: message, undoTitle: "撤销", duration: 5) {
+            let allTxns = (try? context.fetch(FetchDescriptor<Txn>())) ?? []
+            let byId = Dictionary(allTxns.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            for (id, snapshot) in snapshots {
+                if let txn = byId[id] {
+                    snapshot.apply(to: txn)
+                }
+            }
+            if refreshBalance {
+                let accountsAll = (try? context.fetch(FetchDescriptor<Account>())) ?? []
+                BalanceService.refreshAll(accounts: accountsAll, transactions: allTxns)
+            }
+            PersistenceGuard.save(context, "撤销批量编辑")
+        }
+    }
+
+    private var batchEditToolbar: some View {
+        VStack(spacing: Theme.Spacing.s) {
+            HStack(spacing: Theme.Spacing.m) {
+                Text("已选 \(batchSelectedIds.count) 笔")
+                    .font(Theme.Fonts.rowTitleStrong)
+                    .foregroundStyle(.primary)
+                Spacer(minLength: Theme.Spacing.s)
+                Button("全选本页") {
+                    batchSelectedIds = Set(activeTxns.map(\.id))
+                }
+                .font(Theme.Fonts.smallStrong)
+                .foregroundStyle(Theme.accent)
+                .frame(minHeight: 44)
+                Button("完成") { exitBatchSelection() }
+                    .font(Theme.Fonts.footnoteStrong)
+                    .foregroundStyle(Theme.accent)
+                    .frame(minHeight: 44)
+            }
+            HStack(spacing: Theme.Spacing.s) {
+                batchBarButton(title: "改分类", icon: "tag") {
+                    batchCategoryKind = .expense
+                    batchPickedCategoryId = categories.first {
+                        $0.bookId == targetBatchBookId && $0.kind == .expense && $0.deletedAt == nil && !$0.isArchived
+                    }?.id
+                    showBatchCategoryPicker = true
+                }
+                batchBarButton(title: "改账户", icon: "creditcard") {
+                    batchPickedAccountId = accounts.first {
+                        $0.deletedAt == nil && !$0.isArchived && !$0.isSystem && bookMatches($0.bookId)
+                    }?.id
+                    showBatchAccountPicker = true
+                }
+                batchBarButton(title: "改备注", icon: "square.and.pencil") {
+                    batchNoteText = ""
+                    showBatchNoteEditor = true
+                }
+            }
+        }
+        .padding(.horizontal, Theme.Spacing.l)
+        .padding(.top, Theme.Spacing.s)
+        .padding(.bottom, showsBackButton ? Theme.Spacing.s : Theme.Layout.tabBarHeight)
+        .background(Theme.pageBackground)
+        .overlay(alignment: .top) {
+            LedgerHairline()
+        }
+    }
+
+    private var targetBatchBookId: UUID? {
+        BookScope.currentId ?? accounts.first(where: { bookMatches($0.bookId) })?.bookId
+    }
+
+    private func batchBarButton(title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: icon)
+                    .font(.caption)
+                Text(title)
+                    .font(Theme.Fonts.footnoteStrong)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .foregroundStyle(Theme.accent)
+            .frame(maxWidth: .infinity)
+            .frame(height: 40)
+            .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                    .strokeBorder(Theme.hairline, lineWidth: 0.5)
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(batchSelectedIds.isEmpty)
+        .opacity(batchSelectedIds.isEmpty ? 0.5 : 1)
+    }
+
+    private var batchCategorySheet: some View {
+        let pool = categories
+            .filter { $0.bookId == targetBatchBookId && $0.kind == batchCategoryKind && $0.deletedAt == nil && !$0.isArchived }
+            .sorted { $0.sortOrder < $1.sortOrder }
+        return VStack(spacing: 0) {
+            paperBatchSheetHeader(title: "批量修改分类", onClose: { showBatchCategoryPicker = false })
+            VStack(spacing: Theme.Spacing.m) {
+                LedgerSegmentedControl(
+                    options: [
+                        LedgerSegmentedOption(value: CategoryKind.expense, title: "支出分类"),
+                        LedgerSegmentedOption(value: CategoryKind.income, title: "收入分类")
+                    ],
+                    selection: $batchCategoryKind,
+                    onSelect: { kind in
+                        batchPickedCategoryId = categories.first {
+                            $0.bookId == targetBatchBookId && $0.kind == kind && $0.deletedAt == nil && !$0.isArchived
+                        }?.id
+                    }
+                )
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(pool, id: \.id) { category in
+                            Button {
+                                batchPickedCategoryId = category.id
+                            } label: {
+                                HStack(spacing: Theme.Spacing.m) {
+                                    CategoryIconView(category: category, size: 34)
+                                    Text(category.name)
+                                        .font(Theme.Fonts.rowTitle)
+                                        .foregroundStyle(.primary)
+                                    Spacer(minLength: 0)
+                                    if batchPickedCategoryId == category.id {
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .foregroundStyle(Theme.accent)
+                                    }
+                                }
+                                .padding(.horizontal, Theme.Spacing.l)
+                                .frame(minHeight: 50)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+                    .padding(.horizontal, Theme.Spacing.l)
+                }
+                VStack(spacing: Theme.Spacing.s) {
+                    Toggle("同时为商户记住规则", isOn: $batchRememberRule)
+                        .font(Theme.Fonts.footnote)
+                        .tint(Theme.accent)
+                    Button("保存修改") { applyBatchCategory() }
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 48)
+                        .background(Theme.accentSolid, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+                        .disabled(batchPickedCategoryId == nil)
+                }
+                .padding(.horizontal, Theme.Spacing.l)
+                .padding(.bottom, Theme.Spacing.m)
+            }
+        }
+        .background(Theme.pageBackground)
+        .presentationDetents([.large])
+    }
+
+    private var batchAccountSheet: some View {
+        let pool = AccountOrdering.forPicker(accounts.filter {
+            $0.deletedAt == nil && !$0.isArchived && !$0.isSystem && bookMatches($0.bookId)
+        })
+        return VStack(spacing: 0) {
+            paperBatchSheetHeader(title: "批量修改账户", onClose: { showBatchAccountPicker = false })
+            ScrollView {
+                VStack(spacing: 0) {
+                    ForEach(pool, id: \.id) { account in
+                        Button {
+                            batchPickedAccountId = account.id
+                        } label: {
+                            HStack(spacing: Theme.Spacing.m) {
+                                Image(systemName: account.type.iconSymbol)
+                                    .foregroundStyle(Theme.accent)
+                                    .frame(width: 24)
+                                Text(account.displayName)
+                                    .font(Theme.Fonts.rowTitle)
+                                    .foregroundStyle(.primary)
+                                Spacer(minLength: 0)
+                                if batchPickedAccountId == account.id {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .foregroundStyle(Theme.accent)
+                                }
+                            }
+                            .padding(.horizontal, Theme.Spacing.l)
+                            .frame(minHeight: 50)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+                .padding(Theme.Spacing.l)
+            }
+            Button("保存修改") { applyBatchAccount() }
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity)
+                .frame(height: 48)
+                .background(Theme.accentSolid, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+                .disabled(batchPickedAccountId == nil)
+                .padding(.horizontal, Theme.Spacing.l)
+                .padding(.bottom, Theme.Spacing.l)
+        }
+        .background(Theme.pageBackground)
+        .presentationDetents([.medium, .large])
+    }
+
+    private var batchNoteSheet: some View {
+        VStack(spacing: 0) {
+            paperBatchSheetHeader(title: "批量修改备注", onClose: { showBatchNoteEditor = false })
+            VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+                Text("将统一设置已选 \(batchSelectedIds.count) 笔未删除流水的备注（清空即去掉备注）。")
+                    .font(Theme.Fonts.footnote)
+                    .foregroundStyle(Theme.textSecondary)
+                TextField("输入新备注", text: $batchNoteText)
+                    .font(Theme.Fonts.rowTitle)
+                    .padding(Theme.Spacing.m)
+                    .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                            .strokeBorder(Theme.hairline, lineWidth: 0.5)
+                    }
+                HStack(spacing: Theme.Spacing.m) {
+                    Button("清空备注") { batchNoteText = "" }
+                        .font(Theme.Fonts.footnoteStrong)
+                        .foregroundStyle(Theme.textSecondary)
+                        .frame(minHeight: 44)
+                    Spacer()
+                    Button("保存修改") { applyBatchNote() }
+                        .font(Theme.Fonts.footnoteStrong)
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 20)
+                        .frame(height: 42)
+                        .background(Theme.accentSolid, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+                        .frame(minHeight: 44)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(Theme.Spacing.l)
+        }
+        .background(Theme.pageBackground)
+        .presentationDetents([.height(260)])
+    }
+
+    private func paperBatchSheetHeader(title: String, onClose: @escaping () -> Void) -> some View {
+        VStack(spacing: 0) {
+            ZStack {
+                Text(title)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(.primary)
+                HStack {
+                    Button("取消", action: onClose)
+                        .font(Theme.Fonts.footnoteStrong)
+                        .foregroundStyle(Theme.textSecondary)
+                        .frame(minHeight: 44)
+                    Spacer(minLength: 0)
+                }
+            }
+            .padding(.horizontal, Theme.Spacing.l)
+            .frame(minHeight: 54)
+            LedgerHairline()
+        }
+        .background(Theme.pageBackground)
+    }
+
+    private func applyBatchCategory() {
+        guard let categoryId = batchPickedCategoryId,
+              let targetCategory = categories.first(where: { $0.id == categoryId }) else { return }
+        let selected = fetchSelectedLiveTxns()
+        // 只改 deletedAt == nil && canEditInEntrySheet 的流水，贷款关联流水不碰
+        let editable = selected.filter { $0.deletedAt == nil && $0.canEditInEntrySheet && $0.type != .transfer }
+        let snapshots: [(UUID, TxnEditSnapshot)] = editable.map { ($0.id, TxnEditSnapshot(txn: $0)) }
+        let now = Date()
+        for txn in editable {
+            txn.categoryId = targetCategory.id
+            txn.isCategoryLocked = true
+            txn.updatedAt = now
+            if batchRememberRule, let payee = txn.payee, RuleHubStore.canonicalKeyword(payee) != nil {
+                _ = try? RuleHubStore.rememberRule(
+                    context: context,
+                    keyword: payee,
+                    categoryId: targetCategory.id,
+                    kind: targetCategory.kind,
+                    bookId: txn.bookId,
+                    asUserConfirmed: true,
+                    save: false,
+                    computeImpact: false
+                )
+            }
+        }
+        finishBatchWrite(snapshots: snapshots, count: editable.count, refreshBalance: false, actionName: "批量修改分类")
+        showBatchCategoryPicker = false
+    }
+
+    private func applyBatchAccount() {
+        guard let accountId = batchPickedAccountId else { return }
+        let selected = fetchSelectedLiveTxns()
+        let editable = selected.filter {
+            $0.deletedAt == nil && $0.canEditInEntrySheet && !($0.type == .transfer && $0.counterAccountId == accountId)
+        }
+        let snapshots: [(UUID, TxnEditSnapshot)] = editable.map { ($0.id, TxnEditSnapshot(txn: $0)) }
+        let now = Date()
+        for txn in editable {
+            txn.accountId = accountId
+            txn.updatedAt = now
+        }
+        finishBatchWrite(snapshots: snapshots, count: editable.count, refreshBalance: true, actionName: "批量修改账户")
+        showBatchAccountPicker = false
+    }
+
+    private func applyBatchNote() {
+        let selected = fetchSelectedLiveTxns().filter { $0.deletedAt == nil }
+        let snapshots: [(UUID, TxnEditSnapshot)] = selected.map { ($0.id, TxnEditSnapshot(txn: $0)) }
+        let trimmed = batchNoteText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let now = Date()
+        for txn in selected {
+            txn.note = trimmed.isEmpty ? nil : trimmed
+            txn.updatedAt = now
+        }
+        finishBatchWrite(snapshots: snapshots, count: selected.count, refreshBalance: false, actionName: "批量修改备注")
+        showBatchNoteEditor = false
+    }
+
+    private func finishBatchWrite(
+        snapshots: [(UUID, TxnEditSnapshot)],
+        count: Int,
+        refreshBalance: Bool,
+        actionName: String
+    ) {
+        guard count > 0 else {
+            exitBatchSelection()
+            return
+        }
+        if refreshBalance {
+            guard let allTxns = try? context.fetch(FetchDescriptor<Txn>()),
+                  let allAccounts = try? context.fetch(FetchDescriptor<Account>()) else {
+                context.rollback()
+                showToast("读取余额失败，已取消本次批量修改")
+                return
+            }
+            BalanceService.refreshAll(accounts: allAccounts, transactions: allTxns)
+        }
+        guard PersistenceGuard.save(context, "批量编辑流水") else {
+            context.rollback()
+            showToast("保存失败，已回滚，请重试")
+            return
+        }
+        registerBatchEditUndo(snapshots: snapshots, message: "已\(actionName) \(count) 笔", refreshBalance: refreshBalance)
+        cachedSnapshot = makeSnapshot()
+        exitBatchSelection()
+        showToast("已批量修改 \(count) 笔")
+        Haptics.success()
     }
 }
 

@@ -25,7 +25,8 @@ enum EntryInputRules {
     }
 
     static func removingKnownSubcategoryPrefixes(from raw: String) -> String {
-        let names = Set(SeedData.subcategoryHints.values.flatMap { $0.map(\.name) })
+        // 历史兼容：剥离以冻结的历史二级标签全集为准，不受新一级分类下提示词表重组影响。
+        let names = SeedData.allSubcategoryNames
         var text = raw
         while let separator = text.range(of: " · "),
               names.contains(String(text[text.startIndex..<separator.lowerBound])) {

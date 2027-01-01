@@ -1,6 +1,20 @@
 import Foundation
 import SwiftData
 
+enum MigrationSafetyBackupError: LocalizedError {
+    case emptyData
+    case verificationFailed
+
+    var errorDescription: String? {
+        switch self {
+        case .emptyData:
+            return "当前没有可备份的数据，已取消迁移"
+        case .verificationFailed:
+            return "迁移前自动备份自检未通过，已取消迁移以保护账本"
+        }
+    }
+}
+
 /// 完整备份容器（v2）：包含全部本地数据，可无损恢复。
 struct LedgerBackup: Codable {
     var formatVersion: Int
@@ -438,6 +452,52 @@ enum BackupService {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
         return base.appendingPathComponent("AutoBackup", isDirectory: true)
+    }
+
+    /// 迁移前自动安全备份（M3 分类分流迁移用）：
+    /// 非隔离同步接口，供同步种子/数据迁移流程在动库前直接调用；
+    /// 写入 Application Support/AutoBackup（App 私有目录 + 完整文件保护 + 排除云备份），
+    /// 落盘后立刻读回解码自检条数，自检失败抛错，调用方绝不可继续迁移。
+    static func writeMigrationSafetyBackup(
+        context: ModelContext,
+        now: Date = Date(),
+        directory: URL? = nil
+    ) throws -> URL {
+        let backup = LedgerBackup(
+            formatVersion: formatVersion,
+            exportedAt: now,
+            books: try context.fetch(FetchDescriptor<Book>()).map(BookDTO.init),
+            accounts: try context.fetch(FetchDescriptor<Account>()).map(AccountDTO.init),
+            categories: try context.fetch(FetchDescriptor<Category>()).map(CategoryDTO.init),
+            txns: try context.fetch(FetchDescriptor<Txn>()).map(TxnDTO.init),
+            claims: try context.fetch(FetchDescriptor<Claim>()).map(ClaimDTO.init),
+            loans: try context.fetch(FetchDescriptor<Loan>()).map(LoanDTO.init),
+            scheduleItems: try context.fetch(FetchDescriptor<LoanScheduleItem>()).map(LoanScheduleItemDTO.init),
+            statements: try context.fetch(FetchDescriptor<Statement>()).map(StatementDTO.init),
+            reconciliationRuns: try context.fetch(FetchDescriptor<ReconciliationRun>()).map(ReconciliationRunDTO.init),
+            debts: try context.fetch(FetchDescriptor<Debt>()).map(DebtDTO.init),
+            merchantRules: try context.fetch(FetchDescriptor<MerchantRule>()).map(MerchantRuleDTO.init),
+            captureRecords: try context.fetch(FetchDescriptor<CaptureRecord>()).map(CaptureRecordDTO.init),
+            recurringRules: try context.fetch(FetchDescriptor<RecurringRule>()).map(RecurringRuleDTO.init),
+            quickTemplates: try context.fetch(FetchDescriptor<QuickTemplate>()).map(QuickTemplateDTO.init),
+            budgets: try context.fetch(FetchDescriptor<Budget>()).map(BudgetDTO.init)
+        )
+        guard backup.accounts.count + backup.txns.count + backup.categories.count > 0 else {
+            throw MigrationSafetyBackupError.emptyData
+        }
+        let folder = directory ?? autoBackupFolder()
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appendingPathComponent("迁移前自动备份-\(fileNameStamp(now)).json")
+        let data = try encode(backup)
+        try writePrivate(data, to: url)
+        // 落盘自检：读回解码核对核心条数，失败即抛错阻止迁移。
+        let reread = try Data(contentsOf: url)
+        let decoded = try JSONDecoder().decode(LedgerBackup.self, from: reread)
+        guard decoded.txns.count == backup.txns.count, decoded.categories.count == backup.categories.count else {
+            try? FileManager.default.removeItem(at: url)
+            throw MigrationSafetyBackupError.verificationFailed
+        }
+        return url
     }
 
     /// 1.0.426 之前，恢复前的自动备份写在 `Documents/AutoBackup`——那会儿 `Info.plist` 已经开着文件共享，

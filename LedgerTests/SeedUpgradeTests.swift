@@ -60,9 +60,11 @@ final class SeedUpgradeTests: XCTestCase {
 
         let defaults = UserDefaults.standard
         let key = "seed.categories.version"
-        let original = defaults.integer(forKey: key)
+        let original = defaults.object(forKey: key)
         defaults.set(SeedData.currentVersion, forKey: key)
-        defer { defaults.set(original, forKey: key) }
+        defer {
+            if let original { defaults.set(original, forKey: key) } else { defaults.removeObject(forKey: key) }
+        }
 
         SeedData.bootstrapIfNeeded(context: context)
 
@@ -72,5 +74,88 @@ final class SeedUpgradeTests: XCTestCase {
         XCTAssertTrue(active.contains { $0.name == "餐饮" })
         XCTAssertTrue(active.contains { $0.name == "居住" })
         XCTAssertTrue(active.contains { $0.name == "软件订阅" })
+    }
+
+    /// v14 种子补齐到单个新账本：30 支出（sortOrder 0..29）+ 11 收入（0..10），重复调用不翻倍。
+    func testSeedV14PerBookSeedProducesUnique30And11() throws {
+        let container = ModelContainerFactory.preview()
+        let context = ModelContext(container)
+        let book = Book(name: "新账本")
+        context.insert(book)
+        try context.save()
+
+        SeedData.seedCategoriesIfNeeded(context: context, bookId: book.id)
+        SeedData.seedCategoriesIfNeeded(context: context, bookId: book.id)
+
+        let active = try context.fetch(FetchDescriptor<Ledger.Category>())
+            .filter { $0.bookId == book.id && $0.deletedAt == nil }
+        let expense = active.filter { $0.kind == .expense }.sorted { $0.sortOrder < $1.sortOrder }
+        let income = active.filter { $0.kind == .income }.sorted { $0.sortOrder < $1.sortOrder }
+        XCTAssertEqual(expense.count, 30)
+        XCTAssertEqual(income.count, 11)
+        XCTAssertEqual(expense.map(\.name), SeedData.expenseCategories.map(\.name))
+        XCTAssertEqual(expense.map(\.sortOrder), Array(0..<30))
+        XCTAssertEqual(income.map(\.sortOrder), Array(0..<11))
+        XCTAssertTrue(expense.first(where: { $0.name == "交通出行" })?.defaultReimbursable == true)
+        XCTAssertTrue(expense.first(where: { $0.name == "旅行" })?.defaultReimbursable == true)
+        XCTAssertFalse(expense.first(where: { $0.name == "餐饮" })?.defaultReimbursable == true)
+    }
+
+    /// 老库 `bootstrapIfNeeded` 从 v13 自动升级：走迁移前备份 + 一对多分流，保存成功后写版本 14。
+    func testBootstrapUpgradesFromV13AndWritesVersion14() throws {
+        let container = ModelContainerFactory.preview()
+        let context = ModelContext(container)
+        let book = Book(name: "v13老账本")
+        context.insert(book)
+        let telecom = Ledger.Category(bookId: book.id, name: "通讯", kind: .expense, iconEmoji: "📱", colorHex: "5E8A82", sortOrder: 0)
+        let transit = Ledger.Category(bookId: book.id, name: "交通", kind: .expense, iconEmoji: "🚇", colorHex: "5B7C99", sortOrder: 1)
+        context.insert(telecom)
+        context.insert(transit)
+        let t1 = Txn(bookId: book.id, type: .expense, amountMinor: 9900, accountId: UUID(), categoryId: telecom.id, note: "家庭宽带包年")
+        let t2 = Txn(bookId: book.id, type: .expense, amountMinor: 5000, accountId: UUID(), categoryId: telecom.id, note: "手机话费充值")
+        let t3 = Txn(bookId: book.id, type: .expense, amountMinor: 30000, accountId: UUID(), categoryId: transit.id, note: "中石化加油")
+        context.insert(t1)
+        context.insert(t2)
+        context.insert(t3)
+        try context.save()
+
+        let defaults = UserDefaults.standard
+        let key = "seed.categories.version"
+        let original = defaults.object(forKey: key)
+        defer {
+            if let original { defaults.set(original, forKey: key) } else { defaults.removeObject(forKey: key) }
+        }
+        defaults.set(13, forKey: key)
+
+        let backupFolder = BackupService.autoBackupFolder()
+        let existingBackups = Set((try? FileManager.default.contentsOfDirectory(atPath: backupFolder.path)) ?? [])
+        defer {
+            let afterBackups = (try? FileManager.default.contentsOfDirectory(atPath: backupFolder.path)) ?? []
+            for name in afterBackups where !existingBackups.contains(name) {
+                try? FileManager.default.removeItem(at: backupFolder.appendingPathComponent(name))
+            }
+        }
+
+        SeedData.bootstrapIfNeeded(context: context)
+
+        XCTAssertEqual(defaults.integer(forKey: key), 14, "迁移保存成功后必须写入 v14 版本号")
+        XCTAssertNotNil(telecom.deletedAt, "旧通讯分类应软删")
+        XCTAssertNotNil(transit.deletedAt, "旧交通分类应软删")
+
+        let active = try context.fetch(FetchDescriptor<Ledger.Category>())
+            .filter { $0.bookId == book.id && $0.deletedAt == nil }
+        let expenseNames = Set(active.filter { $0.kind == .expense }.map(\.name))
+        let incomeNames = Set(active.filter { $0.kind == .income }.map(\.name))
+        XCTAssertEqual(expenseNames.count, 30)
+        XCTAssertEqual(incomeNames.count, 11)
+
+        func targetId(_ name: String) -> UUID? {
+            active.first { $0.kind == .expense && $0.name == name }?.id
+        }
+        XCTAssertEqual(t1.categoryId, targetId("宽带网络"))
+        XCTAssertEqual(t2.categoryId, targetId("话费"))
+        XCTAssertEqual(t3.categoryId, targetId("养车用车"))
+        XCTAssertEqual(t1.amountMinor, 9900)
+        XCTAssertEqual(t3.amountMinor, 30000)
     }
 }

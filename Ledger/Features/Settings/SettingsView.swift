@@ -50,6 +50,7 @@ struct SettingsView: View {
                         quietListSection("记账与预算") {
                             settingsRow("账本管理", systemImage: "books.vertical") { BookManageView() }
                             settingsRow("分类管理", systemImage: "square.grid.2x2") { CategoryManageView() }
+                            settingsRow("自动分类规则", systemImage: "slider.horizontal.3", accessibilityID: "settings.ruleHub") { MerchantRuleListView() }
                             settingsRow("常用组合", systemImage: "bolt") { QuickTemplateListView() }
                             settingsRow("周期记账", systemImage: "repeat") { RecurringListView() }
                             settingsRow("预算", systemImage: "gauge.with.dots.needle.50percent", showsSeparator: false) { BudgetView() }

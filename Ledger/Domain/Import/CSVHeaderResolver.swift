@@ -100,3 +100,72 @@ enum CSVHeaderResolver {
         }
     }
 }
+
+/// App「下载模板」生成的标准导入模板 CSV 解析器（纯函数，可直接单测）。
+/// 表头：`时间,收支,一级分类,金额,备注,账户,交易单号`（首格兼容带 UTF-8 BOM）。
+enum StandardTemplateCSVImporter {
+    struct Failure: Error, LocalizedError {
+        let message: String
+        var errorDescription: String? { message }
+    }
+
+    static let headerTitles = ["时间", "收支", "一级分类", "金额", "备注", "账户", "交易单号"]
+
+    static func makeTemplateCSV() -> String {
+        let header = headerTitles.joined(separator: ",")
+        // 全虚构示例：日期在 2027 年，示例单号带字母前缀与分段（不含 16–19 位连续数字，且三行互异不被去重）
+        let samples = [
+            "2027-01-01 12:00:00,支出,餐饮,35.50,示例午餐,示例储蓄卡,DEMO-2027-0001",
+            "2027-01-02 08:30:00,支出,交通出行,8.00,示例地铁,示例储蓄卡,DEMO-2027-0002",
+            "2027-01-05 10:00:00,收入,工资,8000.00,示例月薪,示例储蓄卡,DEMO-2027-0003"
+        ]
+        return "\u{FEFF}" + ([header] + samples).joined(separator: "\r\n") + "\r\n"
+    }
+
+    static func parse(text: String) throws -> [ImportService.ExternalBillRow] {
+        var raw = text
+        if raw.hasPrefix("\u{FEFF}") { raw.removeFirst() }
+        let normalized = raw
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+        let lines = normalized.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+            .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        guard let headerIndex = lines.firstIndex(where: { $0.contains("时间") && $0.contains("金额") }) else {
+            throw Failure(message: "找不到标准模板表头（需要包含「时间」和「金额」列）")
+        }
+        let headers = CookieCSVImporter.splitFields(lines[headerIndex]).map { $0.trimmingCharacters(in: .whitespaces) }
+        func column(_ row: [String], _ name: String) -> String? {
+            guard let idx = headers.firstIndex(of: name), idx < row.count else { return nil }
+            let value = row[idx].trimmingCharacters(in: .whitespaces)
+            return value.isEmpty ? nil : value
+        }
+
+        var result: [ImportService.ExternalBillRow] = []
+        for line in lines[(headerIndex + 1)...] {
+            let fields = CookieCSVImporter.splitFields(line)
+            guard fields.count >= 2 else { continue }
+            guard let timeText = column(fields, "时间"), let date = BankTableImporter.parseDate(timeText) else { continue }
+            guard let amountText = column(fields, "金额"), let amount = Money.parse(amountText), amount != 0 else { continue }
+            let direction = column(fields, "收支") ?? "支出"
+            let primary = column(fields, "一级分类") ?? "其他"
+            let note = column(fields, "备注")
+            let account = column(fields, "账户")
+            let externalId = column(fields, "交易单号")
+
+            let isIncome = direction.contains("收入")
+            let isTransfer = direction.contains("转账") || direction.contains("互转")
+            result.append(ImportService.ExternalBillRow(
+                occurredAt: date,
+                externalId: externalId,
+                amountMinor: Money.absMinor(amount),
+                kind: isTransfer ? nil : (isIncome ? .income : .expense),
+                categoryHint: primary,
+                payee: nil,
+                note: note,
+                accountRaw: account,
+                isTransferLike: isTransfer
+            ))
+        }
+        return result
+    }
+}

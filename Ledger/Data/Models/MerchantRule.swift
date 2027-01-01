@@ -14,8 +14,21 @@ final class MerchantRule {
     var createdAt: Date
     var updatedAt: Date
     var deletedAt: Date?
+    /// 是否启用（规则管理页开关），默认 true 供 SwiftData 轻量迁移兼容旧行。
+    var isEnabled: Bool = true
+    /// 规则来源层：与 RuleLayer.rawValue 对应（userConfirmed / learned；内置词库不写本表）。
+    var kindRaw: String = "learned"
+    /// 同层内辅助优先级（默认 0；主排序先看分层、再看匹配词长）。
+    var priority: Int = 0
 
-    init(payeeKey: String, categoryId: UUID, bookId: UUID? = nil) {
+    init(
+        payeeKey: String,
+        categoryId: UUID,
+        bookId: UUID? = nil,
+        kindRaw: String = "learned",
+        isEnabled: Bool = true,
+        priority: Int = 0
+    ) {
         self.id = UUID()
         self.payeeKey = payeeKey
         self.categoryId = categoryId
@@ -25,5 +38,8 @@ final class MerchantRule {
         self.createdAt = Date()
         self.updatedAt = Date()
         self.deletedAt = nil
+        self.kindRaw = kindRaw
+        self.isEnabled = isEnabled
+        self.priority = priority
     }
 }

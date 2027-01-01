@@ -48,6 +48,10 @@ final class ImportExportRoundTripTests: XCTestCase {
         context.insert(book)
         let account = Account(bookId: book.id, name: "现金", type: .cash)
         context.insert(account)
+        // v14 口径：预置已有分类池，导入只映射到已有 v14 分类、不新建外部分类
+        context.insert(Category(bookId: book.id, name: "餐饮", kind: .expense))
+        context.insert(Category(bookId: book.id, name: "交通出行", kind: .expense))
+        context.insert(Category(bookId: book.id, name: "工资", kind: .income))
         try context.save()
 
         let records = try CookieCSVImporter.parse(text: csv)
@@ -66,7 +70,7 @@ final class ImportExportRoundTripTests: XCTestCase {
 
         XCTAssertEqual(summary.inserted, 3, "3 条有效行应全部落库")
         XCTAssertEqual(summary.skippedDuplicate, 1, "重复 externalId 必须跳过而不是重复插入")
-        XCTAssertEqual(summary.categoriesCreated, 3, "餐饮 / 交通 / 工资 三条新分类")
+        XCTAssertEqual(summary.categoriesCreated, 0, "合流后统一走规则中枢映射已有 v14 分类，不再新建外部分类")
         XCTAssertEqual(summary.accountsCreated, 1, "「储蓄卡」账户按名字新建")
         XCTAssertEqual(summary.skippedInvalid, 0)
     }
@@ -117,7 +121,7 @@ final class ImportExportRoundTripTests: XCTestCase {
         let rows = lines.dropFirst().map { CookieCSVImporter.splitFields($0) }
         XCTAssertEqual(rows.map { $0[3] }, ["1234.56", "6.00", "2000.00"], "金额必须是纯数字，不能带千分位")
         XCTAssertEqual(rows.map { $0[2] }, ["支出", "支出", "收入"])
-        XCTAssertEqual(rows.map { $0[6] }, ["餐饮", "交通", "工资"], "分类名要和导入时一致")
+        XCTAssertEqual(rows.map { $0[6] }, ["餐饮", "交通出行", "工资"], "分类名要落在映射后的 v14 分类")
         XCTAssertEqual(rows[0][0], "2026-11-24")
         XCTAssertEqual(rows[0][1], "10:40")
         XCTAssertEqual(rows[0][7], "和同事吃饭")

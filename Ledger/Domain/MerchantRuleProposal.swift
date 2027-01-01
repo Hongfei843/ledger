@@ -186,33 +186,50 @@ enum MerchantRuleReplay {
     }
 }
 
-/// 规则命中引擎：ASCII 关键词要求词边界，长词优先（`字数*100 + priority`），disabled 屏蔽。
+/// 规则命中引擎：分层匹配（用户确认层 > 学习层 > 内置层）→ 同层关键词长度降序 → priority 降序 → 词边界归一匹配。
+/// 彻底废除 `字数*100 + priority` 跨层混池（短的用户确认词也能压过长的学习词）。
 enum MerchantRuleEngine {
     struct Rule {
         let key: String
         let categoryID: UUID
         let priority: Int
         let isDisabled: Bool
+        /// 规则所属层（RuleLayer.rawValue），默认用户确认层以保持旧构造调用同层长词优先行为不变。
+        var layerRaw: String = RuleLayer.userConfirmed.rawValue
     }
 
     static func containsKeyword(_ keyword: String, in text: String) -> Bool {
-        guard !keyword.isEmpty else { return false }
-        let isASCII = keyword.unicodeScalars.allSatisfy { $0.isASCII }
-        if !isASCII { return text.contains(keyword) }
-        let pattern = #"(?<![A-Za-z0-9])"# + NSRegularExpression.escapedPattern(for: keyword) + #"(?![A-Za-z0-9])"#
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else {
-            return text.localizedCaseInsensitiveContains(keyword)
+        let kw = RuleEngineHub.normalizeText(keyword).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !kw.isEmpty else { return false }
+        let normalizedText = RuleEngineHub.normalizeText(text)
+        // keywordMatchesNormalized 内部已对含 ASCII 字母数字的词做词边界保护，纯中文走归一包含且不设 ≥2 门槛
+        return RuleEngineHub.keywordMatchesNormalized(kw, in: normalizedText)
+    }
+
+    private static func layerRank(_ layerRaw: String) -> Int {
+        switch RuleLayer(rawValue: layerRaw) ?? .userConfirmed {
+        case .userConfirmed: return 0
+        case .learned: return 1
+        case .builtin: return 2
         }
-        return regex.firstMatch(in: text, range: NSRange(text.startIndex..<text.endIndex, in: text)) != nil
+    }
+
+    private static func normalizedLength(_ keyword: String) -> Int {
+        RuleEngineHub.normalizeText(keyword).trimmingCharacters(in: .whitespacesAndNewlines).count
     }
 
     static func match(payee: String, rules: [Rule]) -> Rule? {
         rules.filter { !$0.isDisabled && containsKeyword($0.key, in: payee) }
-            .max {
-                let lhs = $0.key.count * 100 + $0.priority
-                let rhs = $1.key.count * 100 + $1.priority
-                if lhs != rhs { return lhs < rhs }
-                return $0.key < $1.key
+            .sorted { a, b in
+                let ra = layerRank(a.layerRaw)
+                let rb = layerRank(b.layerRaw)
+                if ra != rb { return ra < rb }
+                let la = normalizedLength(a.key)
+                let lb = normalizedLength(b.key)
+                if la != lb { return la > lb }
+                if a.priority != b.priority { return a.priority > b.priority }
+                return a.key < b.key
             }
+            .first
     }
 }

@@ -28,6 +28,8 @@ struct CaptureConfirmSheet: View {
     @State private var errorMessage: String?
     @State private var showRawText = false
     @State private var isSaving = false
+    @State private var rememberRuleToggle = false
+    @State private var rememberRuleManuallySet = false
     /// 低置信但无法用键盘焦点表达的字段（分类/账户/日期）：用高亮框 + 滚动定位提示核对。
     @State private var highlightedField: CaptureField?
     @FocusState private var focused: CaptureField?
@@ -90,6 +92,63 @@ struct CaptureConfirmSheet: View {
 
     private var selectedAccountName: String? {
         accountId.flatMap { id in activeAccounts.first(where: { $0.id == id })?.name }
+    }
+
+    private var canonicalPayeeKeyword: String? {
+        RuleHubStore.canonicalKeyword(payee)
+    }
+
+    private var canOfferRememberRule: Bool {
+        type != .transfer && canonicalPayeeKeyword != nil
+    }
+
+    private var rememberRuleBinding: Binding<Bool> {
+        Binding(
+            get: { rememberRuleToggle },
+            set: { newValue in
+                rememberRuleManuallySet = true
+                rememberRuleToggle = newValue
+                Haptics.selection()
+            }
+        )
+    }
+
+    private func defaultRememberRule(for selectedCategoryId: UUID?) -> Bool {
+        guard canOfferRememberRule, let selectedCategoryId else { return false }
+        // 用户改过分类（与草稿原判断不同）且商户关键词有效时默认开；与原判断一致默认关不打扰。
+        return selectedCategoryId != draft.categoryId
+    }
+
+    @ViewBuilder
+    private var rememberRuleSection: some View {
+        if canOfferRememberRule {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("自动分类规则")
+                    .font(Theme.Fonts.small)
+                    .foregroundStyle(Theme.textSecondary)
+                Toggle(isOn: rememberRuleBinding) {
+                    Text("记住「\(canonicalPayeeKeyword ?? "")」自动归此分类")
+                        .font(Theme.Fonts.rowTitle)
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                .tint(Theme.accent)
+                .frame(minHeight: 44)
+                .accessibilityLabel("记住分类规则")
+                .accessibilityIdentifier("capture.rememberRule")
+
+                if rememberRuleToggle {
+                    Text("只用于以后识别，不会偷偷改动已确认的历史账")
+                        .font(Theme.Fonts.micro)
+                        .foregroundStyle(Theme.textSecondary)
+                }
+            }
+            .padding(.horizontal, Theme.Spacing.m)
+            .padding(.vertical, Theme.Spacing.s)
+            .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+            .id("rememberRuleCard")
+        }
     }
 
     var body: some View {
@@ -175,6 +234,8 @@ struct CaptureConfirmSheet: View {
                     }
                     .accessibilityLabel(selectedCategoryName.map { "分类 \($0)" } ?? "选择分类")
                 }
+
+                rememberRuleSection
 
                 fieldBox(.account, label: "账户") {
                     Menu {
@@ -349,6 +410,13 @@ struct CaptureConfirmSheet: View {
             .padding(.bottom, 2)
             .background(Theme.pageBackground.opacity(0.96))
         }
+        .onChange(of: categoryId) { _, newValue in
+            guard !rememberRuleManuallySet else { return }
+            rememberRuleToggle = defaultRememberRule(for: newValue)
+        }
+        .onChange(of: payee) { _, _ in
+            if !canOfferRememberRule { rememberRuleToggle = false }
+        }
         .onAppear {
             if accountId == nil {
                 accountId = activeAccounts.first?.id
@@ -494,13 +562,31 @@ struct CaptureConfirmSheet: View {
         final.confidence.set(.amount, 1.0)
 
         do {
+            // 先写规则到内存（save: false），再调 commit：由 commit 内那一次 PersistenceGuard.save 原子落盘，
+            // commit 失败 rollback 时规则与流水一起回滚，绝不留下半截状态。
+            if rememberRuleToggle, let targetCategoryId = final.categoryId,
+               let keyword = RuleHubStore.canonicalKeyword(final.payee ?? payee) {
+                _ = try? RuleHubStore.rememberRule(
+                    context: context,
+                    keyword: keyword,
+                    categoryId: targetCategoryId,
+                    kind: kind,
+                    bookId: bookId,
+                    asUserConfirmed: true,
+                    save: false
+                )
+            }
             let outcome = try CaptureWriter.commit(
                 final,
                 context: context,
                 bookId: bookId,
                 accounts: accounts,
                 categories: categories,
-                fallbackAccountId: CaptureDefaults.lastAccountId
+                fallbackAccountId: CaptureDefaults.lastAccountId,
+                explicitlyConfirmedCategory: true,
+                // 确认卡保存只负责锁定本笔已确认分类（nil 分类 commit 内不上锁）；
+                // 写规则严格只由上面 rememberRuleToggle 开关触发（已写用户确认层规则），开关关闭绝不偷学。
+                learnRule: false
             )
             CaptureDefaults.lastAccountId = accountId
             if let categoryId = final.categoryId, final.type != .income {

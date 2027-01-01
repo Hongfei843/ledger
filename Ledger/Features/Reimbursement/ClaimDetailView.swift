@@ -287,10 +287,16 @@ struct ClaimDetailView: View {
             totalMinor: totalMinor,
             amountMinor: amount,
             accountId: accountId,
-            shortfallCategoryId: categories.first {
-                $0.bookId == claim.bookId && ($0.name == "报销" || $0.name == "报销差额") && $0.kind == .expense
+            shortfallCategoryId: (categories.first {
+                $0.bookId == claim.bookId && $0.name == "其他" && $0.kind == .expense
                     && $0.deletedAt == nil && !$0.isArchived
-            }?.id,
+            } ?? categories.first {
+                $0.bookId == claim.bookId && $0.name == "报销差额" && $0.kind == .expense
+                    && $0.deletedAt == nil && !$0.isArchived
+            } ?? categories.first {
+                $0.bookId == claim.bookId && $0.kind == .expense
+                    && $0.deletedAt == nil && !$0.isArchived
+            })?.id,
             context: context
         )
         income?.categoryId = categories.first {

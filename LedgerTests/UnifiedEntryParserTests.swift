@@ -27,7 +27,7 @@ final class UnifiedEntryParserTests: XCTestCase {
     private func makeCatalog(merchantRules: [String: UUID] = [:]) -> CaptureCatalog {
         let categories = [
             CaptureCatalog.CategoryRef(id: foodId, name: "餐饮", kind: .expense),
-            CaptureCatalog.CategoryRef(id: transitId, name: "交通", kind: .expense),
+            CaptureCatalog.CategoryRef(id: transitId, name: "交通出行", kind: .expense),
             CaptureCatalog.CategoryRef(id: shoppingId, name: "购物", kind: .expense),
             CaptureCatalog.CategoryRef(id: clothingId, name: "服饰鞋包", kind: .expense),
             CaptureCatalog.CategoryRef(id: dailyId, name: "日用", kind: .expense),

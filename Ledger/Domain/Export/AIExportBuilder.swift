@@ -247,10 +247,7 @@ enum AIExportBuilder {
     }
 
     private static func csvField(_ value: String) -> String {
-        if value.contains(",") || value.contains("\"") || value.contains("\n") {
-            return "\"" + value.replacingOccurrences(of: "\"", with: "\"\"") + "\""
-        }
-        return value
+        CSVExportEscaper.escapeField(value)
     }
 
     private static func transactionsCSV(_ txns: [Txn], input: Input, names: AccountNames) -> String {

@@ -22,8 +22,6 @@ struct EntrySheet: View {
     @State private var selectedAccountId: UUID?
     @State private var counterAccountId: UUID?
     @State private var note: String
-    /// 当前已选中的二级标签（只存在于本次编辑会话，用来实现排他与切分类清理）
-    @State private var appliedSubcategory: String?
     @State private var payee: String
     @State private var occurredAt: Date
     @State private var isReimbursable: Bool
@@ -59,6 +57,12 @@ struct EntrySheet: View {
     @State private var showIconPicker = false
     /// 打开面板并完成默认预填后的基线快照：自动带入的账户/分类不算用户未保存改动。
     @State private var baselineSnapshot: EntryFormSnapshot?
+    /// 分类排序三档（默认固定序）；常用前置的频次快照只在本次打开面板时计算一次，面板开着绝不重排跳动。
+    @State private var sortMode: CategorySortMode = CategorySortPreference.mode()
+    @State private var categoryFrequency: [UUID: Int] = [:]
+    @State private var didLoadCategoryFrequency = false
+    /// 编辑流水改了分类后，用户勾选「记住该分类规则」才学习规则（绝不静默学习）。
+    @State private var rememberCategoryRule = false
 
     /// 传入已有流水表示编辑模式；onSaved 用于父视图展示保存反馈，
     /// onSavedTxn 把刚保存的流水交给父视图，用来做「撤销刚才这笔」。
@@ -152,28 +156,45 @@ struct EntrySheet: View {
             from: categories,
             kind: selectedType == .income ? .income : .expense,
             rawBook: currentBookRaw,
-            selectedCategoryId: selectedCategoryId
+            selectedCategoryId: selectedCategoryId,
+            sortMode: sortMode,
+            usageCounts: categoryFrequency
         )
     }
 
-    /// 一级分类固定种子顺序（sortOrder），不再按使用频次动态重排，避免用几次后格子乱跳。
-    /// 「报销」改为独立 chip 开关，网格默认不展示（编辑历史报销分类流水时保留原选中项可见）；「转账」始终排除。
+    /// 一级分类排序与可见性：默认固定种子顺序（sortOrder）养肌肉记忆；`.custom` 同样按 sortOrder；
+    /// `.smartOnOpen` 按传入的近 90 天频次快照降序（同频次回退 sortOrder），快照不变时格子绝不乱跳。
+    /// 「报销」为独立 chip 开关不建分类（仅兼容编辑历史旧流水时保留原选中项可见）；「转账」始终排除。
     static func visibleCategories(
         from all: [Category],
         kind: CategoryKind,
         rawBook: String,
-        selectedCategoryId: UUID?
+        selectedCategoryId: UUID?,
+        sortMode: CategorySortMode = .fixed,
+        usageCounts: [UUID: Int] = [:]
     ) -> [Category] {
-        all.filter {
+        let base = all.filter {
             $0.deletedAt == nil && !$0.isArchived && $0.kind == kind
                 && BookScope.matches($0.bookId, raw: rawBook)
                 && $0.name != "转账"
                 && ($0.name != "报销" || $0.id == selectedCategoryId)
         }
-        .sorted { lhs, rhs in
-            if lhs.sortOrder != rhs.sortOrder { return lhs.sortOrder < rhs.sortOrder }
-            if lhs.name != rhs.name { return lhs.name < rhs.name }
-            return lhs.id.uuidString < rhs.id.uuidString
+        switch sortMode {
+        case .fixed, .custom:
+            return base.sorted { lhs, rhs in
+                if lhs.sortOrder != rhs.sortOrder { return lhs.sortOrder < rhs.sortOrder }
+                if lhs.name != rhs.name { return lhs.name < rhs.name }
+                return lhs.id.uuidString < rhs.id.uuidString
+            }
+        case .smartOnOpen:
+            return base.sorted { lhs, rhs in
+                let lCount = usageCounts[lhs.id] ?? 0
+                let rCount = usageCounts[rhs.id] ?? 0
+                if lCount != rCount { return lCount > rCount }
+                if lhs.sortOrder != rhs.sortOrder { return lhs.sortOrder < rhs.sortOrder }
+                if lhs.name != rhs.name { return lhs.name < rhs.name }
+                return lhs.id.uuidString < rhs.id.uuidString
+            }
         }
     }
 
@@ -207,9 +228,7 @@ struct EntrySheet: View {
         return nil
     }
 
-    private var selectedCategory: Category? {
-        filteredCategories.first { $0.id == selectedCategoryId }
-    }
+
 
     private var selectedAccount: Account? {
         filteredAccounts.first { $0.id == selectedAccountId }
@@ -292,7 +311,6 @@ struct EntrySheet: View {
             )
             .onAppear(perform: handleAppear)
             .onChange(of: selectedType) { _, _ in reconcileAfterTypeChange() }
-            .onChange(of: selectedCategoryId) { _, _ in reconcileAfterCategoryChange() }
             .onChange(of: currentBookRaw) { _, _ in prepareDefaults() }
             .onChange(of: photoItem) { _, item in
                 guard let item else { return }
@@ -756,7 +774,7 @@ struct EntrySheet: View {
             Button {
                 showCategoryManage = true
             } label: {
-                Label("管理分类…", systemImage: "slider.horizontal.3")
+                Label("管理分类与排序…", systemImage: "slider.horizontal.3")
             }
         } label: {
             Image(systemName: "gearshape")
@@ -810,7 +828,7 @@ struct EntrySheet: View {
         .scrollDismissesKeyboard(.interactively)
     }
 
-    // MARK: - 4. 分类与键盘之间的紧凑功能行（商家输入 + 报销 chip + 细标签轻 chip）
+    // MARK: - 4. 分类与键盘之间的紧凑功能行（商家输入 + 报销 chip + 编辑改类时的规则学习开关）
 
     private var functionRow: some View {
         ViewThatFits(in: .horizontal) {
@@ -819,8 +837,8 @@ struct EntrySheet: View {
                 if selectedType == .expense {
                     reimburseButton
                 }
-                if !subcategoryOptions.isEmpty {
-                    subcategoryMenu
+                if canOfferRememberRule {
+                    rememberRuleChip
                 }
             }
 
@@ -831,8 +849,8 @@ struct EntrySheet: View {
                     if selectedType == .expense {
                         reimburseButton
                     }
-                    if !subcategoryOptions.isEmpty {
-                        subcategoryMenu
+                    if canOfferRememberRule {
+                        rememberRuleChip
                     }
                 }
             }
@@ -861,37 +879,43 @@ struct EntrySheet: View {
             .accessibilityLabel("商家 / 对方")
     }
 
-    private var subcategoryOptions: [String] {
-        guard selectedType == .expense, let name = selectedCategory?.name else { return [] }
-        return SeedData.subcategoryHints[name]?.map(\.name) ?? []
+    /// 编辑已有支出流水且改换了分类时，才提供「记住该分类规则」勾选（默认不勾，绝不静默学习）。
+    private var canOfferRememberRule: Bool {
+        editingTxn != nil && selectedType == .expense && selectedCategoryId != nil
+            && editingTxn?.categoryId != selectedCategoryId
     }
 
-    private var selectedSubcategoryHint: String? {
-        guard let name = selectedCategory?.name,
-              let options = SeedData.subcategoryHints[name] else { return nil }
-        return options.map(\.name).first { note == $0 || note.hasPrefix($0 + " · ") }
-    }
-
-    private var subcategoryMenu: some View {
-        Menu {
-            ForEach(subcategoryOptions, id: \.self) { option in
-                Button(option) { applySubcategory(option) }
-            }
+    private var rememberRuleChip: some View {
+        Button {
+            rememberCategoryRule.toggle()
+            Haptics.selection()
         } label: {
-            Image(systemName: "tag")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(selectedSubcategoryHint == nil ? Theme.textSecondary : Theme.accent)
-                .frame(width: 32, height: 32)
-                .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
-                        .strokeBorder(selectedSubcategoryHint == nil ? Theme.hairline : Theme.accent.opacity(0.4), lineWidth: 0.8)
-                        .allowsHitTesting(false)
-                }
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
+            HStack(spacing: 4) {
+                Image(systemName: rememberCategoryRule ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 11, weight: .semibold))
+                Text("记住该分类规则")
+                    .font(Theme.Fonts.smallStrong)
+                    .lineLimit(1)
+            }
+            .fixedSize(horizontal: true, vertical: false)
+            .foregroundStyle(rememberCategoryRule ? Theme.accent : Theme.textSecondary)
+            .padding(.horizontal, 10)
+            .frame(height: 30)
+            .background(
+                rememberCategoryRule ? Theme.accentSoft : Theme.cardBackground,
+                in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                    .strokeBorder(rememberCategoryRule ? Theme.accent : Theme.hairline, lineWidth: 0.5)
+                    .allowsHitTesting(false)
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
         }
-        .accessibilityLabel(selectedSubcategoryHint.map { "细标签：\($0)" } ?? "选择细分类")
+        .buttonStyle(.plain)
+        .accessibilityLabel("记住该分类规则")
+        .accessibilityAddTraits(rememberCategoryRule ? .isSelected : [])
     }
 
     private var reimburseButton: some View {
@@ -921,14 +945,6 @@ struct EntrySheet: View {
         .accessibilityLabel("可报销")
         .accessibilityAddTraits(isReimbursable ? .isSelected : [])
         .accessibilityValue(isReimbursable ? "已开启" : "未开启")
-    }
-
-    /// 二级细分类是「单选」：再点一次取消，选别的就替换，避免前缀叠加。
-    private func applySubcategory(_ name: String) {
-        Haptics.selection()
-        let wasSelected = appliedSubcategory == name
-        note = Self.applyingSubcategory(name, to: note, previous: appliedSubcategory)
-        appliedSubcategory = wasSelected ? nil : name
     }
 
     // 账户选择弹层 / 日期弹层 / 转账区 / 分类格 / 图标面板已拆为独立子视图，见 EntryLBSections.swift。
@@ -1053,7 +1069,12 @@ struct EntrySheet: View {
                 EntryQuickFillSheet(onText: applyQuickFillText)
                     .presentationDetents([.medium, .large])
             }
-            .sheet(isPresented: $showCategoryManage) {
+            .sheet(isPresented: $showCategoryManage, onDismiss: {
+                sortMode = CategorySortPreference.mode()
+                if sortMode == .smartOnOpen {
+                    categoryFrequency = CategorySortPreference.makeFrequencySnapshot(context: context)
+                }
+            }) {
                 NavigationStack {
                     CategoryManageView(headerMode: .sheet)
                 }
@@ -1139,18 +1160,24 @@ struct EntrySheet: View {
         // 不在这里重置 isReimbursable：切去看一眼收入再切回来，勾选状态保留。
     }
 
-    private func reconcileAfterCategoryChange() {
-        if let previous = appliedSubcategory {
-            note = Self.removingSubcategory(previous, from: note)
-            appliedSubcategory = nil
-        }
-    }
-
     private func handleAppear() {
         reloadAccountUsage()
+        loadCategorySortSnapshotIfNeeded()
         prepareDefaults()
         if baselineSnapshot == nil {
             baselineSnapshot = makeFormSnapshot()
+        }
+    }
+
+    /// 每次打开记一笔面板只取一次排序快照：常用前置按近 90 天频次排好后，面板开着绝不因保存/点选跳动。
+    private func loadCategorySortSnapshotIfNeeded() {
+        sortMode = CategorySortPreference.mode()
+        guard !didLoadCategoryFrequency else { return }
+        didLoadCategoryFrequency = true
+        if sortMode == .smartOnOpen {
+            categoryFrequency = CategorySortPreference.makeFrequencySnapshot(context: context)
+        } else {
+            categoryFrequency = [:]
         }
     }
 
@@ -1277,7 +1304,6 @@ struct EntrySheet: View {
                   filteredCategories.contains(where: { $0.id == categoryId }) {
             selectedCategoryId = categoryId
         }
-        appliedSubcategory = nil
         payee = selection.payee ?? ""
         note = selection.note ?? ""
         focusedField = nil
@@ -1443,6 +1469,8 @@ struct EntrySheet: View {
             editingTxn.accountId = accountId
             editingTxn.counterAccountId = selectedType == .transfer ? counterAccountId : nil
             editingTxn.categoryId = selectedType == .transfer ? nil : selectedCategoryId
+            // 手动确认保存（或改换分类）的非转账流水锁定分类，避免后台规则回放误改；转账保持不锁
+            editingTxn.isCategoryLocked = selectedType != .transfer
             editingTxn.note = note.isEmpty ? nil : note
             editingTxn.payee = payee.isEmpty ? nil : payee
             editingTxn.occurredAt = occurredAt
@@ -1462,6 +1490,8 @@ struct EntrySheet: View {
                 note: note.isEmpty ? nil : note
             )
             context.insert(newTxn)
+            // 手动记一笔保存的非转账分类视为用户确认过，锁定防后台规则误改；转账流水保持 false
+            newTxn.isCategoryLocked = selectedType != .transfer
             applyReimbursable(to: newTxn, bookId: bookId)
             txn = newTxn
         }
@@ -1477,6 +1507,25 @@ struct EntrySheet: View {
                 transactions: effectiveTxns,
                 statements: statements
             )
+        }
+
+        // 用户显式勾选「记住该分类规则」时才学习：keyword 取商家或备注非空文本；
+        // save: false 只写内存，随下面 PersistenceGuard.save 一起原子提交，外层保存失败会一起回滚。
+        if rememberCategoryRule, selectedType == .expense, let categoryId = selectedCategoryId {
+            let trimmedPayee = payee.trimmingCharacters(in: .whitespacesAndNewlines)
+            let trimmedNote = note.trimmingCharacters(in: .whitespacesAndNewlines)
+            let keyword = trimmedPayee.isEmpty ? trimmedNote : trimmedPayee
+            if !keyword.isEmpty {
+                try? RuleHubStore.rememberRule(
+                    context: context,
+                    keyword: keyword,
+                    categoryId: categoryId,
+                    kind: .expense,
+                    bookId: bookId,
+                    asUserConfirmed: true,
+                    save: false
+                )
+            }
         }
 
         guard PersistenceGuard.save(context, "保存记账改动") else {
@@ -1535,7 +1584,7 @@ struct EntrySheet: View {
         calculator.resetForNextEntry()
         note = ""
         payee = ""
-        appliedSubcategory = nil
+        rememberCategoryRule = false
         isReimbursable = false
         occurredAt = Date()
         ocrHint = nil
@@ -1668,7 +1717,6 @@ struct EntrySheet: View {
         )
 
         focusedField = nil
-        appliedSubcategory = nil
         selectedType = patch.type
         if let amount = patch.amountMinor {
             calculator.setAmountMinor(amount)

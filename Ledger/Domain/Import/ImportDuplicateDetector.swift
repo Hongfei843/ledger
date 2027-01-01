@@ -16,9 +16,22 @@ enum ImportDuplicateDetector {
 
     struct RowMark: Equatable {
         let index: Int
-        /// 非 nil 即重复；文案直接展示给用户
+        /// 非 nil 即有提示文案（硬重复「订单号已导入」或软提示「同日同额疑似重复」），可直接展示给用户。
         let reason: String?
-        var isDuplicate: Bool { reason != nil }
+        /// 同 `externalId` 已在库内非软删或批内重复 → 硬重复，默认跳过。
+        let isHardDuplicate: Bool
+        /// 无 `externalId` 同日同额或跨源同日同额 → 软提示，默认**不**自动跳过（防两杯同价咖啡被误杀）。
+        let isSoftSuggestion: Bool
+
+        /// 兼容旧语义：硬重复为 true（软提示不算硬重复）。
+        var isDuplicate: Bool { isHardDuplicate }
+
+        init(index: Int, reason: String?, isHardDuplicate: Bool = false, isSoftSuggestion: Bool = false) {
+            self.index = index
+            self.reason = reason
+            self.isHardDuplicate = isHardDuplicate
+            self.isSoftSuggestion = isSoftSuggestion
+        }
     }
 
     static func normalizedPayee(_ payee: String?) -> String {
@@ -58,7 +71,30 @@ enum ImportDuplicateDetector {
         )
     }
 
-    /// 逐行给出重复标记；中性行（不计收支，不落账）不参与检测。
+    /// 同日同额（同方向）软提示键。
+    private struct DayAmountKey: Hashable {
+        let day: Int
+        let direction: Int
+        let amountMinor: Int64
+    }
+
+    private static func dayAmountKey(
+        occurredAt: Date,
+        amountMinor: Int64,
+        isIncome: Bool,
+        calendar: Calendar
+    ) -> DayAmountKey? {
+        let amount = Money.absMinor(amountMinor)
+        guard amount != 0 else { return nil }
+        let c = calendar.dateComponents([.year, .month, .day], from: occurredAt)
+        let day = (c.year ?? 0) * 10_000 + (c.month ?? 0) * 100 + (c.day ?? 0)
+        return DayAmountKey(day: day, direction: isIncome ? 1 : 0, amountMinor: amount)
+    }
+
+    /// 逐行给出重复标记：
+    /// - `externalId` 已在库内非软删或本批重复 → 硬重复（`isHardDuplicate`，默认跳过）；
+    /// - 同日同额（含跨源不同 externalId、无 externalId）→ 软提示（`isSoftSuggestion`，默认不跳过）；
+    /// - 非互转的中性行（`kind == nil` 且非 `isTransferLike`）不参与检测。
     static func analyze(
         rows: [ImportService.ExternalBillRow],
         existingTxns: [Txn],
@@ -69,58 +105,72 @@ enum ImportDuplicateDetector {
             guard let ext = id.externalId, !ext.isEmpty else { return nil }
             return ext
         })
-        var knownFingerprints = Set(live.compactMap { fingerprint(for: $0, calendar: calendar) })
+        var knownDayAmounts = Set<DayAmountKey>()
+        for txn in live where txn.type == .expense || txn.type == .income {
+            if let key = dayAmountKey(
+                occurredAt: txn.occurredAt,
+                amountMinor: txn.amountMinor,
+                isIncome: txn.type == .income,
+                calendar: calendar
+            ) {
+                knownDayAmounts.insert(key)
+            }
+        }
 
         var marks: [RowMark] = []
         marks.reserveCapacity(rows.count)
         for (index, row) in rows.enumerated() {
-            guard let kind = row.kind else {
-                marks.append(RowMark(index: index, reason: nil))
-                continue
-            }
+            // 1. externalId 硬去重对消费/收入/互转都生效（防止互转二次导入重复搬钱）
             if let externalId = row.externalId, !externalId.isEmpty {
                 if knownIds.contains(externalId) {
-                    marks.append(RowMark(index: index, reason: "订单号已导入"))
+                    marks.append(RowMark(index: index, reason: "订单号已导入", isHardDuplicate: true, isSoftSuggestion: false))
                     continue
                 }
                 knownIds.insert(externalId)
-                // 同一批次里后续没有订单号的行，仍要用这条已带订单号的行做指纹兜底。
-                if let fp = fingerprint(
-                    occurredAt: row.occurredAt,
-                    amountMinor: row.amountMinor,
-                    payee: row.payee,
-                    isIncome: kind == .income,
-                    calendar: calendar
-                ) {
-                    knownFingerprints.insert(fp)
-                }
-                marks.append(RowMark(index: index, reason: nil))
+            }
+
+            guard let kind = row.kind else {
+                marks.append(RowMark(index: index, reason: nil, isHardDuplicate: false, isSoftSuggestion: false))
                 continue
             }
-            let fp = fingerprint(
+
+            let key = dayAmountKey(
                 occurredAt: row.occurredAt,
                 amountMinor: row.amountMinor,
-                payee: row.payee,
                 isIncome: kind == .income,
                 calendar: calendar
             )
-            if let fp, knownFingerprints.contains(fp) {
-                marks.append(RowMark(index: index, reason: "同日同额同商户"))
-                continue
+            if let key, knownDayAmounts.contains(key) {
+                marks.append(RowMark(index: index, reason: "同日同额疑似重复", isHardDuplicate: false, isSoftSuggestion: true))
+            } else {
+                marks.append(RowMark(index: index, reason: nil, isHardDuplicate: false, isSoftSuggestion: false))
             }
-            if let fp { knownFingerprints.insert(fp) }
-            marks.append(RowMark(index: index, reason: nil))
+            if let key { knownDayAmounts.insert(key) }
         }
         return marks
     }
 
+    /// 硬重复条数（订单号重复，默认跳过）。
     static func duplicateCount(_ marks: [RowMark]) -> Int {
-        marks.filter(\.isDuplicate).count
+        marks.filter(\.isHardDuplicate).count
     }
 
-    /// 真正会入账的行数（排除中性行与重复行）
-    static func importableCount(rows: [ImportService.ExternalBillRow], marks: [RowMark]) -> Int {
-        zip(rows, marks).filter { $0.0.kind != nil && !$0.1.isDuplicate }.count
+    static func softDuplicateCount(_ marks: [RowMark]) -> Int {
+        marks.filter(\.isSoftSuggestion).count
+    }
+
+    /// 默认真正会入账的行数：只排除中性行与硬重复；软提示行计入可导入（除非显式 `skipSoftSuggestions: true`）。
+    static func importableCount(
+        rows: [ImportService.ExternalBillRow],
+        marks: [RowMark],
+        skipSoftSuggestions: Bool = false
+    ) -> Int {
+        zip(rows, marks).filter { row, mark in
+            let importableKind = row.kind != nil || row.isTransferLike || row.isBankTransfer
+            guard importableKind, !mark.isHardDuplicate else { return false }
+            if skipSoftSuggestions && mark.isSoftSuggestion { return false }
+            return true
+        }.count
     }
 }
 

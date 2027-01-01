@@ -155,9 +155,11 @@ final class ImportCompatibilityTests: XCTestCase {
         let otherAccount = Account(bookId: otherBook.id, name: "招商", type: .debit)
         let otherCategory = Category(bookId: otherBook.id, name: "餐饮", kind: .expense)
         let fallback = Account(bookId: currentBook.id, name: "现金", type: .cash)
+        let currentCategory = Category(bookId: currentBook.id, name: "餐饮", kind: .expense)
         context.insert(otherAccount)
         context.insert(otherCategory)
         context.insert(fallback)
+        context.insert(currentCategory)
         try context.save()
 
         let record = CookieRecord(
@@ -187,6 +189,7 @@ final class ImportCompatibilityTests: XCTestCase {
         XCTAssertEqual(txn.bookId, currentBook.id)
         XCTAssertEqual(account.bookId, currentBook.id)
         XCTAssertEqual(category.bookId, currentBook.id)
+        XCTAssertEqual(category.id, currentCategory.id, "分类映射到当前账本已有「餐饮」，绝不借用其他账本分类")
         XCTAssertNotEqual(account.id, otherAccount.id)
         XCTAssertNotEqual(category.id, otherCategory.id)
     }

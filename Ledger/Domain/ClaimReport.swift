@@ -145,10 +145,7 @@ enum ClaimReportBuilder {
 
     static func csv(_ report: ClaimMonthlyReport) -> String {
         func field(_ value: String) -> String {
-            if value.contains(",") || value.contains("\"") || value.contains("\n") {
-                return "\"" + value.replacingOccurrences(of: "\"", with: "\"\"") + "\""
-            }
-            return value
+            CSVExportEscaper.escapeField(value)
         }
 
         var lines: [String] = []

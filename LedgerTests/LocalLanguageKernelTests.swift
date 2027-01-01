@@ -203,7 +203,7 @@ final class LocalLanguageKernelTests: XCTestCase {
 
         let cEmpty = context(categoryNames: [])
         XCTAssertEqual(LocalLanguageKernel.parseLedgerEntries("瑞幸咖啡19.9", context: cEmpty).first?.categoryNameHint, "餐饮")
-        XCTAssertEqual(LocalLanguageKernel.parseLedgerEntries("充话费50元", context: cEmpty).first?.categoryNameHint, "通讯")
+        XCTAssertEqual(LocalLanguageKernel.parseLedgerEntries("充话费50元", context: cEmpty).first?.categoryNameHint, "话费")
     }
 
     func testLedgerCategoryHintRespectsCategoryContainmentMatching() throws {
@@ -211,6 +211,24 @@ final class LocalLanguageKernelTests: XCTestCase {
         let c = context(categoryNames: customNames)
         XCTAssertEqual(LocalLanguageKernel.parseLedgerEntries("午饭32块", context: c).first?.categoryNameHint, "餐饮美食")
         XCTAssertEqual(LocalLanguageKernel.parseLedgerEntries("地铁5元", context: c).first?.categoryNameHint, "出行交通")
+    }
+
+    func testV14CategoryTargetsAndAliasGroups() throws {
+        // 空候选直接给 v14 内置 target（不再出现「通讯」「交通」等旧一级名）
+        let empty = context(categoryNames: [])
+        XCTAssertEqual(LocalLanguageKernel.parseLedgerEntries("加油200元", context: empty).first?.categoryNameHint, "养车用车")
+        XCTAssertEqual(LocalLanguageKernel.parseLedgerEntries("装宽带300元", context: empty).first?.categoryNameHint, "宽带网络")
+        XCTAssertEqual(LocalLanguageKernel.parseLedgerEntries("买面膜88元", context: empty).first?.categoryNameHint, "美妆护肤")
+        XCTAssertEqual(LocalLanguageKernel.parseLedgerEntries("换冰箱2000元", context: empty).first?.categoryNameHint, "家用电器")
+
+        // 候选池仍是旧分类名时按别名组返回候选原字符串
+        let legacy = context(categoryNames: ["通讯", "交通"])
+        XCTAssertEqual(LocalLanguageKernel.parseLedgerEntries("充话费50元", context: legacy).first?.categoryNameHint, "通讯")
+        XCTAssertEqual(LocalLanguageKernel.parseLedgerEntries("地铁5元", context: legacy).first?.categoryNameHint, "交通")
+        XCTAssertEqual(LocalLanguageKernel.parseLedgerEntries("加油200元", context: legacy).first?.categoryNameHint, "交通")
+
+        let broadband = context(categoryNames: ["宽带"])
+        XCTAssertEqual(LocalLanguageKernel.parseLedgerEntries("装宽带300元", context: broadband).first?.categoryNameHint, "宽带")
     }
 
     func testLedgerAccountNameHintPrefersExistingAccountNames() throws {

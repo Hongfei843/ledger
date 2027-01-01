@@ -27,6 +27,8 @@ struct CaptureCatalog {
     var accounts: [AccountRef] = []
     /// payeeKey → categoryId（从历史确认里学出来的）
     var merchantRules: [String: UUID] = [:]
+    /// 分层规则中枢条目（用户确认层 / 学习层，含开关与优先级投影；默认空保证旧构造调用兼容）。
+    var ruleHubEntries: [RuleHubEntry] = []
     var lastAccountId: UUID?
     var lastCategoryId: UUID?
 
@@ -62,6 +64,21 @@ struct CaptureCatalog {
         return catalog
     }
 
+    /// 从 SwiftData 上下文直接构建带规则中枢条目的目录（等价于 load 的语义别名）。
+    static func makeFromContext(
+        context: ModelContext,
+        bookId: UUID?,
+        lastAccountId: UUID? = nil,
+        lastCategoryId: UUID? = nil
+    ) -> CaptureCatalog {
+        load(
+            context: context,
+            bookId: bookId,
+            lastAccountId: lastAccountId,
+            lastCategoryId: lastCategoryId
+        )
+    }
+
     static func make(
         categories: [Category],
         accounts: [Account],
@@ -86,13 +103,31 @@ struct CaptureCatalog {
                 )
             }
         var ruleMap: [String: UUID] = [:]
+        var hubEntries: [RuleHubEntry] = []
         for rule in rules where rule.deletedAt == nil {
             // 账本隔离：显式归属其它账本的规则一律跳过；旧版 bookId=nil 规则仍须分类落在当前账本。
             if let bookId, let ruleBookId = rule.bookId, ruleBookId != bookId { continue }
             guard catalog.category(id: rule.categoryId) != nil else { continue }
-            ruleMap[rule.payeeKey] = rule.categoryId
+            // 停用规则不进旧精确字典；ruleHubEntries 保留 isEnabled 投影由中枢统一过滤。
+            if rule.isEnabled {
+                ruleMap[rule.payeeKey] = rule.categoryId
+            }
+            let layer: RuleLayer = rule.kindRaw == RuleLayer.userConfirmed.rawValue ? .userConfirmed : .learned
+            hubEntries.append(
+                RuleHubEntry(
+                    id: rule.id,
+                    keyword: rule.payeeKey,
+                    categoryId: rule.categoryId,
+                    layer: layer,
+                    isEnabled: rule.isEnabled,
+                    priority: rule.priority,
+                    bookId: rule.bookId,
+                    hitCount: rule.hitCount
+                )
+            )
         }
         catalog.merchantRules = ruleMap
+        catalog.ruleHubEntries = hubEntries
         return catalog
     }
 }
@@ -186,7 +221,7 @@ struct TextDraftParser: DraftParser {
         draft.accountId = account.id
         draft.confidence.account = account.confidence
 
-        // 6. 分类：已学商家规则 > 关键词 > 上次分类（仅兜底，不视为推断）
+        // 6. 分类：规则中枢（用户确认 > 学习 > 清洗内置词库）> 上次分类（仅兜底，不视为推断）
         let category = Self.resolveCategory(
             text: normalized,
             type: draft.type,
@@ -262,84 +297,6 @@ struct TextDraftParser: DraftParser {
     static let incomeKeywords: [String] = [
         "工资", "奖金", "年终奖", "绩效", "收入", "到账", "进账", "报销到账", "报销打款",
         "收款", "分红", "利息", "退款", "退回", "收到", "赚了", "卖了", "外快", "兼职收入", "收红包", "压岁钱"
-    ]
-
-    private struct Rule {
-        let target: String
-        let keywords: [String]
-    }
-
-    private static let expenseRules: [Rule] = [
-        Rule(target: "餐饮", keywords: [
-            "午饭", "午餐", "晚饭", "晚餐", "早饭", "早餐", "夜宵", "宵夜", "外卖", "咖啡", "奶茶",
-            "火锅", "烧烤", "麻辣烫", "拉面", "面馆", "煎饼", "包子", "快餐", "聚餐", "请客",
-            "吃饭", "喝咖啡", "水果茶", "拿铁", "美式", "甜点", "蛋糕", "面包", "寿司", "烤肉",
-            "星巴克", "瑞幸", "库迪", "麦当劳", "肯德基", "海底捞", "西贝", "老乡鸡", "真功夫",
-            "沙县小吃", "杨国福", "张亮麻辣烫", "蜜雪冰城", "茶百道", "古茗", "沪上阿姨", "喜茶",
-            "奈雪的茶", "霸王茶姬", "一点点", "书亦烧仙草", "美团外卖", "饿了么", "饭", "餐", "吃", "喝",
-            // v13：买菜 / 生鲜归 餐饮
-            "买菜", "菜市场", "生鲜", "水果", "菜篮子", "农贸"
-        ]),
-        // v13 分类名（必须与 SeedData 当前一级分类一致，否则解析出的 target 在 catalog 里找不到）
-        Rule(target: "日用", keywords: [
-            "超市", "便利店", "盒马", "永辉", "沃尔玛", "山姆",
-            "纸巾", "洗衣液", "洗发水", "牙膏", "日用品", "五金", "快递代收"
-        ]),
-        Rule(target: "服饰鞋包", keywords: [
-            "衣服", "服饰", "裤子", "鞋子", "买鞋", "运动鞋", "化妆品", "护肤", "口红", "美妆", "面膜",
-            "优衣库", "屈臣氏", "无印良品", "名创优品"
-        ]),
-        Rule(target: "交通", keywords: [
-            "打车", "滴滴", "高德打车", "出租车", "网约车", "地铁", "公交", "共享单车", "哈啰",
-            "加油", "中石化", "中石油", "停车", "停车费", "高速费", "过路费", "ETC", "高铁", "火车票", "船票", "渡轮"
-        ]),
-        // v13：水 / 电 / 燃气拆开，必须排在「居住」之前
-        Rule(target: "水费", keywords: ["水费", "自来水", "水业", "供水"]),
-        Rule(target: "电费", keywords: ["电费", "国家电网", "国网", "网上国网", "电网"]),
-        Rule(target: "燃气费", keywords: ["燃气费", "燃气", "天然气", "煤气"]),
-        Rule(target: "居住", keywords: [
-            "房租", "租金", "物业费", "物业", "房东", "水电房租",
-            "暖气费", "取暖", "装修", "家具", "家电", "维修", "窗帘", "油漆", "灯具"
-        ]),
-        Rule(target: "通讯", keywords: ["话费", "流量", "宽带", "手机充值", "中国移动", "中国联通", "中国电信"]),
-        Rule(target: "购物", keywords: ["淘宝", "天猫", "京东", "拼多多", "得物", "小红书", "抖音", "宜家"]),
-        // v13：娱乐与运动拆开（「运动鞋」已由前面的 服饰鞋包 规则接住）
-        Rule(target: "娱乐", keywords: [
-            "电影", "电影票", "影院", "游戏", "KTV", "演出", "剧本杀", "桌游", "Steam", "演唱会", "网吧"
-        ]),
-        Rule(target: "运动", keywords: [
-            "健身", "健身房", "游泳", "羽毛球", "篮球", "足球", "网球", "瑜伽", "私教", "球馆", "球场", "跑步", "骑行", "马拉松"
-        ]),
-        Rule(target: "医疗", keywords: ["医院", "挂号", "药店", "买药", "体检", "看病", "牙科", "诊所", "疫苗"]),
-        Rule(target: "教育", keywords: ["学费", "培训", "课程", "网课", "买书", "图书", "教材", "考试费"]),
-        Rule(target: "人情往来", keywords: ["红包", "礼金", "份子钱", "份子", "礼物", "送礼", "请客吃饭"]),
-        Rule(target: "旅行", keywords: [
-            "机票", "酒店", "民宿", "门票", "景区", "旅行", "旅游", "携程", "去哪儿", "12306",
-            "亚朵", "全季", "汉庭", "如家", "住店"
-        ]),
-        Rule(target: "数码", keywords: ["手机", "电脑", "笔记本", "平板", "耳机", "相机", "键盘", "显示器", "充电器", "充电宝", "小米", "华为", "苹果"]),
-        Rule(target: "宠物", keywords: ["猫粮", "狗粮", "宠物", "猫砂", "驱虫"]),
-        Rule(target: "母婴", keywords: ["奶粉", "尿布", "尿不湿", "婴儿", "童装"]),
-        Rule(target: "保险", keywords: ["保险", "保费", "车险", "意外险"]),
-        Rule(target: "金融", keywords: ["手续费", "年费", "罚息", "滞纳金", "利息支出", "转账手续费"]),
-        Rule(target: "生活服务", keywords: ["理发", "洗头", "洗衣", "干洗", "快递", "顺丰", "菜鸟", "丰巢", "家政", "保洁", "开锁", "修鞋"]),
-        Rule(target: "软件订阅", keywords: ["会员", "订阅", "爱奇艺", "腾讯视频", "网易云音乐", "QQ音乐", "哔哩哔哩", "B站", "优酷", "云服务", "服务器", "域名", "会员费", "DeepSeek", "API", "自签证书"]),
-        Rule(target: "闲置", keywords: ["闲鱼", "二手", "转转"]),
-        Rule(target: "报销", keywords: ["报销"]),
-        Rule(target: "转账", keywords: ["还款", "提现", "转账"])
-    ]
-
-    private static let incomeRules: [Rule] = [
-        Rule(target: "工资", keywords: ["工资", "发薪", "薪水"]),
-        Rule(target: "奖金", keywords: ["奖金", "年终奖", "绩效", "提成"]),
-        Rule(target: "兼职", keywords: ["兼职", "外快", "私活"]),
-        Rule(target: "投资收益", keywords: ["分红", "利息", "理财", "基金", "收益", "股息"]),
-        Rule(target: "报销收入", keywords: ["报销到账", "报销打款", "报销", "报销款"]),
-        Rule(target: "退款", keywords: ["退款", "退回", "退货款"]),
-        Rule(target: "租金收入", keywords: ["租金收入", "房租收入", "收租"]),
-        Rule(target: "红包收入", keywords: ["收红包", "红包收入", "压岁钱"]),
-        Rule(target: "闲置收入", keywords: ["卖闲置", "闲鱼卖出", "卖了"]),
-        Rule(target: "转账收入", keywords: ["转账收入", "收款", "转入", "打款"])
     ]
 
     private static let merchantAliases: [(keyword: String, name: String)] = {
@@ -795,8 +752,8 @@ struct TextDraftParser: DraftParser {
             }
         }
         let stopWords = dateWords + paymentWords + fillerWords + accountWords
-            + Self.expenseRules.flatMap { $0.keywords.filter { $0.count >= 2 } }
-            + Self.incomeRules.flatMap { $0.keywords.filter { $0.count >= 2 } }
+            + RuleEngineHub.allBuiltinKeywordsForAudit().filter { $0.count >= 2 }
+            + RuleHubClassifier.allSupplementKeywords().filter { $0.count >= 2 }
             + incomeKeywords
         for word in stopWords.sorted(by: { $0.count > $1.count }) where residual.contains(word) {
             residual = residual.replacingOccurrences(of: word, with: " ")
@@ -900,33 +857,34 @@ struct TextDraftParser: DraftParser {
         fallbackId: UUID?
     ) -> (id: UUID?, confidence: Double) {
         let kind: CategoryKind = type == .income ? .income : .expense
-
-        // 1) 已学商家规则
-        if let payee, !payee.isEmpty {
-            let key = MerchantRuleKey.normalize(payee)
-            if let catId = catalog.merchantRules[key],
-               let cat = catalog.category(id: catId), cat.kind == kind {
-                return (catId, 0.93)
-            }
+        let items = catalog.categories.map {
+            RuleCategoryItem(id: $0.id, name: $0.name, kind: $0.kind, isAvailable: true)
         }
 
-        // 2) 关键词：长词优先
-        let rules = kind == .income ? incomeRules : expenseRules
-        var bestKeyword: (target: String, length: Int)?
-        for rule in rules {
-            for keyword in rule.keywords where text.contains(keyword) {
-                if bestKeyword == nil || keyword.count > bestKeyword!.length {
-                    bestKeyword = (rule.target, keyword.count)
-                }
-            }
-        }
-        if let bestKeyword, let cat = catalog.category(named: bestKeyword.target, kind: kind) {
-            return (cat.id, bestKeyword.length >= 2 ? 0.86 : 0.66)
+        // 统一规则中枢：旧 merchantRules 精确字典 → 用户确认层 → 学习层 → 清洗内置词库（含口语补充包装）
+        let match = RuleHubClassifier.classify(
+            kind: kind,
+            payee: payee,
+            text: text,
+            sourceCategoryName: nil,
+            items: items,
+            rules: catalog.ruleHubEntries,
+            bookId: nil,
+            exactMerchantRules: catalog.merchantRules
+        )
+
+        // 用户确认 / 学习规则命中，或内置层命中具体分类（非兜底「其他 / 其他收入」）→ 直接采用
+        if !match.isFallbackOther, let cid = match.categoryId,
+           let cat = catalog.category(id: cid), cat.kind == kind {
+            return (cid, match.confidence)
         }
 
-        // 3) 兜底：上次用过的分类（不代表推断成功，不会触发免确认）
+        // 内置层只落到兜底「其他」：优先沿用上次分类（低置信、不触发免确认），再退回「其他」
         if let fallbackId, let cat = catalog.category(id: fallbackId), cat.kind == kind {
             return (fallbackId, 0.5)
+        }
+        if let cid = match.categoryId, let cat = catalog.category(id: cid), cat.kind == kind {
+            return (cid, match.confidence)
         }
         return (nil, 0)
     }

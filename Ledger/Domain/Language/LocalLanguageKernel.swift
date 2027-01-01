@@ -361,32 +361,45 @@ enum LocalLanguageKernel {
         let keywords: [String]
     }
 
-    // 分类名对齐 v13（参考 TextDraftParser.expenseRules / incomeRules），纯字符串不依赖 SwiftData。
+    // 分类名对齐 v14（交通出行/养车用车、话费/宽带网络、美妆护肤、家用电器；无报销/转账消费分类），纯字符串不依赖 SwiftData。
     private static let expenseKeywordRules: [KeywordRule] = [
         KeywordRule(target: "餐饮", keywords: [
             "午饭", "午餐", "晚饭", "晚餐", "早饭", "早餐", "夜宵", "宵夜", "外卖", "咖啡", "奶茶",
             "火锅", "烧烤", "麻辣烫", "拉面", "面馆", "煎饼", "包子", "快餐", "聚餐", "请客",
             "吃饭", "甜点", "蛋糕", "面包", "寿司", "烤肉", "星巴克", "瑞幸", "库迪", "麦当劳", "肯德基",
             "海底捞", "沙县", "蜜雪冰城", "喜茶", "霸王茶姬", "美团外卖", "饿了么", "买菜", "菜市场",
-            "生鲜", "水果", "饭", "餐", "吃", "喝"
+            "生鲜", "水果"
         ]),
+        KeywordRule(target: "烟酒", keywords: ["香烟", "烟酒", "白酒", "啤酒", "红酒"]),
         KeywordRule(target: "日用", keywords: [
             "超市", "便利店", "盒马", "永辉", "沃尔玛", "山姆", "纸巾", "洗衣液", "洗发水", "牙膏", "日用品"
         ]),
         KeywordRule(target: "服饰鞋包", keywords: [
-            "衣服", "服饰", "裤子", "鞋子", "买鞋", "运动鞋", "化妆品", "护肤", "口红", "美妆", "优衣库", "屈臣氏"
+            "衣服", "服饰", "裤子", "鞋子", "买鞋", "运动鞋", "优衣库", "屈臣氏"
         ]),
-        KeywordRule(target: "交通", keywords: [
-            "打车", "滴滴", "出租车", "网约车", "地铁", "公交", "共享单车", "加油", "中石化", "中石油",
-            "停车", "停车费", "高速费", "过路费", "ETC", "高铁", "火车票"
+        KeywordRule(target: "美妆护肤", keywords: [
+            "美妆", "护肤", "化妆品", "口红", "面膜", "香水"
+        ]),
+        KeywordRule(target: "家用电器", keywords: [
+            "家用电器", "家电", "冰箱", "空调", "洗衣机", "电视机", "热水器", "微波炉"
+        ]),
+        KeywordRule(target: "交通出行", keywords: [
+            "交通", "打车", "滴滴", "出租车", "网约车", "地铁", "公交", "共享单车", "高铁", "火车", "动车", "巴士"
+        ]),
+        KeywordRule(target: "养车用车", keywords: [
+            "加油", "油费", "中石化", "中石油", "停车", "停车费", "高速费", "过路费", "ETC", "etc",
+            "洗车", "汽车保养", "保养", "爱车养车", "养车"
         ]),
         KeywordRule(target: "水费", keywords: ["水费", "自来水", "水业", "供水"]),
         KeywordRule(target: "电费", keywords: ["电费", "国家电网", "国网", "电网"]),
         KeywordRule(target: "燃气费", keywords: ["燃气费", "燃气", "天然气", "煤气"]),
         KeywordRule(target: "居住", keywords: [
-            "房租", "租金", "物业费", "物业", "房东", "暖气", "取暖", "装修", "家具", "家电", "维修"
+            "房租", "租金", "物业费", "物业", "房东", "暖气", "取暖", "装修", "家具", "维修"
         ]),
-        KeywordRule(target: "通讯", keywords: ["话费", "流量", "宽带", "手机充值", "中国移动", "中国联通", "中国电信"]),
+        KeywordRule(target: "话费", keywords: [
+            "话费", "手机费", "流量", "月租", "话费充值", "手机充值", "中国移动", "中国联通", "中国电信"
+        ]),
+        KeywordRule(target: "宽带网络", keywords: ["宽带", "光纤", "宽带安装", "宽带费"]),
         KeywordRule(target: "购物", keywords: ["淘宝", "天猫", "京东", "拼多多", "得物", "小红书", "抖音", "宜家"]),
         KeywordRule(target: "娱乐", keywords: ["电影", "电影票", "影院", "游戏", "KTV", "演出", "剧本杀", "演唱会", "网吧"]),
         KeywordRule(target: "运动", keywords: ["健身", "健身房", "游泳", "羽毛球", "篮球", "足球", "网球", "瑜伽", "跑步", "骑行"]),
@@ -409,8 +422,23 @@ enum LocalLanguageKernel {
         KeywordRule(target: "兼职", keywords: ["兼职", "外快", "私活"]),
         KeywordRule(target: "投资收益", keywords: ["分红", "利息", "理财收益", "股息"]),
         KeywordRule(target: "退款", keywords: ["退款", "退回", "退货款"]),
-        KeywordRule(target: "闲置", keywords: ["卖闲置", "闲鱼", "卖了"]),
-        KeywordRule(target: "红包", keywords: ["收红包", "红包收入", "压岁钱"])
+        KeywordRule(target: "闲置收入", keywords: ["卖闲置", "闲鱼", "卖了"]),
+        KeywordRule(target: "红包收入", keywords: ["收红包", "红包收入", "压岁钱"])
+    ]
+
+    /// v14 新分类名 ↔ 用户自建/旧版同义分类名等价组（命中内置 target 后优先返回候选池里的原字符串）。
+    private static let categoryAliasGroups: [[String]] = [
+        ["交通出行", "交通", "出行交通"],
+        ["话费", "通讯"],
+        ["宽带网络", "宽带", "通讯"],
+        ["养车用车", "养车", "爱车养车"]
+    ]
+
+    /// 当等价组里也没有候选时，次级旧分类名兜底（如养车规则在只有旧「交通」分类的账本里落到「交通」）。
+    private static let categorySecondaryAliases: [String: [String]] = [
+        "养车用车": ["交通"],
+        "话费": ["通讯"],
+        "宽带网络": ["通讯"]
     ]
 
     private static let payeeAliases: [(keyword: String, name: String)] = [
@@ -514,6 +542,17 @@ enum LocalLanguageKernel {
             let containing = categoryNames.filter { $0.contains(target) || target.contains($0) }
             if let best = containing.sorted(by: { $0.count < $1.count }).first {
                 return best
+            }
+            // v14 目标名与候选池旧名/自建同义名字序不同（如「交通出行」vs「出行交通」）时按等价别名组匹配，返回候选原字符串
+            for group in categoryAliasGroups where group.contains(target) {
+                if let matched = categoryNames.first(where: { group.contains($0) }) {
+                    return matched
+                }
+            }
+            if let secondary = categorySecondaryAliases[target] {
+                if let matched = categoryNames.first(where: { secondary.contains($0) }) {
+                    return matched
+                }
             }
         }
         let directHits = categoryNames.filter { !$0.isEmpty && text.contains($0) }

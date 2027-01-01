@@ -69,7 +69,14 @@ final class ExternalBillsImportTests: XCTestCase {
     // MARK: - 支付宝
 
     func testAlipayImportSkipsNeutralRowsAndCreatesCardAccount() throws {
-        let records = try AlipayCSVImporter.parse(text: alipayCSV)
+        var records = try AlipayCSVImporter.parse(text: alipayCSV)
+        // 追加一笔确实无法确认本人互转的中性行（非投资理财/非提现/非余额宝），验证安全跳过口径
+        records.append(AlipayCSVImporter.Record(
+            occurredAt: Date(timeIntervalSince1970: 1_800_000_000),
+            category: "其他", counterparty: "未知对手", product: "/", direction: .neutral,
+            amountMinor: 8_800, accountRaw: "余额", status: "交易成功",
+            externalId: "2026110899001", merchantId: "", note: ""
+        ))
         let converted = ImportService.rows(fromAlipay: records)
         let summary = try ImportService.importExternalRows(
             converted.rows,
@@ -79,18 +86,26 @@ final class ExternalBillsImportTests: XCTestCase {
             context: context
         )
 
-        XCTAssertEqual(summary.inserted, 2, "支出 + 收入各一条落账")
-        XCTAssertEqual(summary.skippedNeutral, 1, "余额宝转入是不计收支，不能当消费")
-        XCTAssertEqual(summary.accountsCreated, 1, "招商银行储蓄卡(0001) 自动建卡")
-
+        XCTAssertEqual(summary.inserted, 3, "支出 + 收入 + 余额宝转入互转各一条落账")
+        XCTAssertEqual(summary.skippedNeutral, 1, "只有无法确认互转的不计收支行才计入 skippedNeutral")
         let accounts = try context.fetch(FetchDescriptor<Account>())
         let card = try XCTUnwrap(accounts.first {
             AccountHint.normalize($0.name) == AccountHint.normalize("招商银行储蓄卡(0001)")
         })
         XCTAssertEqual(card.type, .debit)
+        XCTAssertEqual(card.cachedBalanceMinor, 1_000_000 - 3_200, "招商卡余额 = 收入 10000 - 支出 32")
 
         let txns = try context.fetch(FetchDescriptor<Txn>()).filter { $0.deletedAt == nil }
-        XCTAssertEqual(txns.count, 2)
+        XCTAssertEqual(txns.count, 3)
+        XCTAssertEqual(txns.filter { $0.type == .transfer }.count, 1, "余额宝转入按双边 .transfer 落账而非 adjustment")
+        let transfer = try XCTUnwrap(txns.first { $0.type == .transfer })
+        XCTAssertEqual(transfer.amountMinor, 500_000)
+        XCTAssertEqual(transfer.amountMinor > 0, true)
+        let yeb = try XCTUnwrap(accounts.first { $0.name.contains("余额宝") })
+        XCTAssertEqual(transfer.counterAccountId, yeb.id, "余额宝收到转入钱进 counterAccountId")
+        XCTAssertNotEqual(transfer.accountId, transfer.counterAccountId, "绝不写同账户自转")
+        XCTAssertEqual(yeb.cachedBalanceMinor, 500_000, "余额宝余额增加 5000 元")
+
         let categories = try context.fetch(FetchDescriptor<Ledger.Category>())
         let coffee = try XCTUnwrap(txns.first { $0.amountMinor == 3200 })
         XCTAssertEqual(categories.first { $0.id == coffee.categoryId }?.name, "餐饮")
@@ -117,8 +132,9 @@ final class ExternalBillsImportTests: XCTestCase {
         )
 
         XCTAssertEqual(second.inserted, 0)
-        XCTAssertEqual(second.skippedDuplicate, 2)
-        XCTAssertEqual(second.accountsCreated, 0, "第二次不能再建同名卡")
+        XCTAssertEqual(second.skippedDuplicate, 3, "含互转行在内的 3 笔都带订单号，二次导入全部按 externalId 硬去重")
+        XCTAssertEqual(second.accountsCreated, 0, "第二次不能再建同名卡或对侧钱包")
+        XCTAssertEqual(try context.fetch(FetchDescriptor<Txn>()).filter { $0.deletedAt == nil }.count, 3)
     }
 
     // MARK: - 微信
@@ -134,23 +150,32 @@ final class ExternalBillsImportTests: XCTestCase {
             context: context
         )
 
-        XCTAssertEqual(summary.inserted, 3, "两笔支出 + 一笔红包收入")
-        XCTAssertEqual(summary.skippedNeutral, 1, "零钱提现=账户搬运")
+        XCTAssertEqual(summary.inserted, 4, "两笔支出 + 一笔红包收入 + 一笔零钱提现互转全部落账")
+        XCTAssertEqual(summary.skippedNeutral, 0, "零钱提现默认记双边转账，不再按 skippedNeutral 丢弃")
 
         let categories = try context.fetch(FetchDescriptor<Ledger.Category>())
         let txns = try context.fetch(FetchDescriptor<Txn>()).filter { $0.deletedAt == nil }
+        XCTAssertEqual(txns.count, 4)
+        XCTAssertFalse(txns.contains { $0.type == .adjustment }, "互转绝不写 adjustment 虚增净资产")
         let breakfast = try XCTUnwrap(txns.first { $0.amountMinor == 1200 })
         XCTAssertEqual(categories.first { $0.id == breakfast.categoryId }?.name, "餐饮")
-        XCTAssertTrue(breakfast.note?.contains("早餐") == true, "二级提示写进备注：\(breakfast.note ?? "nil")")
+        XCTAssertTrue(breakfast.note?.contains("早餐") == true, "商品说明写进备注：\(breakfast.note ?? "nil")")
+        XCTAssertFalse(breakfast.note?.contains(" · ") == true, "备注不拼二级前缀")
         XCTAssertEqual(breakfast.payee, "惜食魔法袋")
 
         let redPacket = try XCTUnwrap(txns.first { $0.amountMinor == 6600 })
         XCTAssertEqual(redPacket.type, .income)
         XCTAssertEqual(categories.first { $0.id == redPacket.categoryId }?.name, "红包收入")
 
+        let withdrawal = try XCTUnwrap(txns.first { $0.amountMinor == 300_000 })
+        XCTAssertEqual(withdrawal.type, .transfer)
         let accounts = try context.fetch(FetchDescriptor<Account>())
         XCTAssertNotNil(accounts.first { AccountHint.normalize($0.name) == AccountHint.normalize("中信银行信用卡(0002)") })
-        XCTAssertNotNil(accounts.first { AccountHint.canonicalKey($0.name) == AccountHint.canonicalKey("微信零钱") })
+        let wallet = try XCTUnwrap(accounts.first { AccountHint.canonicalKey($0.name) == AccountHint.canonicalKey("微信零钱") })
+        let bankCard = try XCTUnwrap(accounts.first { AccountHint.normalize($0.name) == AccountHint.normalize("招商银行储蓄卡(0001)") })
+        XCTAssertEqual(withdrawal.accountId, wallet.id, "零钱提现由零钱钱包转出")
+        XCTAssertEqual(withdrawal.counterAccountId, bankCard.id, "零钱提现转入本行卡（counterAccountId 加钱）")
+        XCTAssertEqual(bankCard.cachedBalanceMinor, 300_000, "招商卡余额因提现到账增加 3000 元")
     }
 
     /// 微信导出的「交易时间」是 Excel 序列日期（数值），不是字符串——1.0.281 就是这里读成全 0 条。

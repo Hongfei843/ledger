@@ -74,7 +74,7 @@ final class ScreenshotRendererTests: XCTestCase {
         _ = txn(.income, 2_300_00, debit, -8, category: "兼职", note: "外快")
         _ = txn(.expense, 45_50, debit, -2, category: "餐饮", note: "午餐 · 兰州拉面")
         _ = txn(.expense, 128_00, debit, -3, category: "餐饮", note: "聚餐 · 海底捞")
-        _ = txn(.expense, 12_00, cash, -4, category: "交通", note: "地铁")
+        _ = txn(.expense, 12_00, cash, -4, category: "交通出行", note: "地铁")
         _ = txn(.expense, 89_90, credit, -5, category: "购物", note: "优衣库 · 卫衣")
         _ = txn(.expense, 2_680_00, debit, -9, category: "居住", note: "11 月房租")
         _ = txn(.expense, 39_90, debit, -11, category: "娱乐", note: "电影会员")
@@ -119,6 +119,25 @@ final class ScreenshotRendererTests: XCTestCase {
         )
         importExisting.externalId = "demo-dup-001"
         context.insert(importExisting)
+
+        // 42-rule-hub-list 预览用：4 条启用/1 条停用的合成规则（全虚构关键词，不涉真实商户）
+        func seedRule(_ key: String, categoryName: String, layer: RuleLayer, enabled: Bool, hits: Int) {
+            guard let cid = cat(categoryName) else { return }
+            let rule = MerchantRule(
+                payeeKey: key,
+                categoryId: cid,
+                bookId: book.id,
+                kindRaw: layer.rawValue,
+                isEnabled: enabled
+            )
+            rule.hitCount = hits
+            context.insert(rule)
+        }
+        seedRule("示例咖啡连锁", categoryName: "餐饮", layer: .userConfirmed, enabled: true, hits: 12)
+        seedRule("示例出行平台", categoryName: "交通出行", layer: .userConfirmed, enabled: true, hits: 8)
+        seedRule("示例生活超市", categoryName: "日用", layer: .learned, enabled: true, hits: 4)
+        seedRule("示例云服务", categoryName: "软件订阅", layer: .learned, enabled: true, hits: 3)
+        seedRule("示例大药房", categoryName: "医疗", layer: .userConfirmed, enabled: false, hits: 2)
 
         let claim = Claim(bookId: book.id, title: "本月报销", periodMonth: AppCalendar.monthKey(now))
         context.insert(claim)
@@ -523,13 +542,49 @@ final class ScreenshotRendererTests: XCTestCase {
                 // 32–33：.accessibility2 极限字号检查（docs41 §4.3 / docs43 DEF-04）。
                 ("32-today-a11y2-\(suffix)", withContainer(tabPage(.today, AnyView(todayView.environment(\.dynamicTypeSize, .accessibility2))))),
                 ("33-entry-a11y2-\(suffix)", withContainer(AnyView(EntrySheet().environment(\.dynamicTypeSize, .accessibility2)))),
-                // 34–39：2.0 M1 新增交互与皮肤预览（月份胶片展开 / 预算 Hero 第 2 页 / 洞察日历热力 / 三套非默认皮肤），各浅深共 12 张，总预览 82 张。
+                // 34–39：2.0 M1 新增交互与皮肤预览（月份胶片展开 / 预算 Hero 第 2 页 / 洞察日历热力 / 三套非默认皮肤），各浅深共 12 张。
                 ("34-today-reel-open-\(suffix)", withContainer(tabPage(.today, AnyView(makeToday(initialReelOpen: true))))),
                 ("35-today-budget-hero-\(suffix)", withContainer(tabPage(.today, AnyView(makeToday(initialHeroPage: 1))))),
                 ("36-insights-calendar-\(suffix)", withContainer(tabPage(.insights, AnyView(StatsView(initialTrendModeIsCalendar: true, initialSelectedDay: AppCalendar.startOfDay(Date())))))),
                 ("37-skin-silver-\(suffix)", withContainer(tabPage(.insights, AnyView(StatsView())))),
                 ("38-skin-latte-\(suffix)", withContainer(tabPage(.today, AnyView(makeToday())))),
                 ("39-skin-lilac-\(suffix)", withContainer(tabPage(.insights, AnyView(StatsView())))),
+                // 40–43：2.2 M3 两步导入第 1 步 / 第 2 步批量多选 / 规则中枢管理 / 导入后流水批量编辑，各浅深共 8 张，总预览 90 张（只增不减）。
+                ("40-import-step1-\(suffix)", withContainer(AnyView(ImportView(previewSeed: ImportPreviewSeed(
+                    rows: [
+                        ImportService.ExternalBillRow(occurredAt: day(-1), externalId: "demo-step1-001", amountMinor: 32_50, kind: .expense, categoryHint: "餐饮美食", payee: "示例咖啡", note: "拿铁", accountRaw: "招商银行储蓄卡(0001)")
+                    ],
+                    sourceName: "微信支付 XLSX",
+                    batches: [
+                        ImportBatch(createdAt: day(-1), sourceName: "微信支付 XLSX", txnIds: [UUID(), UUID()]),
+                        ImportBatch(createdAt: day(-4), sourceName: "支付宝 CSV", txnIds: [UUID()])
+                    ],
+                    fileName: "示例微信账单.xlsx",
+                    initialStep: 1
+                ))))),
+                ("41-import-step2-batch-\(suffix)", withContainer(AnyView(ImportView(previewSeed: ImportPreviewSeed(
+                    rows: [
+                        ImportService.ExternalBillRow(occurredAt: day(0), externalId: "demo-b-101", amountMinor: 28_00, kind: .expense, categoryHint: "餐饮美食", payee: "示例面馆", note: "午餐", accountRaw: "微信零钱"),
+                        ImportService.ExternalBillRow(occurredAt: day(0), externalId: "demo-b-102", amountMinor: 15_00, kind: .expense, categoryHint: "交通", payee: "示例地铁", note: "乘车", accountRaw: "微信零钱"),
+                        ImportService.ExternalBillRow(occurredAt: day(-1), externalId: "demo-b-103", amountMinor: 88_00, kind: .expense, categoryHint: "日用百货", payee: "示例超市", note: "纸巾洗护", accountRaw: "支付宝余额"),
+                        ImportService.ExternalBillRow(occurredAt: day(-1), externalId: "demo-b-104", amountMinor: 46_00, kind: .expense, categoryHint: "医疗健康", payee: "示例药房", note: "维生素", accountRaw: "储蓄卡(0001)"),
+                        ImportService.ExternalBillRow(occurredAt: day(-2), externalId: "demo-b-105", amountMinor: 1_200_00, kind: nil, categoryHint: "提现", payee: "零钱提现", note: "提现到储蓄卡", accountRaw: "储蓄卡(0001)", isBankTransfer: true, bankTransferIncoming: true, isTransferLike: true),
+                        ImportService.ExternalBillRow(occurredAt: day(-2), externalId: "demo-b-106", amountMinor: 59_00, kind: .expense, categoryHint: "其他", payee: "未识别商户", note: "杂项", accountRaw: "微信零钱")
+                    ],
+                    sourceName: "微信支付 XLSX",
+                    batches: [],
+                    fileName: "示例微信账单.xlsx",
+                    initialStep: 2,
+                    previewSelectionMode: true
+                ))))),
+                ("42-rule-hub-list-\(suffix)", withContainer(AnyView(MerchantRuleListView()))),
+                ("43-txn-batch-edit-\(suffix)", withContainer(AnyView(NavigationStack {
+                    TransactionListView(
+                        showsBackButton: true,
+                        initialPeriod: PeriodRange(kind: .month, anchor: AppCalendar.startOfMonth(AppCalendar.gregorian.date(byAdding: .month, value: -1, to: Date()) ?? Date())),
+                        previewBatchSeedCount: 3
+                    )
+                }))),
             ]
             // 深色全页覆盖：主路径与全部次级页面都要进看门，不再只抽查 12 页。
             let darkSubset: Set<String> = Set(pages.map { $0.0.replacingOccurrences(of: "-\(suffix)", with: "") })

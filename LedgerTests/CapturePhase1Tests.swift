@@ -166,17 +166,26 @@ final class CaptureTextParserTests: XCTestCase {
             Ledger.Category(bookId: bookId, name: "餐饮", kind: .expense),
             Ledger.Category(bookId: bookId, name: "日用", kind: .expense),
             Ledger.Category(bookId: bookId, name: "服饰鞋包", kind: .expense),
-            Ledger.Category(bookId: bookId, name: "交通", kind: .expense),
+            Ledger.Category(bookId: bookId, name: "数码", kind: .expense),
+            Ledger.Category(bookId: bookId, name: "美妆护肤", kind: .expense),
+            Ledger.Category(bookId: bookId, name: "交通出行", kind: .expense),
+            Ledger.Category(bookId: bookId, name: "养车用车", kind: .expense),
             Ledger.Category(bookId: bookId, name: "购物", kind: .expense),
             Ledger.Category(bookId: bookId, name: "居住", kind: .expense),
             Ledger.Category(bookId: bookId, name: "水费", kind: .expense),
             Ledger.Category(bookId: bookId, name: "电费", kind: .expense),
             Ledger.Category(bookId: bookId, name: "燃气费", kind: .expense),
+            Ledger.Category(bookId: bookId, name: "话费", kind: .expense),
+            Ledger.Category(bookId: bookId, name: "宽带网络", kind: .expense),
+            Ledger.Category(bookId: bookId, name: "家用电器", kind: .expense),
             Ledger.Category(bookId: bookId, name: "娱乐", kind: .expense),
             Ledger.Category(bookId: bookId, name: "运动", kind: .expense),
             Ledger.Category(bookId: bookId, name: "软件订阅", kind: .expense),
+            Ledger.Category(bookId: bookId, name: "人情往来", kind: .expense),
+            Ledger.Category(bookId: bookId, name: "其他", kind: .expense),
             Ledger.Category(bookId: bookId, name: "工资", kind: .income),
-            Ledger.Category(bookId: bookId, name: "兼职", kind: .income)
+            Ledger.Category(bookId: bookId, name: "兼职", kind: .income),
+            Ledger.Category(bookId: bookId, name: "其他收入", kind: .income)
         ]
         let cash = Account(bookId: bookId, name: "现金", type: .cash)
         let debit = Account(bookId: bookId, name: "招商银行储蓄卡", type: .debit)
@@ -209,7 +218,7 @@ final class CaptureTextParserTests: XCTestCase {
         XCTAssertEqual(draft.type, .expense)
         XCTAssertEqual(draft.categoryId, catalog.category(named: "餐饮", kind: .expense)?.id)
         XCTAssertGreaterThanOrEqual(draft.confidence.amount, FieldConfidence.highThreshold)
-        XCTAssertGreaterThanOrEqual(draft.confidence.category, 0.86)
+        XCTAssertGreaterThanOrEqual(draft.confidence.category, 0.8, "中枢内置明细命中分类置信度应达自动分类门槛 0.8（0.84）")
         XCTAssertTrue(draft.canAutoCommit)
     }
 
@@ -217,7 +226,7 @@ final class CaptureTextParserTests: XCTestCase {
         let catalog = makeCatalog()
         let draft = parse("昨天打车 23.5", catalog: catalog)
         XCTAssertEqual(draft.amountMinor, 2350)
-        XCTAssertEqual(draft.categoryId, catalog.category(named: "交通", kind: .expense)?.id)
+        XCTAssertEqual(draft.categoryId, catalog.category(named: "交通出行", kind: .expense)?.id)
         let day = draft.occurredAt.map { AppCalendar.gregorian.component(.day, from: $0) }
         XCTAssertEqual(day, 16)
     }
@@ -294,19 +303,20 @@ final class CaptureTextParserTests: XCTestCase {
         XCTAssertEqual(draft.note, "和同事")
     }
 
-    func testTypicalSentenceBatch() {
+    func testTypicalSentenceBatch() throws {
         let catalog = makeCatalog()
         let cases: [(text: String, amount: Int64?, category: String)] = [
             ("午饭 25", 2500, "餐饮"),
             ("晚上吃火锅花了 260", 26000, "餐饮"),
             ("瑞幸咖啡 19.9", 1990, "餐饮"),
-            ("地铁 4 块", 400, "交通"),
-            ("滴滴 36.5", 3650, "交通"),
-            ("加油 320", 32000, "交通"),
+            ("地铁 4 块", 400, "交通出行"),
+            ("滴滴 36.5", 3650, "交通出行"),
+            ("加油 320", 32000, "养车用车"),
             ("房租 3200", 320000, "居住"),
             ("水费 58", 5800, "水费"),
             ("淘宝买鞋 299", 29900, "服饰鞋包"),
-            ("京东 买耳机 499元", 49900, "购物"),
+            // 中枢明细优先于平台弱兜底：京东买「耳机」归具体品类「数码」而非「购物」
+            ("京东 买耳机 499元", 49900, "数码"),
             ("爱奇艺会员 25", 2500, "软件订阅"),
             ("健身房 199", 19900, "运动"),
             ("燃气费 88", 8800, "燃气费"),
@@ -316,10 +326,39 @@ final class CaptureTextParserTests: XCTestCase {
         for item in cases {
             let draft = TextDraftParser(catalog: catalog, source: .text, now: fixedNow).parse(item.text)
             XCTAssertEqual(draft.amountMinor, item.amount, "金额识别错误：\(item.text)")
-            if let expected = catalog.category(named: item.category, kind: draft.type == .income ? .income : .expense) {
-                XCTAssertEqual(draft.categoryId, expected.id, "分类识别错误：\(item.text)")
-            }
+            let expected = try XCTUnwrap(
+                catalog.category(named: item.category, kind: draft.type == .income ? .income : .expense),
+                "测试分类池缺少「\(item.category)」"
+            )
+            XCTAssertEqual(draft.categoryId, expected.id, "分类识别错误：\(item.text)")
         }
+    }
+
+    func testTextDraftParserUsesRuleHubUserConfirmedAndLearnedLayers() {
+        let bookId = UUID()
+        let travel = Ledger.Category(bookId: bookId, name: "旅行", kind: .expense)
+        let shop = Ledger.Category(bookId: bookId, name: "购物", kind: .expense)
+        let food = Ledger.Category(bookId: bookId, name: "餐饮", kind: .expense)
+        let ruleUser = MerchantRule(
+            payeeKey: "星环咖啡", categoryId: travel.id, bookId: bookId,
+            kindRaw: RuleLayer.userConfirmed.rawValue
+        )
+        let ruleLearned = MerchantRule(
+            payeeKey: "星环咖啡旗舰店", categoryId: shop.id, bookId: bookId,
+            kindRaw: RuleLayer.learned.rawValue
+        )
+        let catalog = CaptureCatalog.make(
+            categories: [food, travel, shop], accounts: [],
+            rules: [ruleLearned, ruleUser], bookId: bookId
+        )
+        XCTAssertEqual(catalog.ruleHubEntries.count, 2)
+        // 短的用户确认词「星环咖啡」压过更长的学习词「星环咖啡旗舰店」，同时压过内置「咖啡→餐饮」
+        let r = TextDraftParser.resolveCategory(
+            text: "星环咖啡旗舰店消费", type: .expense, payee: "星环咖啡旗舰店",
+            catalog: catalog, fallbackId: nil
+        )
+        XCTAssertEqual(r.id, travel.id)
+        XCTAssertGreaterThanOrEqual(r.confidence, 0.9)
     }
 }
 
@@ -376,7 +415,8 @@ final class CaptureWriterTests: XCTestCase {
             context: context,
             bookId: bookId,
             accounts: [seed.cash, seed.credit],
-            categories: [seed.food, seed.salary]
+            categories: [seed.food, seed.salary],
+            explicitlyConfirmedCategory: true
         )
         let txn = CaptureWriter.fetchTxn(id: outcome.txnId, context: context)
         XCTAssertNotNil(txn)
@@ -385,6 +425,7 @@ final class CaptureWriterTests: XCTestCase {
         XCTAssertEqual(txn?.payee, "星巴克")
         XCTAssertEqual(txn?.categoryId, seed.food.id)
         XCTAssertEqual(txn?.source, .manual)
+        XCTAssertEqual(txn?.isCategoryLocked, true, "确认卡显式确认分类后应锁定该笔分类")
         XCTAssertTrue(outcome.message.contains("餐饮"))
 
         let rules = (try? context.fetch(FetchDescriptor<MerchantRule>())) ?? []
@@ -393,10 +434,85 @@ final class CaptureWriterTests: XCTestCase {
 
         let records = (try? context.fetch(FetchDescriptor<CaptureRecord>())) ?? []
         XCTAssertEqual(records.count, 1)
+        XCTAssertEqual(records.first?.id, draft.id, "CaptureRecord.id 应与草稿/流水 captureId 对齐")
         XCTAssertEqual(records.first?.parsedAmountMinor, 3200)
         XCTAssertEqual(records.first?.sourceType, CaptureSource.voice.rawValue)
 
         XCTAssertEqual(seed.cash.cachedBalanceMinor, 96_800, "现金余额应扣减 32 元")
+    }
+
+    @MainActor
+    func testCommitWithoutExplicitConfirmationDoesNotLearnRuleOrLock() throws {
+        let context = makeContext()
+        let seed = makeSeed(context)
+        let draft = CaptureDraft(
+            amountMinor: 3200, type: .expense, payee: "自动识别咖啡店",
+            occurredAt: Date(), categoryId: seed.food.id, accountId: seed.cash.id,
+            source: .text
+        )
+        let outcome = try CaptureWriter.commit(
+            draft, context: context, bookId: bookId, accounts: [seed.cash], categories: [seed.food]
+        )
+        let txn = CaptureWriter.fetchTxn(id: outcome.txnId, context: context)
+        XCTAssertNotNil(txn)
+        XCTAssertEqual(txn?.isCategoryLocked, false, "未经用户显式确认分类的自动入账不锁定分类")
+        let rules = (try? context.fetch(FetchDescriptor<MerchantRule>())) ?? []
+        XCTAssertTrue(rules.isEmpty, "未经用户显式确认分类不得自动写学习规则")
+    }
+
+    @MainActor
+    func testCommitLearnRuleFalseLocksNonNilCategoryOnlyWithoutLearning() throws {
+        let context = makeContext()
+        let seed = makeSeed(context)
+
+        // 确认卡口径：explicitlyConfirmedCategory: true + learnRule: false → 非空分类上锁但绝不写学习规则
+        let confirmed = CaptureDraft(
+            amountMinor: 3200, type: .expense, payee: "只锁分类咖啡店",
+            occurredAt: Date(), categoryId: seed.food.id, accountId: seed.cash.id, source: .voice
+        )
+        let first = try CaptureWriter.commit(
+            confirmed, context: context, bookId: bookId, accounts: [seed.cash], categories: [seed.food],
+            explicitlyConfirmedCategory: true, learnRule: false
+        )
+        let txn1 = CaptureWriter.fetchTxn(id: first.txnId, context: context)
+        XCTAssertEqual(txn1?.isCategoryLocked, true, "显式确认非空分类应锁定该笔")
+        XCTAssertEqual(txn1?.categoryId, seed.food.id)
+        XCTAssertTrue(((try? context.fetch(FetchDescriptor<MerchantRule>())) ?? []).isEmpty, "learnRule:false 时不得写任何 MerchantRule")
+
+        // 分类为 nil 时即使 explicitlyConfirmedCategory == true 也不上锁
+        let noCategory = CaptureDraft(
+            amountMinor: 1200, type: .expense, payee: "未分类小店",
+            occurredAt: Date(), categoryId: nil, accountId: seed.cash.id, source: .text
+        )
+        let second = try CaptureWriter.commit(
+            noCategory, context: context, bookId: bookId, accounts: [seed.cash], categories: [seed.food],
+            explicitlyConfirmedCategory: true, learnRule: false
+        )
+        let txn2 = CaptureWriter.fetchTxn(id: second.txnId, context: context)
+        XCTAssertNil(txn2?.categoryId)
+        XCTAssertEqual(txn2?.isCategoryLocked, false, "nil 分类不允许锁定")
+        XCTAssertTrue(((try? context.fetch(FetchDescriptor<MerchantRule>())) ?? []).isEmpty, "无分类也不得写规则")
+    }
+
+    @MainActor
+    func testLearnMerchantRuleRespectsUserConfirmedLayer() throws {
+        let context = makeContext()
+        let seed = makeSeed(context)
+        let shop = Ledger.Category(bookId: bookId, name: "购物", kind: .expense)
+        context.insert(shop)
+        try context.save()
+
+        try RuleHubStore.rememberRule(
+            context: context, keyword: "混合咖啡", categoryId: seed.food.id,
+            kind: .expense, bookId: bookId, asUserConfirmed: true, save: true
+        )
+        CaptureWriter.learnMerchantRule(
+            context: context, payee: "混合咖啡", categoryId: shop.id, kind: .expense, bookId: bookId
+        )
+        let rules = try context.fetch(FetchDescriptor<MerchantRule>())
+        let rule = try XCTUnwrap(rules.first { $0.payeeKey == "混合咖啡" })
+        XCTAssertEqual(rule.categoryId, seed.food.id, "学习层写入绝不覆盖已有用户确认层规则的分类")
+        XCTAssertEqual(rule.kindRaw, RuleLayer.userConfirmed.rawValue)
     }
 
     @MainActor
@@ -594,6 +710,42 @@ final class CaptureScreenshotAndIntakeTests: XCTestCase {
         ]
         let draft = ScreenshotImportService.makeCaptureDraft(from: lines, catalog: catalog)
         XCTAssertEqual(draft.note, "和同事午饭")
+    }
+
+    func testScreenshotCaptureDraftUsesHubEntriesAndActualDirection() {
+        let bookId = UUID()
+        let food = Ledger.Category(bookId: bookId, name: "餐饮", kind: .expense)
+        let travel = Ledger.Category(bookId: bookId, name: "旅行", kind: .expense)
+        let salary = Ledger.Category(bookId: bookId, name: "工资", kind: .income)
+        let rule = MerchantRule(
+            payeeKey: "星河咖啡", categoryId: travel.id, bookId: bookId,
+            kindRaw: RuleLayer.userConfirmed.rawValue
+        )
+        let catalog = CaptureCatalog.make(
+            categories: [food, travel, salary], accounts: [], rules: [rule], bookId: bookId
+        )
+
+        // OCR 用户规则命中：即使内置词库把「咖啡」归餐饮，用户确认层仍压过内置层
+        let lines = [
+            line("付款成功", height: 0.03),
+            line("¥32.50", height: 0.08),
+            line("收款方：星河咖啡", height: 0.025),
+            line("2026-12-17 14:32", height: 0.02)
+        ]
+        let draft = ScreenshotImportService.makeCaptureDraft(from: lines, catalog: catalog)
+        XCTAssertEqual(draft.type, .expense, "「收款方」是商户标签不能误判为收入")
+        XCTAssertEqual(draft.categoryId, travel.id)
+
+        // 明确工资入账截图：方向判为收入并走收入分类池
+        let incomeLines = [
+            line("已存入零钱", height: 0.03),
+            line("¥5000.00", height: 0.08),
+            line("工资到账", height: 0.025),
+            line("2026-12-17 09:00", height: 0.02)
+        ]
+        let incomeDraft = ScreenshotImportService.makeCaptureDraft(from: incomeLines, catalog: catalog)
+        XCTAssertEqual(incomeDraft.type, .income)
+        XCTAssertEqual(incomeDraft.categoryId, salary.id)
     }
 
     func testURLAddProducesDraftAndIsIdempotent() {

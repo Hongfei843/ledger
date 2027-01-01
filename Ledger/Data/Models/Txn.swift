@@ -63,6 +63,9 @@ final class Txn {
     var createdAt: Date
     var updatedAt: Date
     var deletedAt: Date?
+    /// 用户是否手动确认/改过分类（M3 本地规则中枢）：后台规则回放绝不改动锁定流水。
+    /// 声明处默认值保证 SwiftData 轻量迁移旧行安全落盘。
+    var isCategoryLocked: Bool = false
 
     init(
         bookId: UUID,
@@ -99,6 +102,7 @@ final class Txn {
         self.createdAt = Date()
         self.updatedAt = Date()
         self.deletedAt = nil
+        self.isCategoryLocked = false
     }
 
     var type: TxnType {

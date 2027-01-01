@@ -230,6 +230,6 @@ final class MonthReelAndTabPlanTests: XCTestCase {
         XCTAssertFalse(yaml.contains("format('1.0."), "不应再残留 1.0.<run> 默认模板")
         XCTAssertTrue(yaml.contains("steps.version.outputs.marketing"))
         XCTAssertTrue(yaml.contains("steps.version.outputs.build"))
-        XCTAssertTrue(yaml.contains("--expect 82"))
+        XCTAssertTrue(yaml.contains("--expect 90"))
     }
 }
