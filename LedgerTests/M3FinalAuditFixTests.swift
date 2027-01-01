@@ -3,6 +3,7 @@ import SwiftData
 @testable import Ledger
 
 /// M3 封版前独立终审（m3-final-audit）修复回归测试：全用合成虚构数据。
+@MainActor
 final class M3FinalAuditFixTests: XCTestCase {
     private var retainedContainers: [ModelContainer] = []
 
