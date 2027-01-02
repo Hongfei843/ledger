@@ -361,7 +361,7 @@ final class ScreenshotRendererTests: XCTestCase {
         defer { UIView.setAnimationsEnabled(true) }
         // 剪贴板是外部态：预览统一置空，保证「粘贴剪贴板」chip 是否出现只由代码决定。
         UIPasteboard.general.string = nil
-        // 预览默认固定为松墨绿皮肤 + 默认强调色，防止本机模拟器残留的 UserDefaults 污染常规预览；
+        // 预览默认固定为 Theme.defaultSkin + 默认强调色，防止本机模拟器残留的 UserDefaults 污染常规预览；
         // 37–39 皮肤专项页在各自渲染闭包内临时切换并立即还原。
         let priorSkin = UserDefaults.standard.string(forKey: Theme.skinIDKey)
         let priorAccent = UserDefaults.standard.string(forKey: Theme.accentHexKey)
@@ -559,7 +559,7 @@ final class ScreenshotRendererTests: XCTestCase {
                 ("35-today-budget-hero-\(suffix)", withContainer(tabPage(.today, AnyView(makeToday(initialHeroPage: 1))))),
                 ("36-insights-calendar-\(suffix)", withContainer(tabPage(.insights, AnyView(StatsView(initialTrendModeIsCalendar: true, initialSelectedDay: AppCalendar.startOfDay(Date())))))),
                 ("37-skin-silver-\(suffix)", withContainer(tabPage(.insights, AnyView(StatsView())))),
-                ("38-skin-latte-\(suffix)", withContainer(tabPage(.today, AnyView(makeToday())))),
+                ("38-skin-pine-\(suffix)", withContainer(tabPage(.insights, AnyView(StatsView())))),
                 ("39-skin-lilac-\(suffix)", withContainer(tabPage(.insights, AnyView(StatsView())))),
                 // 40–43：2.2 M3 两步导入第 1 步 / 第 2 步批量多选 / 规则中枢管理 / 导入后流水批量编辑，各浅深共 8 张，总预览 90 张（只增不减）。
                 ("40-import-step1-\(suffix)", withContainer(AnyView(ImportView(previewSeed: ImportPreviewSeed(
@@ -612,8 +612,8 @@ final class ScreenshotRendererTests: XCTestCase {
                 }
                 if name.hasPrefix("37-skin-silver") {
                     results.append((name, renderSkinPreview(.silverSky, name: name, scheme: scheme, content: view)))
-                } else if name.hasPrefix("38-skin-latte") {
-                    results.append((name, renderSkinPreview(.warmLatte, name: name, scheme: scheme, content: view)))
+                } else if name.hasPrefix("38-skin-pine") {
+                    results.append((name, renderSkinPreview(.pinePaper, name: name, scheme: scheme, content: view)))
                 } else if name.hasPrefix("39-skin-lilac") {
                     results.append((name, renderSkinPreview(.lilacMist, name: name, scheme: scheme, content: view)))
                 } else {
