@@ -322,7 +322,7 @@ struct EntrySheet: View {
 
     private var entryHeader: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 6) {
+            HStack(spacing: 0) {
                 HStack {
                     cancelButton
                 }
@@ -334,7 +334,7 @@ struct EntrySheet: View {
                 }
                 .frame(width: 88, alignment: .trailing)
             }
-            .padding(.horizontal, Theme.Spacing.l)
+            .padding(.horizontal, Theme.Spacing.s)
 
             VStack(spacing: 4) {
                 HStack(spacing: 6) {
@@ -498,14 +498,14 @@ struct EntrySheet: View {
             accountSummaryButton
         }
         .padding(.horizontal, Theme.Spacing.l)
-        .padding(.vertical, 2)
+        .padding(.vertical, 1)
     }
 
     private var amountOnlyCard: some View {
         amountLeadingBlock
             .padding(.horizontal, Theme.Spacing.m)
-            .padding(.vertical, 6)
-            .frame(maxWidth: .infinity, minHeight: 62, maxHeight: 62, alignment: .leading)
+            .padding(.vertical, 4)
+            .frame(maxWidth: .infinity, minHeight: 60, maxHeight: 60, alignment: .leading)
             .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
@@ -619,7 +619,7 @@ struct EntrySheet: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.horizontal, Theme.Spacing.s)
-            .frame(width: 140, height: 62)
+            .frame(width: 140, height: 60)
             .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
@@ -810,7 +810,7 @@ struct EntrySheet: View {
     }
 
     /// 分类网格唯一行/列间距：与 K-5 键盘横向间距同为 6pt，左右边距同为 16pt，实现 5 列像素级竖向对齐。
-    private static let categoryGridSpacing: CGFloat = 5
+    private static let categoryGridSpacing: CGFloat = 4
 
     private var categoryColumns: [GridItem] {
         Array(repeating: GridItem(.flexible(), spacing: Self.categoryGridSpacing), count: CategoryGridMetrics.compactColumns)
