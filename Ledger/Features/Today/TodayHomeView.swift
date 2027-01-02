@@ -37,6 +37,8 @@ struct TodayHomeView: View {
     @State private var ignoreRevision = 0
     @State private var cachedDash: DashboardSnapshot?
     @State private var cachedKey = ""
+    @State private var cachedReelItems: [MonthReelItem] = []
+    @State private var cachedReelKey = ""
 
     private enum TodayRoute: Hashable {
         case transactions, budget, claims, recurring, trash
@@ -71,7 +73,6 @@ struct TodayHomeView: View {
         let trashedCount: Int
         let categoriesById: [UUID: Category]
         let monthAnchor: Date
-        let reelItems: [MonthReelItem]
         let budgetProgress: BudgetProgress?
         let dailyValueMinor: Int64
         let dailyLabel: String
@@ -184,24 +185,6 @@ struct TodayHomeView: View {
         let monthCount = monthTxns.count
         let trashed = allTxns.filter { $0.deletedAt != nil && bookMatches($0.bookId) }.count
 
-        // 胶片拨盘月份序列：全部走 StatsEngine 现金流口径算微摘要，与 Hero 本月结余同源。
-        let earliest = txns.map(\.occurredAt).min()
-        let monthStarts = MonthReelMath.monthStarts(
-            earliestTxnDate: earliest,
-            now: now,
-            calendar: calendar
-        )
-        let reelItems: [MonthReelItem] = monthStarts.map { monthStart in
-            let interval = AppCalendar.monthInterval(containing: monthStart)
-            let s = StatsEngine.summary(range: interval, caliber: .cashFlow, txns: txns, claims: liveClaimList)
-            return MonthReelItem(
-                monthStart: monthStart,
-                title: DateFormatter.ledgerMonthYear.string(from: monthStart),
-                expenseMinor: s.expenseMinor,
-                balanceMinor: s.balanceMinor
-            )
-        }
-
         // Hero 第 2 页：本月总预算剩余与日均可用（复用 BudgetService，口径不改）。
         let totalBudgets = budgets.filter { $0.deletedAt == nil && $0.categoryId == nil && bookMatches($0.bookId) }
         let progress = BudgetService.progress(
@@ -240,11 +223,44 @@ struct TodayHomeView: View {
             trashedCount: trashed,
             categoriesById: Dictionary(categories.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }),
             monthAnchor: anchorMonth,
-            reelItems: reelItems,
             budgetProgress: progress,
             dailyValueMinor: dailyValue,
             dailyLabel: dailyLabel
         )
+    }
+
+    /// 胶片月份缓存 key 只随账本与流水/报销变化，切月份不重算胶片列表。
+    private var reelCacheKey: String {
+        "\(currentBookRaw)|\(LedgerDataRevision.shared.value)|\(allTxns.count)|\(claims.count)"
+    }
+
+    private var reelTaskID: String {
+        isActiveTab ? reelCacheKey : "hidden"
+    }
+
+    private var reelItems: [MonthReelItem] {
+        cachedReelKey == reelCacheKey ? cachedReelItems : computeReelItems()
+    }
+
+    private func computeReelItems() -> [MonthReelItem] {
+        let now = Date()
+        let txns = liveTxns
+        let calendar = AppCalendar.gregorian
+        let monthStarts = MonthReelMath.monthStarts(
+            earliestTxnDate: txns.map(\.occurredAt).min(),
+            now: now,
+            calendar: calendar
+        )
+        let sums = StatsEngine.summariesByMonthKey(monthStarts: monthStarts, txns: txns, claims: liveClaims, caliber: .cashFlow)
+        return monthStarts.map { monthStart in
+            let s = sums[AppCalendar.monthKey(monthStart)] ?? StatsSummary(incomeMinor: 0, expenseMinor: 0, pendingMinor: 0)
+            return MonthReelItem(
+                monthStart: monthStart,
+                title: DateFormatter.ledgerMonthYear.string(from: monthStart),
+                expenseMinor: s.expenseMinor,
+                balanceMinor: s.balanceMinor
+            )
+        }
     }
 
     private var dashboardTaskID: String {
@@ -252,8 +268,8 @@ struct TodayHomeView: View {
     }
 
     var body: some View {
-        // 选月变化当帧立即算出新月快照（不显示上一帧旧月数字），相同月份命中缓存零重算。
-        let dash = (cachedDash?.monthAnchor == normalizedSelectedMonth ? cachedDash : nil) ?? makeDashboard()
+        // 快照与 key 严格匹配才命中缓存（同月改账不会先闪旧数）；胶片月列表独立缓存切月零重算。
+        let dash = (cachedKey == dashboardKey ? cachedDash : nil) ?? makeDashboard()
         return NavigationStack(path: $path) {
             VStack(spacing: 0) {
                 topBar(
@@ -270,7 +286,7 @@ struct TodayHomeView: View {
                     selectedMonth: $selectedMonth,
                     summary: dash.summary,
                     insightLine: insightLine(dash),
-                    reelItems: dash.reelItems,
+                    reelItems: reelItems,
                     budgetProgress: dash.budgetProgress,
                     dailyAllowanceMinor: dash.dailyValueMinor,
                     budgetDailyLabel: dash.dailyLabel,
@@ -313,6 +329,13 @@ struct TodayHomeView: View {
             cachedDash = makeDashboard()
             cachedKey = key
         }
+        .task(id: reelTaskID) {
+            guard isActiveTab else { return }
+            let key = reelCacheKey
+            guard cachedReelKey != key else { return }
+            cachedReelItems = computeReelItems()
+            cachedReelKey = key
+        }
         .onChange(of: path.isEmpty) { _, isEmpty in
             if isEmpty { tabBarState?.revealIfAtRoot(.today) }
         }
@@ -338,13 +361,13 @@ struct TodayHomeView: View {
                     Haptics.tap()
                     onVoice()
                 } label: {
-                    Label("说一句（语音记账）", systemImage: "mic")
+                    Label("语音记账", systemImage: "mic")
                 }
                 Button {
                     Haptics.tap()
                     onText()
                 } label: {
-                    Label("写一句（文字识别）", systemImage: "text.cursor")
+                    Label("文字记账", systemImage: "text.cursor")
                 }
                 Divider()
                 Button {

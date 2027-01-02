@@ -29,15 +29,15 @@ struct EntryQuickFillSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            LedgerPushHeader("语音 / 文字快速填入", mode: .sheet)
+            LedgerPushHeader("快速填入", mode: .sheet)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.Spacing.m) {
                     VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-                        Text("说一句或写一句，自动填进当前记一笔表单")
+                        Text("说出或输入账目，自动填入")
                             .font(Theme.Fonts.cardTitle)
                             .foregroundStyle(.primary)
-                        Text("识别金额、收支方向、分类、账户、商家与日期后只填入输入框，仍需你点「保存」才入账；不会自动修改账户余额或新建账户。")
+                        Text("只填入表单，点「保存」后才入账。")
                             .font(Theme.Fonts.footnote)
                             .foregroundStyle(Theme.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)

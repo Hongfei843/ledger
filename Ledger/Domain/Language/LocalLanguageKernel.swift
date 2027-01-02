@@ -74,6 +74,8 @@ struct AccountSetupDraft: Equatable {
     var dueDay: Int? = nil
     /// 识别到的每月账单日/出账日（1–31，仅明确提到「账单日/出账日」才填，未提及为 nil）。
     var billDay: Int? = nil
+    /// 是否从话术中识别到了明确的余额/欠款目标（默认 true 兼容既有测试夹具；解析入口按实际命中填入，未识别余额时为 false）。
+    var hasExplicitTarget: Bool = true
 
     /// 内部带符号期初余额（分）：资产为正、负债为负。
     /// 因 `balanceMinor` 恒 >= 0 且 <= Int64.max，`-balanceMinor` 不会触发 Int64.min 取负溢出。
@@ -314,7 +316,7 @@ enum LocalLanguageKernel {
         _ text: String,
         context: LocalParseContext = LocalParseContext()
     ) -> [AccountSetupDraft] {
-        let utterances = mergeAccountContinuations(splitUtterances(text))
+        let utterances = accountUtterances(from: text)
         var drafts: [AccountSetupDraft] = []
         for u in utterances where isAccountStatement(u) {
             drafts.append(makeAccountSetup(from: u))
@@ -327,7 +329,7 @@ enum LocalLanguageKernel {
         _ text: String,
         context: LocalParseContext = LocalParseContext()
     ) -> [AccountCalibrationDraft] {
-        let utterances = mergeAccountContinuations(splitUtterances(text))
+        let utterances = accountUtterances(from: text)
         var drafts: [AccountCalibrationDraft] = []
         for u in utterances where isAccountStatement(u) {
             drafts.append(makeAccountCalibration(from: u, context: context))
@@ -876,8 +878,24 @@ enum LocalLanguageKernel {
         return true
     }
 
+    /// 账户话术分句：含换行时以换行为硬边界逐行处理（一行可含逗号分隔的尾号/到期日/欠款描述），
+    /// 绝不跨行把下一行账户的「欠款/余额」并回上一行；无换行时按单句走原有切分与续句合并。
+    private static func accountUtterances(from text: String) -> [String] {
+        if text.contains("\n") || text.contains("\r") {
+            var out: [String] = []
+            for rawLine in text.components(separatedBy: .newlines) {
+                let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !line.isEmpty else { continue }
+                out.append(contentsOf: mergeAccountContinuations(splitUtterances(line)))
+            }
+            return out
+        }
+        return mergeAccountContinuations(splitUtterances(text))
+    }
+
     /// 合并续句片段：如「中行信用卡尾号0000额度五万，已用额度八千」切开后，
     /// 第二段「已用额度八千」没有独立银行/账户主体，应并回上一段一起识别。
+    /// 同理「卡名尾号，X月X到期，欠款Y」里的「X月X到期」「欠款Y」都必须并回前面的卡，不能裂成独立「其他账户」。
     private static func mergeAccountContinuations(_ utterances: [String]) -> [String] {
         var merged: [String] = []
         for u in utterances {
@@ -887,15 +905,24 @@ enum LocalLanguageKernel {
             }
             let trimmed = u.trimmingCharacters(in: .whitespaces)
             let curBank = findBank(in: u)
-            let curIsStandaloneAccount = (curBank != nil && curBank!.id != "cash") || containsAny(u, ["储蓄卡", "信用卡", "借记卡", "现金", "零钱通", "余额宝"])
-            let startsContinuation = [
-                "已用", "其中", "待还", "校准", "实际余额", "调成", "改为", "改成", "调整为", "还款日", "账单日", "到期"
+            let prefixHit = [
+                "已用", "其中", "待还", "校准", "实际余额", "调成", "改为", "改成", "调整为",
+                "还款日", "账单日", "到期", "欠款", "欠了", "尾号", "卡尾"
             ].contains(where: { trimmed.hasPrefix($0) })
+            let dateDueHit = LedgerRegex.firstRange(#"^\d{1,2}\s*月\s*\d{1,2}\s*(?:日|号)?\s*(?:到期|还款)"#, in: trimmed) != nil
+            let startsContinuation = prefixHit || dateDueHit
+            let curIsStandaloneAccount = !startsContinuation && (
+                (curBank != nil && curBank!.id != "cash") || containsAny(u, ["储蓄卡", "信用卡", "借记卡", "现金", "零钱通", "余额宝"])
+            )
+            let prevHasAccountAnchor = findBank(in: prev) != nil || containsAny(prev, ["卡", "现金", "钱包"])
+            let balanceContinuation = prevHasAccountAnchor
+                && curBank == nil
+                && LedgerRegex.firstRange(#"^余额\s*(?:(?:为|是)\s*)?[:：]?\s*(?:\d|负|零|一|二|两|三|四|五|六|七|八|九|十)"#, in: trimmed) != nil
             let followsLimitContinuation = prev.contains("额度")
                 && ["欠", "余额", "实际"].contains(where: { trimmed.hasPrefix($0) })
                 && curBank == nil
 
-            if (startsContinuation && !curIsStandaloneAccount) || followsLimitContinuation {
+            if (startsContinuation && !curIsStandaloneAccount) || balanceContinuation || followsLimitContinuation {
                 merged[merged.count - 1] = prev + "，" + u
             } else {
                 merged.append(u)
@@ -917,7 +944,7 @@ enum LocalLanguageKernel {
         let kind = inferAccountKind(text: utterance, bankId: bank?.id)
         let name = buildSuggestedName(text: utterance, bankId: bank?.id, kind: kind)
         let tail = extractCardTail(in: utterance)
-        let info = extractAmountInfo(in: utterance)
+        let info = extractAmountInfo(in: utterance, excludingTail: tail)
 
         var warnings: [String] = []
         if info.limitOnly {
@@ -936,7 +963,8 @@ enum LocalLanguageKernel {
             isDebtBalance: info.isDebt,
             warnings: warnings,
             dueDay: extractDueDay(in: utterance),
-            billDay: extractBillDay(in: utterance)
+            billDay: extractBillDay(in: utterance),
+            hasExplicitTarget: info.hasExplicitTarget
         )
     }
 
@@ -945,7 +973,7 @@ enum LocalLanguageKernel {
         let kind = inferAccountKind(text: utterance, bankId: bank?.id)
         let name = buildSuggestedName(text: utterance, bankId: bank?.id, kind: kind)
         let tail = extractCardTail(in: utterance)
-        let info = extractAmountInfo(in: utterance)
+        let info = extractAmountInfo(in: utterance, excludingTail: tail)
 
         var setupWarnings: [String] = []
         if info.limitOnly {
@@ -961,7 +989,8 @@ enum LocalLanguageKernel {
             isDebtBalance: info.isDebt,
             warnings: setupWarnings,
             dueDay: extractDueDay(in: utterance),
-            billDay: extractBillDay(in: utterance)
+            billDay: extractBillDay(in: utterance),
+            hasExplicitTarget: info.hasExplicitTarget
         )
 
         // 当前带符号余额优先级：句中明确「当前余额/原余额/账面余额」> context.currentSignedBalanceMinor > context.currentBalancesMinor 映射
@@ -1005,7 +1034,7 @@ enum LocalLanguageKernel {
     }
 
     /// 按关键词优先级提取账户余额/欠款数值。
-    private static func extractAmountInfo(in text: String) -> AmountInfo {
+    private static func extractAmountInfo(in text: String, excludingTail cardTail: String? = nil) -> AmountInfo {
         // 1) 已用额度 → 欠款（负债）
         if let hit = firstHit(in: text, keywords: ["已用额度", "已用"]) {
             return AmountInfo(magnitudeMinor: hit.minor, isDebt: true, signedTargetMinor: -hit.minor, hasExplicitTarget: true, limitOnly: false)
@@ -1040,6 +1069,13 @@ enum LocalLanguageKernel {
         for candidate in candidates {
             let before = contextBefore(range: candidate.range, in: norm, length: 10)
             if LedgerRegex.firstRange(#"额度\s*$"#, in: before) != nil { continue }
+            // 绝不把卡尾数字或紧邻「月/日/年/号」的日期数字当成余额
+            if let sr = Range(candidate.range, in: norm) {
+                let token = String(norm[sr])
+                let after = String(norm[sr.upperBound...].prefix(2))
+                if let tail = cardTail, !tail.isEmpty, token == tail { continue }
+                if after.range(of: #"^(?:年|月|日|号)"#, options: .regularExpression) != nil { continue }
+            }
             let near = contextBefore(range: candidate.range, in: norm, length: 3)
             let neg = near.hasSuffix("负")
             return AmountInfo(
@@ -1072,9 +1108,15 @@ enum LocalLanguageKernel {
     private static func amountAfterKeyword(in text: String, keyword: String) -> (minor: Int64, negative: Bool)? {
         guard let r = text.range(of: keyword) else { return nil }
         let sub = String(text[r.upperBound...])
-        let trimmed = sub.trimmingCharacters(in: .whitespaces)
-        let negative = trimmed.hasPrefix("负") || trimmed.hasPrefix("-") || trimmed.hasPrefix("透支")
-        guard let match = SpokenAmountParser.allAmounts(in: sub).first else { return nil }
+        let trimmed = SpokenAmountParser.normalize(sub)
+        let negative = LedgerRegex.firstRange(#"^(?:(?:为|是)\s*)?[:：]?\s*(?:负|-)"#, in: trimmed) != nil || trimmed.hasPrefix("透支")
+        guard let match = SpokenAmountParser.allAmounts(in: sub).first else {
+            // 「余额0 / 余额为0 / 余额0.00」：0 会被通用金额抽取的 minor > 0 过滤，这里对明确余额词后的 0 单独放行
+            if LedgerRegex.firstRange(#"^(?:(?:为|是)\s*)?[:：]?\s*(?:负|-)?0(?:\.0+)?(?![\d.])"#, in: trimmed) != nil {
+                return (0, negative)
+            }
+            return nil
+        }
         return (match.minor, negative)
     }
 

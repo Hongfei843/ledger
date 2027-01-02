@@ -16,6 +16,15 @@ struct LedgerApp: App {
             defaults.set(Theme.skin.defaultAccentHex, forKey: Theme.accentHexKey)
             defaults.set(true, forKey: flagKey)
         }
+        // v2 皮肤精调平滑过渡：若用户当前 accent 仍是旧版皮肤默认色（非自定义色），跟随升级到该皮肤精调后的新默认色。
+        let v2Key = "ui.accentFollowsSkin.v2"
+        if !defaults.bool(forKey: v2Key) {
+            let legacyDefaults = ["2F4A40", "1478D4", "7A5C3E", "6D4C9C"]
+            if let cur = defaults.string(forKey: Theme.accentHexKey), legacyDefaults.contains(cur.uppercased()) {
+                defaults.set(Theme.skin.defaultAccentHex, forKey: Theme.accentHexKey)
+            }
+            defaults.set(true, forKey: v2Key)
+        }
     }
 
     var body: some Scene {

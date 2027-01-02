@@ -40,7 +40,8 @@ struct SettingsView: View {
                 settingsHeader
                     .padding(.horizontal, Theme.Spacing.l)
                     .padding(.top, Theme.Spacing.xs)
-                    .padding(.bottom, Theme.Spacing.xs)
+                    .padding(.bottom, Theme.Spacing.s)
+                LedgerHairline()
 
                 ScrollView {
                     VStack(alignment: .leading, spacing: Theme.Spacing.xl) {
@@ -70,6 +71,7 @@ struct SettingsView: View {
 
                         dataSection
                         preferencesSection
+                        AppIconPickerSection()
                         maintenanceSection
                         aboutSection
                     }
@@ -376,10 +378,6 @@ struct SettingsView: View {
             }
             .cardStyle()
 
-            Text("提醒包含：贷款与信用卡到期、账单日次日登记、每月 1 号对账、每周日备份，以及报销单里手动设置的「3 天后跟进」；全部为本地通知。开启「面容 ID / 密码锁」后，每次从后台回来都需要验证。")
-                .font(Theme.Fonts.small)
-                .foregroundStyle(Theme.textTertiary)
-                .lineSpacing(2)
         }
     }
 
@@ -457,10 +455,6 @@ struct SettingsView: View {
                 aboutRow(title: "数据存储", value: "仅本机，不上传")
             }
             .cardStyle()
-
-            Text("全部数据保存在本机，不联网、无广告、无跟踪。")
-                .font(Theme.Fonts.small)
-                .foregroundStyle(Theme.textTertiary)
         }
     }
 

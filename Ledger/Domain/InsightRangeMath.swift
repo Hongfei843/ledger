@@ -328,5 +328,24 @@ enum CalendarHeatmapMath {
         return min(levelCountMax, max(1, raw))
     }
 
+    /// 分布排名热力档位（用于 UI 日历热力）：按当月「非零支出日」的百分位排名分 4 档。
+    /// 避免单笔房租/大额把其它几十到几百元的日常消费全压进同一最浅档；同金额并列取平均名次保证同色。
+    static func quantileLevel(expenseMinor: Int64, sortedNonZeroExpenses: [Int64]) -> Int {
+        guard expenseMinor > 0, !sortedNonZeroExpenses.isEmpty else { return 0 }
+        let count = sortedNonZeroExpenses.count
+        if count == 1 { return 3 }
+        if count == 2 { return expenseMinor >= sortedNonZeroExpenses[1] ? 4 : 2 }
+        var lessCount = 0
+        var equalCount = 0
+        for v in sortedNonZeroExpenses {
+            if v < expenseMinor { lessCount += 1 } else if v == expenseMinor { equalCount += 1 }
+        }
+        let rank = (Double(lessCount) + 0.5 * Double(equalCount)) / Double(count)
+        if rank <= 0.25 { return 1 }
+        if rank <= 0.55 { return 2 }
+        if rank <= 0.85 { return 3 }
+        return 4
+    }
+
     private static let levelCountMax = CalendarHeatScale.levelCount
 }

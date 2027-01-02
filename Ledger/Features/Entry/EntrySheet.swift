@@ -26,6 +26,7 @@ struct EntrySheet: View {
     @State private var occurredAt: Date
     @State private var isReimbursable: Bool
     @State private var photoItem: PhotosPickerItem?
+    @State private var showOcrPhotoPicker = false
     @State private var isRecognizing = false
     @State private var ocrHint: String?
     /// 连续记账偏好：点「保存」后若开启则留在当前页继续记；「再记一笔」按钮不看此开关，点了必继续。
@@ -323,24 +324,22 @@ struct EntrySheet: View {
     private var entryHeader: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 0) {
-                HStack {
-                    cancelButton
-                }
-                .frame(width: 88, alignment: .leading)
+                cancelButton
+                    .frame(width: 44, alignment: .leading)
+                Spacer(minLength: 0)
                 typeSegmentedControl
-                HStack(spacing: 0) {
-                    ocrButton
-                    moreMenu
-                }
-                .frame(width: 88, alignment: .trailing)
+                Spacer(minLength: 0)
+                moreMenu
+                    .frame(width: 44, alignment: .trailing)
             }
-            .padding(.horizontal, Theme.Spacing.s)
+            .padding(.horizontal, Theme.Spacing.l)
+            .padding(.top, Theme.Spacing.m)
+            .padding(.bottom, Theme.Spacing.xs)
 
             VStack(spacing: 4) {
-                HStack(spacing: 6) {
+                HStack(spacing: 0) {
                     cancelButton
                     Spacer(minLength: 0)
-                    ocrButton
                     moreMenu
                 }
                 .padding(.horizontal, Theme.Spacing.l)
@@ -395,37 +394,18 @@ struct EntrySheet: View {
         .fixedSize(horizontal: true, vertical: false)
     }
 
-    private var ocrButton: some View {
-        PhotosPicker(selection: $photoItem, matching: .images, photoLibrary: .shared()) {
-            ZStack {
-                if isRecognizing {
-                    ProgressView()
-                        .controlSize(.small)
-                } else {
-                    Image(systemName: "text.viewfinder")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(Theme.accent)
-                }
-            }
-            .frame(width: 32, height: 32)
-            .background(Theme.cardBackground, in: Circle())
-            .overlay {
-                Circle()
-                    .strokeBorder(Theme.hairline, lineWidth: 0.5)
-                    .allowsHitTesting(false)
-            }
-            .frame(width: 44, height: 44)
-            .contentShape(Rectangle())
-        }
-        .accessibilityLabel("从截图识别")
-    }
-
     private var moreMenu: some View {
         Menu {
             Button {
+                showOcrPhotoPicker = true
+            } label: {
+                Label("从相册选截图识别", systemImage: "text.viewfinder")
+            }
+
+            Button {
                 showQuickFill = true
             } label: {
-                Label("语音 / 文字快速填入", systemImage: "mic")
+                Label("快速填入", systemImage: "mic")
             }
 
             // 编辑已有流水时不提供切换账本：避免跨账本账户/报销单错挂，也避免取消编辑却改了全局当前账本
@@ -560,12 +540,7 @@ struct EntrySheet: View {
                 .minimumScaleFactor(0.7)
                 .frame(maxWidth: .infinity, minHeight: 14, alignment: .leading)
         } else {
-            Text("金额（可四则，从左到右）")
-                .font(Theme.Fonts.micro)
-                .foregroundStyle(Theme.textTertiary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity, minHeight: 14, alignment: .leading)
+            EmptyView()
         }
     }
 
@@ -809,16 +784,17 @@ struct EntrySheet: View {
         .accessibilityLabel("分类小配置")
     }
 
-    /// 分类网格唯一行/列间距：与 K-5 键盘横向间距同为 6pt，左右边距同为 16pt，实现 5 列像素级竖向对齐。
-    private static let categoryGridSpacing: CGFloat = 4
+    /// 分类网格列间距与行间距分开：列间距 8pt，行间距 10pt，避免「左右宽松上下密集」。
+    private static let categoryColumnSpacing: CGFloat = 8
+    private static let categoryRowSpacing: CGFloat = 10
 
     private var categoryColumns: [GridItem] {
-        Array(repeating: GridItem(.flexible(), spacing: Self.categoryGridSpacing), count: CategoryGridMetrics.compactColumns)
+        Array(repeating: GridItem(.flexible(), spacing: Self.categoryColumnSpacing), count: CategoryGridMetrics.compactColumns)
     }
 
     private var categoryScroll: some View {
         ScrollView(showsIndicators: false) {
-            LazyVGrid(columns: categoryColumns, alignment: .leading, spacing: Self.categoryGridSpacing) {
+            LazyVGrid(columns: categoryColumns, alignment: .leading, spacing: Self.categoryRowSpacing) {
                 ForEach(filteredCategories, id: \.id) { category in
                     EntryCategoryCell(
                         category: category,
@@ -837,8 +813,8 @@ struct EntrySheet: View {
                 }
             }
             .padding(.horizontal, Theme.Spacing.l)
-            .padding(.top, 0)
-            .padding(.bottom, 0)
+            .padding(.top, Theme.Spacing.xs)
+            .padding(.bottom, Theme.Spacing.xs)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .scrollBounceBehavior(.basedOnSize)
@@ -848,14 +824,14 @@ struct EntrySheet: View {
     // MARK: - 4. 时间 / 备注 / 商家 / 报销 一行紧凑功能胶囊（始终一行，不折行）
 
     private var inlineInfoRow: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        ViewThatFits(in: .horizontal) {
             HStack(spacing: Theme.Spacing.s) {
                 timeCapsuleButton
                 noteUnderlineInput
-                    .frame(minWidth: 68, idealWidth: 92, maxWidth: 150)
+                    .frame(minWidth: 48, maxWidth: .infinity)
                 if selectedType != .transfer {
                     payeeUnderlineInput
-                        .frame(minWidth: 68, idealWidth: 92, maxWidth: 150)
+                        .frame(minWidth: 48, maxWidth: .infinity)
                 }
                 if selectedType == .expense {
                     reimburseButton
@@ -865,8 +841,27 @@ struct EntrySheet: View {
                 }
             }
             .padding(.horizontal, Theme.Spacing.l)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: Theme.Spacing.s) {
+                    timeCapsuleButton
+                    noteUnderlineInput
+                        .frame(minWidth: 80, idealWidth: 100, maxWidth: 160)
+                    if selectedType != .transfer {
+                        payeeUnderlineInput
+                            .frame(minWidth: 80, idealWidth: 100, maxWidth: 160)
+                    }
+                    if selectedType == .expense {
+                        reimburseButton
+                    }
+                    if canOfferRememberRule {
+                        rememberRuleChip
+                    }
+                }
+                .padding(.horizontal, Theme.Spacing.l)
+            }
+            .scrollBounceBehavior(.basedOnSize)
         }
-        .scrollBounceBehavior(.basedOnSize)
         .frame(minHeight: 44)
     }
 
@@ -1052,6 +1047,7 @@ struct EntrySheet: View {
 
     private func withPresentations<V: View>(_ content: V) -> some View {
         content
+            .photosPicker(isPresented: $showOcrPhotoPicker, selection: $photoItem, matching: .images)
             .sheet(isPresented: $showAccountPicker) {
                 EntryAccountPickerSheet(
                     accounts: filteredAccounts,
@@ -1441,16 +1437,17 @@ struct EntrySheet: View {
             selectedAccountId = filteredAccounts.first?.id
         }
         if selectedType != .transfer {
+            let cats = filteredCategories
             if selectedCategoryId == nil {
                 if let raw = UserDefaults.standard.string(forKey: Self.lastCategoryKey),
                    let lastId = UUID(uuidString: raw),
-                   filteredCategories.contains(where: { $0.id == lastId }) {
+                   cats.contains(where: { $0.id == lastId }) {
                     selectedCategoryId = lastId
                 } else {
-                    selectedCategoryId = filteredCategories.first?.id
+                    selectedCategoryId = cats.first?.id
                 }
-            } else if !filteredCategories.contains(where: { $0.id == selectedCategoryId }) {
-                selectedCategoryId = filteredCategories.first?.id
+            } else if !cats.contains(where: { $0.id == selectedCategoryId }) {
+                selectedCategoryId = cats.first?.id
             }
         }
         if selectedType == .transfer,

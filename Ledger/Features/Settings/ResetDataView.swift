@@ -21,7 +21,7 @@ struct ResetDataView: View {
                 Section {
                     Label("清空后不可恢复", systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(Theme.danger)
-                    Text("会清空全部账本、账户、分类、流水、报销、贷款、预算、账单、周期规则与借贷往来等业务数据，并清除导入批次、导入回执、重复忽略、提醒忽略、搜索历史与待确认草稿缓存，然后重建默认账本、默认分类与预设账户。皮肤、主题色、图标风格、触感、提醒开关与面容锁偏好，以及已保存的搜索条件会保留。下次启动会重新进入初始引导（可跳过）。")
+                    Text("清空全部账本、账户、流水（含回收站）、导入批次、导入回执与业务缓存，并重建默认账本与分类。皮肤、主题色、图标风格、触感、提醒开关与面容锁偏好保留。下次启动会重新进入初始引导（可跳过）。提示：系统选「卸载 App」会保留沙盒数据，选「删除 App」才会彻底清空。")
                         .font(.caption)
                         .foregroundStyle(Theme.textSecondary)
                 }
@@ -112,6 +112,22 @@ struct ResetDataView: View {
             try context.delete(model: Book.self)
             try context.delete(model: MerchantRule.self)
             try context.delete(model: CaptureRecord.self)
+            // 逐条显式删除兜底：确保软删回收站记录与全部关系实例零残留。
+            for item in try context.fetch(FetchDescriptor<Txn>()) { context.delete(item) }
+            for item in try context.fetch(FetchDescriptor<Claim>()) { context.delete(item) }
+            for item in try context.fetch(FetchDescriptor<Statement>()) { context.delete(item) }
+            for item in try context.fetch(FetchDescriptor<Loan>()) { context.delete(item) }
+            for item in try context.fetch(FetchDescriptor<LoanScheduleItem>()) { context.delete(item) }
+            for item in try context.fetch(FetchDescriptor<RecurringRule>()) { context.delete(item) }
+            for item in try context.fetch(FetchDescriptor<Budget>()) { context.delete(item) }
+            for item in try context.fetch(FetchDescriptor<Debt>()) { context.delete(item) }
+            for item in try context.fetch(FetchDescriptor<QuickTemplate>()) { context.delete(item) }
+            for item in try context.fetch(FetchDescriptor<ReconciliationRun>()) { context.delete(item) }
+            for item in try context.fetch(FetchDescriptor<Account>()) { context.delete(item) }
+            for item in try context.fetch(FetchDescriptor<Category>()) { context.delete(item) }
+            for item in try context.fetch(FetchDescriptor<Book>()) { context.delete(item) }
+            for item in try context.fetch(FetchDescriptor<MerchantRule>()) { context.delete(item) }
+            for item in try context.fetch(FetchDescriptor<CaptureRecord>()) { context.delete(item) }
         } catch {
             // 删除本身失败说明容器异常，继续重建没有意义：中止并提示。
             resetError = "清空数据失败：\(error.localizedDescription)"
@@ -131,6 +147,8 @@ struct ResetDataView: View {
         UserDefaults.standard.removeObject(forKey: "onboarding.completed")
         BookScope.setCurrent(nil)
         SeedData.bootstrapIfNeeded(context: context)
+        SeedData.removeDefaultPlaceholderAccounts(context: context)
+        PersistenceGuard.save(context, "初始化数据收尾")
         // 清掉全部贷款/信用卡提醒，避免旧数据（已删除）的提醒残留到通知中心。
         NotificationService.reschedule(context: context)
 

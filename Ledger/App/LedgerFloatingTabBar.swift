@@ -86,36 +86,28 @@ struct LedgerFloatingTabBar: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    /// 正中央「记一笔」动作键：主题实色圆钮 + tabBar 实色外环（纯几何分层，不用阴影/玻璃）+ 小字标签。
+    /// 正中央「记一笔」动作键：主题实色圆钮 + tabBar 实色外环（纯几何分层，不用阴影/玻璃），不印小字标签。
     /// 点开弹记一笔面板，不改变 `selection`（不切 Tab）。
     private var entrySlot: some View {
         Button {
             Haptics.tap()
             onEntry()
         } label: {
-            VStack(spacing: 2) {
-                ZStack {
-                    // 与底栏同色的实色底衬：选中胶囊横穿槽 2 时完全隐入中央槽背后，不露出花角，也不遮槽 1/槽 3 静止胶囊。
-                    RoundedRectangle(cornerRadius: Theme.Radius.tabPill, style: .continuous)
-                        .fill(Theme.tabBarFill)
-                        .frame(width: 60, height: 58)
-                    Circle()
-                        .fill(Theme.tabBarFill)
-                        .frame(width: 54, height: 54)
-                    Circle()
-                        .fill(Theme.accentSolid)
-                        .frame(width: 42, height: 42)
-                    Image(systemName: "plus")
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(.white)
-                }
-                .frame(height: 50)
-                Text("记一笔")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(Theme.accent)
-                    .lineLimit(1)
+            ZStack {
+                // 与底栏同色的实色底衬：选中胶囊横穿槽 2 时完全隐入中央槽背后，不露出花角，也不遮槽 1/槽 3 静止胶囊。
+                RoundedRectangle(cornerRadius: Theme.Radius.tabPill, style: .continuous)
+                    .fill(Theme.tabBarFill)
+                    .frame(width: 60, height: 58)
+                Circle()
+                    .fill(Theme.tabBarFill)
+                    .frame(width: 54, height: 54)
+                Circle()
+                    .fill(Theme.accentSolid)
+                    .frame(width: 42, height: 42)
+                Image(systemName: "plus")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(.white)
             }
-            .offset(y: 4)
             .frame(maxWidth: .infinity)
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())

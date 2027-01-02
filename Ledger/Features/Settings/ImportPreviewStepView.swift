@@ -189,8 +189,8 @@ struct ImportPreviewStepView: View {
     @State private var filter: PreviewFilter = .all
     @State private var didHydrateFromStore = false
 
-    @State private var showCategorySheet = false
-    @State private var categoryTargetIds: [UUID] = []
+    @State private var categorySheetRequest: CategorySheetRequest?
+    @State private var editingItem: ImportPreviewItem?
     @State private var showAccountSheet = false
     @State private var showResultAlert = false
     @State private var showErrorAlert = false
@@ -221,6 +221,14 @@ struct ImportPreviewStepView: View {
         let day: Date
         let items: [ImportPreviewItem]
         var id: Date { day }
+    }
+
+    /// 分类弹窗请求：自带唯一 token，配合 `.sheet(item:)` 每次弹出全新实例，彻底杜绝复用上次勾选状态。
+    private struct CategorySheetRequest: Identifiable {
+        let id = UUID()
+        let targetIds: [UUID]
+        let kind: CategoryKind
+        let categoryId: UUID?
     }
 
     init(
@@ -316,11 +324,22 @@ struct ImportPreviewStepView: View {
     }
 
     private func categoryForItem(_ item: ImportPreviewItem) -> Category? {
-        let pool = displayCategories
+        resolvedStoreCategory(for: item)
+    }
+
+    /// 统一解析该行对应的真实 store 分类：行图标、行标题文字与修改分类弹窗预选共用同一结果，绝不各说各话。
+    private func resolvedStoreCategory(for item: ImportPreviewItem) -> Category? {
+        let pool = activeStoreCategories.isEmpty ? fallbackCategories : activeStoreCategories
         if let cid = item.predictedCategoryId, let hit = pool.first(where: { $0.id == cid }) {
             return hit
         }
-        return pool.first { $0.name == item.predictedCategoryName }
+        let expectedKind = item.row.kind ?? item.suggestedKind
+        return pool.first { $0.name == item.predictedCategoryName && (expectedKind == nil || $0.kind == expectedKind) }
+            ?? pool.first { $0.name == item.predictedCategoryName }
+    }
+
+    private func displayCategoryName(for item: ImportPreviewItem) -> String {
+        categoryForItem(item)?.name ?? item.predictedCategoryName
     }
 
     private var filteredItems: [ImportPreviewItem] {
@@ -392,23 +411,6 @@ struct ImportPreviewStepView: View {
         willImportItems.filter { $0.row.kind == .income && !$0.isTransferLike }.count
     }
 
-    private var estimatedNewAccountCount: Int {
-        let pool = activeBookAccounts
-        var missing = Set<String>()
-        for item in willImportItems {
-            guard let raw = item.row.accountRaw, !raw.isEmpty,
-                  !["福利金", "抵扣", "红包", "优惠", "立减", "积分"].contains(where: { raw.contains($0) }) else { continue }
-            let key = AccountHint.canonicalKey(raw)
-            let exists = pool.contains { acc in
-                AccountHint.canonicalKey(acc.name) == key
-                    || acc.displayName.contains(raw)
-                    || raw.contains(acc.name)
-            }
-            if !exists { missing.insert(key) }
-        }
-        return missing.count
-    }
-
     var body: some View {
         VStack(spacing: 0) {
             LedgerPushHeader("解析预览", mode: .push) {
@@ -439,16 +441,10 @@ struct ImportPreviewStepView: View {
                         transferSwitchCard
                     }
 
-                    HStack(spacing: 6) {
-                        Image(systemName: "info.circle")
-                            .font(.caption)
-                            .foregroundStyle(Theme.accent)
-                        Text("长按可批量编辑；点分类可单个修改")
-                            .font(Theme.Fonts.small)
-                            .foregroundStyle(Theme.accent)
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.horizontal, Theme.Spacing.xs)
+                    Text("点分类改分类 · 点条目编辑明细")
+                        .font(Theme.Fonts.footnote)
+                        .foregroundStyle(Theme.textSecondary)
+                        .padding(.horizontal, Theme.Spacing.xs)
 
                     listHeader
                     billGroupsList
@@ -467,13 +463,23 @@ struct ImportPreviewStepView: View {
                 batchToolbar
             }
         }
-        .sheet(isPresented: $showCategorySheet) {
+        .sheet(item: $categorySheetRequest) { request in
             ImportPreviewCategorySheet(
-                initialKind: initialCategorySheetKind,
-                initialCategoryId: initialCategorySheetCategoryId,
+                initialKind: request.kind,
+                initialCategoryId: request.categoryId,
                 categories: activeStoreCategories.isEmpty ? fallbackCategories : activeStoreCategories
             ) { pickedCategoryId, rememberRule in
-                applyCategoryChange(categoryId: pickedCategoryId, rememberRule: rememberRule)
+                applyCategoryChange(categoryId: pickedCategoryId, rememberRule: rememberRule, targetIds: request.targetIds)
+            }
+            .id(request.id)
+        }
+        .sheet(item: $editingItem) { target in
+            ImportItemEditSheet(
+                item: target,
+                accounts: activeBookAccounts,
+                categories: activeStoreCategories.isEmpty ? fallbackCategories : activeStoreCategories
+            ) { result in
+                applyItemEdit(itemId: target.id, result: result)
             }
         }
         .sheet(isPresented: $showAccountSheet) {
@@ -516,14 +522,9 @@ struct ImportPreviewStepView: View {
                 .font(.system(size: 18, weight: .bold))
                 .foregroundStyle(.primary)
             VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-                Text("本次解析新增支出账单 \(expenseCountToImport) 条，收入账单 \(incomeCountToImport) 条")
+                Text("支出 \(expenseCountToImport) 条 · 收入 \(incomeCountToImport) 条")
                     .font(Theme.Fonts.rowTitleStrong)
                     .foregroundStyle(.primary)
-                if transferLikeCount > 0 && importTransfers {
-                    Text("另有 \(items.filter { $0.isTransferLike && !isEffectivelySkipped($0) }.count) 笔提现/互转记为转账（不计收支）")
-                        .font(Theme.Fonts.small)
-                        .foregroundStyle(Theme.textSecondary)
-                }
 
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: Theme.Spacing.s) {
@@ -548,13 +549,8 @@ struct ImportPreviewStepView: View {
                         }
                     }
                 }
-                if estimatedNewAccountCount > 0 {
-                    Text("将自动识别 \(estimatedNewAccountCount) 个账户")
-                        .font(Theme.Fonts.small)
-                        .foregroundStyle(Theme.textSecondary)
-                }
-                if skippedNeutralCount > 0 {
-                    Text("另有 \(skippedNeutralCount) 条不计收支项默认未计入")
+                if skippedNeutralCount > 0 || (transferLikeCount > 0 && !importTransfers) {
+                    Text("\(skippedNeutralCount + (importTransfers ? 0 : transferLikeCount)) 条不计收支项未计入")
                         .font(Theme.Fonts.small)
                         .foregroundStyle(Theme.textTertiary)
                 }
@@ -575,10 +571,12 @@ struct ImportPreviewStepView: View {
     }
 
     private var transferSwitchCard: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-            Text("提现 / 互转（\(transferLikeCount) 笔）")
+        HStack(spacing: Theme.Spacing.m) {
+            Text("提现/互转 \(transferLikeCount) 笔")
                 .font(Theme.Fonts.rowTitleStrong)
                 .foregroundStyle(.primary)
+                .lineLimit(1)
+            Spacer(minLength: 0)
             LedgerSegmentedControl(
                 options: [
                     LedgerSegmentedOption(value: true, title: "记为转账"),
@@ -586,12 +584,12 @@ struct ImportPreviewStepView: View {
                 ],
                 selection: $importTransfers
             )
-            Text(importTransfers ? "按双边账户转账入账，不计入日常收支" : "本次跳过全部提现/互转行，不写库")
-                .font(Theme.Fonts.small)
-                .foregroundStyle(Theme.textSecondary)
+            .fixedSize(horizontal: true, vertical: false)
         }
-        .padding(Theme.Spacing.l)
-        .cardStyle()
+        .padding(.horizontal, Theme.Spacing.m)
+        .padding(.vertical, Theme.Spacing.s)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardStyle(padding: 0)
     }
 
     private var listHeader: some View {
@@ -650,7 +648,7 @@ struct ImportPreviewStepView: View {
                     .cardStyle()
             }
             if filter == .softDuplicate {
-                Text("已把配对的双方放在一起对照：「已在账本」或「配对首笔」是之前已有的记录，紧随其后的「疑似重复」是本次新解析的行。确认重复点右侧减号跳过；若是两笔真实消费就都保留。")
+                Text("「已在账本 / 配对首笔」为已有记录；「疑似重复」为本次新行，确认重复点减号跳过。")
                     .font(Theme.Fonts.small)
                     .foregroundStyle(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -819,12 +817,11 @@ struct ImportPreviewStepView: View {
                     if isSelecting {
                         toggleSelection(item)
                     } else if !item.isHardDuplicate {
-                        categoryTargetIds = [item.id]
-                        showCategorySheet = true
+                        categorySheetRequest = makeCategorySheetRequest(for: [item.id])
                     }
                 } label: {
                     HStack(spacing: 4) {
-                        Text(item.isTransferLike && importTransfers ? "互转 · \(item.predictedCategoryName)" : item.predictedCategoryName)
+                        Text(item.isTransferLike && importTransfers ? "互转 · \(displayCategoryName(for: item))" : displayCategoryName(for: item))
                             .font(Theme.Fonts.rowTitleStrong)
                             .foregroundStyle(isEffectivelySkipped(item) ? Theme.textSecondary : .primary)
                             .lineLimit(1)
@@ -900,7 +897,11 @@ struct ImportPreviewStepView: View {
         .contentShape(Rectangle())
         .opacity(isEffectivelySkipped(item) ? 0.55 : 1)
         .onTapGesture {
-            if isSelecting { toggleSelection(item) }
+            if isSelecting {
+                toggleSelection(item)
+            } else if !item.isHardDuplicate {
+                editingItem = item
+            }
         }
         .onLongPressGesture(minimumDuration: 0.35) {
             enterSelection(with: item.id)
@@ -964,8 +965,7 @@ struct ImportPreviewStepView: View {
             HStack(spacing: Theme.Spacing.s) {
                 batchActionButton("改分类", systemImage: "tag") {
                     guard !selectedIds.isEmpty else { return }
-                    categoryTargetIds = Array(selectedIds)
-                    showCategorySheet = true
+                    categorySheetRequest = makeCategorySheetRequest(for: Array(selectedIds))
                 }
                 batchActionButton("改账户", systemImage: "creditcard") {
                     guard !selectedIds.isEmpty else { return }
@@ -1065,28 +1065,32 @@ struct ImportPreviewStepView: View {
         exitSelection()
     }
 
-    private var initialCategorySheetKind: CategoryKind {
-        if let firstId = categoryTargetIds.first,
-           let item = items.first(where: { $0.id == firstId }) {
-            return item.row.kind ?? (item.suggestedKind ?? .expense)
+    /// 在点击的当下直接算好目标 ids、收支方向与预选分类（预选严格取 store 分类 id，与行上展示的分类一致）。
+    private func makeCategorySheetRequest(for ids: [UUID]) -> CategorySheetRequest {
+        let targetSet = Set(ids)
+        let targets = items.filter { targetSet.contains($0.id) && !$0.isHardDuplicate }
+        guard !targets.isEmpty else {
+            return CategorySheetRequest(targetIds: ids, kind: .expense, categoryId: nil)
         }
-        return .expense
+        let nonTransferTargets = targets.filter { !$0.isTransferLike }
+        let seedItem = nonTransferTargets.first ?? targets[0]
+        let seedCat = resolvedStoreCategory(for: seedItem)
+        let kind = seedCat?.kind ?? seedItem.row.kind ?? seedItem.suggestedKind ?? .expense
+        var initialId: UUID? = nil
+        if !nonTransferTargets.isEmpty {
+            let resolvedIds = nonTransferTargets.compactMap { resolvedStoreCategory(for: $0)?.id }
+            if resolvedIds.count == nonTransferTargets.count, let firstId = resolvedIds.first,
+               resolvedIds.allSatisfy({ $0 == firstId }) {
+                initialId = firstId
+            }
+        }
+        return CategorySheetRequest(targetIds: targets.map(\.id), kind: kind, categoryId: initialId)
     }
 
-    /// 单个修改或批量多选且所选行预测分类一致时，预选该分类而不是列表第一项，避免用户直接点保存误改分类。
-    private var initialCategorySheetCategoryId: UUID? {
-        guard !categoryTargetIds.isEmpty else { return nil }
-        let targetSet = Set(categoryTargetIds)
-        let targets = items.filter { targetSet.contains($0.id) && !$0.isTransferLike }
-        guard !targets.isEmpty, targets.count == categoryTargetIds.count else { return nil }
-        guard let first = targets.first?.predictedCategoryId else { return nil }
-        return targets.allSatisfy { $0.predictedCategoryId == first } ? first : nil
-    }
-
-    private func applyCategoryChange(categoryId: UUID, rememberRule: Bool) {
+    private func applyCategoryChange(categoryId: UUID, rememberRule: Bool, targetIds: [UUID]) {
         let pool = activeStoreCategories.isEmpty ? fallbackCategories : activeStoreCategories
         guard let category = pool.first(where: { $0.id == categoryId }) else { return }
-        let targetSet = Set(categoryTargetIds)
+        let targetSet = Set(targetIds)
         for idx in items.indices where targetSet.contains(items[idx].id) {
             items[idx].predictedCategoryId = category.id
             items[idx].predictedCategoryName = category.name
@@ -1118,9 +1122,52 @@ struct ImportPreviewStepView: View {
         if rememberRule {
             rememberRulesForTargets(category: category, targetSet: targetSet)
         }
-        showCategorySheet = false
         if isSelecting { exitSelection() }
-        categoryTargetIds = []
+    }
+
+    /// 条目明细编辑保存：同步金额、收支方向、分类、账户、时间、备注与跳过状态；改方向后自动脱离互转口径。
+    private func applyItemEdit(itemId: UUID, result: ImportItemEditResult) {
+        guard let idx = items.firstIndex(where: { $0.id == itemId }) else { return }
+        let old = items[idx].row
+        let nextIsTransfer = result.isTransfer
+        let nextCategoryId = nextIsTransfer ? nil : result.categoryId
+        let resolvedCat: Category? = nextCategoryId.flatMap { cid in
+            (activeStoreCategories.isEmpty ? fallbackCategories : activeStoreCategories).first { $0.id == cid }
+        }
+        let trimmedNote = result.note.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        items[idx].row = ImportService.ExternalBillRow(
+            occurredAt: result.occurredAt,
+            externalId: old.externalId,
+            amountMinor: Money.absMinor(result.amountMinor),
+            kind: nextIsTransfer ? nil : result.kind,
+            categoryHint: resolvedCat?.name ?? old.categoryHint,
+            payee: old.payee,
+            note: trimmedNote.isEmpty ? nil : trimmedNote,
+            accountRaw: old.accountRaw,
+            isBankTransfer: nextIsTransfer ? old.isBankTransfer : false,
+            bankTransferIncoming: nextIsTransfer ? old.bankTransferIncoming : false,
+            isTransferLike: nextIsTransfer,
+            transferCounterpartyHint: nextIsTransfer ? old.transferCounterpartyHint : nil,
+            categoryIdOverride: nextCategoryId,
+            accountIdOverride: result.accountId,
+            isReimbursable: old.isReimbursable,
+            sourceCategoryDetail: old.sourceCategoryDetail
+        )
+        items[idx].isTransferLike = nextIsTransfer
+        items[idx].suggestedKind = nextIsTransfer ? nil : result.kind
+        items[idx].accountIdOverride = result.accountId
+        if !nextIsTransfer, let cat = resolvedCat {
+            items[idx].predictedCategoryId = cat.id
+            items[idx].predictedCategoryName = cat.name
+            items[idx].isFallbackOther = cat.name == "其他" || cat.name == "其他收入"
+            items[idx].didEditCategory = true
+        } else if nextIsTransfer {
+            items[idx].predictedCategoryName = "互转"
+        }
+        if !items[idx].isHardDuplicate {
+            items[idx].isSkipped = result.isSkipped
+        }
     }
 
     private func rememberRulesForTargets(category: Category, targetSet: Set<UUID>) {
@@ -1286,7 +1333,8 @@ struct ImportPreviewStepView: View {
                 let batch = ImportBatch(
                     sourceName: inputSourceName.isEmpty ? "账单导入" : inputSourceName,
                     txnIds: insertedTxns.map(\.id),
-                    snapshots: insertedTxns.map { ImportBatch.TxnSnapshot(txn: $0) }
+                    snapshots: insertedTxns.map { ImportBatch.TxnSnapshot(txn: $0) },
+                    calibrationAbsorptions: summary.calibrationAbsorptions.isEmpty ? nil : summary.calibrationAbsorptions
                 )
                 ImportBatchStore.record(batch)
                 lastRecordedBatch = batch
@@ -1323,6 +1371,9 @@ struct ImportPreviewStepView: View {
 
             var message = summary.description
             message += "\n其中支出 \(expenseCount) 笔 \(Money.format(expenseMinor))，收入 \(incomeCount) 笔 \(Money.format(incomeMinor))。"
+            if !summary.calibrationAbsorptions.isEmpty {
+                message += "\n早于校准时间的补录已并入校准差额，当前余额保持校准值。"
+            }
             resultText = message
             onImportCompleted?(insertedTxns.count)
             Haptics.success()
@@ -1365,14 +1416,24 @@ private struct ImportPreviewCategorySheet: View {
     @State private var pickedCategoryId: UUID?
     @State private var selectedKind: CategoryKind
     @State private var rememberRule = false
-    @State private var didInitPick = false
 
     init(initialKind: CategoryKind, initialCategoryId: UUID? = nil, categories: [Category], onConfirm: @escaping (UUID, Bool) -> Void) {
         self.initialKind = initialKind
         self.initialCategoryId = initialCategoryId
         self.categories = categories
         self.onConfirm = onConfirm
-        _selectedKind = State(initialValue: initialKind)
+        let activeCats = categories.filter { $0.deletedAt == nil && !$0.isArchived }
+        let initialCat: Category? = {
+            guard let cid = initialCategoryId else { return nil }
+            return activeCats.first { $0.id == cid }
+        }()
+        let effectiveKind = initialCat?.kind ?? initialKind
+        let effectivePick: UUID? = {
+            if let cat = initialCat, cat.kind == effectiveKind { return cat.id }
+            return nil
+        }()
+        _selectedKind = State(initialValue: effectiveKind)
+        _pickedCategoryId = State(initialValue: effectivePick)
     }
 
     private var pool: [Category] {
@@ -1396,43 +1457,51 @@ private struct ImportPreviewCategorySheet: View {
                     )
                     .padding(.horizontal, Theme.Spacing.l)
 
-                    ScrollView {
-                        VStack(spacing: 0) {
-                            ForEach(Array(pool.enumerated()), id: \.element.id) { index, category in
-                                Button {
-                                    pickedCategoryId = category.id
-                                } label: {
-                                    HStack(spacing: Theme.Spacing.m) {
-                                        CategoryIconView(category: category, size: 34)
-                                        Text(category.name)
-                                            .font(Theme.Fonts.rowTitle)
-                                            .foregroundStyle(.primary)
-                                        Spacer(minLength: 0)
-                                        if pickedCategoryId == category.id {
-                                            Image(systemName: "checkmark.circle.fill")
-                                                .foregroundStyle(Theme.accent)
+                    ScrollViewReader { proxy in
+                        ScrollView {
+                            VStack(spacing: 0) {
+                                ForEach(Array(pool.enumerated()), id: \.element.id) { index, category in
+                                    Button {
+                                        pickedCategoryId = category.id
+                                    } label: {
+                                        HStack(spacing: Theme.Spacing.m) {
+                                            CategoryIconView(category: category, size: 34)
+                                            Text(category.name)
+                                                .font(Theme.Fonts.rowTitle)
+                                                .foregroundStyle(.primary)
+                                            Spacer(minLength: 0)
+                                            if pickedCategoryId == category.id {
+                                                Image(systemName: "checkmark.circle.fill")
+                                                    .foregroundStyle(Theme.accent)
+                                            }
                                         }
+                                        .padding(.horizontal, Theme.Spacing.l)
+                                        .frame(minHeight: 50)
+                                        .contentShape(Rectangle())
                                     }
-                                    .padding(.horizontal, Theme.Spacing.l)
-                                    .frame(minHeight: 50)
-                                    .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                                if index < pool.count - 1 {
-                                    LedgerHairline(leading: 60)
+                                    .buttonStyle(.plain)
+                                    .id(category.id)
+                                    if index < pool.count - 1 {
+                                        LedgerHairline(leading: 60)
+                                    }
                                 }
                             }
+                            .cardStyle(padding: 0)
+                            .padding(.horizontal, Theme.Spacing.l)
                         }
-                        .cardStyle(padding: 0)
-                        .padding(.horizontal, Theme.Spacing.l)
+                        .onAppear {
+                            if let id = pickedCategoryId {
+                                proxy.scrollTo(id, anchor: .center)
+                            }
+                        }
                     }
 
                     VStack(spacing: Theme.Spacing.s) {
-                        Toggle("同时为商户记住规则（立即生效）", isOn: $rememberRule)
+                        Toggle("记住商户分类规则", isOn: $rememberRule)
                             .font(Theme.Fonts.footnote)
                             .tint(Theme.accent)
                         Button("保存修改") {
-                            guard let id = pickedCategoryId ?? pool.first?.id else { return }
+                            guard let id = pickedCategoryId else { return }
                             onConfirm(id, rememberRule)
                             dismiss()
                         }
@@ -1441,7 +1510,7 @@ private struct ImportPreviewCategorySheet: View {
                         .frame(maxWidth: .infinity)
                         .frame(height: 48)
                         .background(Theme.accentSolid, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
-                        .disabled(pickedCategoryId == nil && pool.isEmpty)
+                        .disabled(pickedCategoryId == nil)
                     }
                     .padding(.horizontal, Theme.Spacing.l)
                     .padding(.bottom, Theme.Spacing.m)
@@ -1449,23 +1518,9 @@ private struct ImportPreviewCategorySheet: View {
             }
             .background(Theme.pageBackground)
             .toolbar(.hidden, for: .navigationBar)
-            .onAppear {
-                if !didInitPick {
-                    didInitPick = true
-                    if let initialId = initialCategoryId,
-                       let cat = categories.first(where: { $0.id == initialId && $0.deletedAt == nil && !$0.isArchived }) {
-                        selectedKind = cat.kind
-                        pickedCategoryId = cat.id
-                    } else {
-                        pickedCategoryId = pool.first?.id
-                    }
-                }
-            }
             .onChange(of: selectedKind) { _, _ in
                 if let id = pickedCategoryId, !pool.contains(where: { $0.id == id }) {
-                    pickedCategoryId = pool.first?.id
-                } else if pickedCategoryId == nil {
-                    pickedCategoryId = pool.first?.id
+                    pickedCategoryId = nil
                 }
             }
         }

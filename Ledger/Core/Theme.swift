@@ -4,37 +4,37 @@ import Combine
 
 /// 2.0 多配色皮肤（换 token 与数字气质，不换布局骨架；用户拍板首版 4 套）。
 enum ThemeSkin: String, CaseIterable, Identifiable, Hashable {
+    case warmLatte
     case pinePaper
     case silverSky
-    case warmLatte
     case lilacMist
 
     var id: String { rawValue }
 
     var displayName: String {
         switch self {
-        case .pinePaper: return "松墨绿 · 清透浅纸"
+        case .warmLatte: return "暖陶咖 · 奶油暖纸"
+        case .pinePaper: return "松墨绿 · 清玉浅纸"
         case .silverSky: return "天空蓝 · 冷银细线"
-        case .warmLatte: return "暖咖 · 奶油纸"
-        case .lilacMist: return "暮山紫 · 柔紫藤纸"
+        case .lilacMist: return "暮山紫 · 柔烟紫纸"
         }
     }
 
     var subtitle: String {
         switch self {
-        case .pinePaper: return "浅青纸底配松墨绿，干净清透"
-        case .silverSky: return "冷银细线与天空蓝，理性克制"
-        case .warmLatte: return "奶油暖纸配摩卡棕，柔和耐读"
-        case .lilacMist: return "柔紫藤花纸底，和天蓝一眼分清"
+        case .warmLatte: return "奶油暖纸配陶土焦糖，温润高级"
+        case .pinePaper: return "清玉白底配松墨绿，清冷通透"
+        case .silverSky: return "冷银细线配钴蓝，理性清澈"
+        case .lilacMist: return "暖烟暮紫纸底，柔和耐看"
         }
     }
 
     var defaultAccentHex: String {
         switch self {
-        case .pinePaper: return "2F4A40"
+        case .warmLatte: return "8A4F2C"
+        case .pinePaper: return "2C5142"
         case .silverSky: return "1478D4"
-        case .warmLatte: return "7A5C3E"
-        case .lilacMist: return "6D4C9C"
+        case .lilacMist: return "864478"
         }
     }
 
@@ -55,7 +55,7 @@ enum ThemeSkin: String, CaseIterable, Identifiable, Hashable {
     /// 兼容旧版本地存储：历史 `slateMist` 统一映射到 `lilacMist`，未知或空值回落默认皮肤。
     static func resolved(rawValue: String?) -> ThemeSkin {
         if rawValue == "slateMist" { return .lilacMist }
-        return ThemeSkin(rawValue: rawValue ?? "") ?? .pinePaper
+        return ThemeSkin(rawValue: rawValue ?? "") ?? Theme.defaultSkin
     }
 
     struct Palette {
@@ -74,27 +74,27 @@ enum ThemeSkin: String, CaseIterable, Identifiable, Hashable {
 
     var lightPalette: Palette {
         switch self {
-        case .pinePaper:
-            return Palette(page: 0xF3F5F4, card: 0xFFFFFF, subtle: 0xE5EBE7, tab: 0xFAFBFA, hero: 0xE9F0EB, hairline: 0xDCE4DE, borderStrong: 0xC4CFC8, control: 0xFFFFFF, textSecondary: 0x4F5B54, textTertiary: 0x56625B, heroBorder: 0xBCC9C0)
-        case .silverSky:
-            return Palette(page: 0xF1F5FA, card: 0xFFFFFF, subtle: 0xE1EBF7, tab: 0xFAFBFD, hero: 0xE4F0FD, hairline: 0xD8E3F0, borderStrong: 0xC2D0E2, control: 0xFFFFFF, textSecondary: 0x50555E, textTertiary: 0x585D66, heroBorder: 0xBCCBDD)
         case .warmLatte:
-            return Palette(page: 0xF5F1EA, card: 0xFFFDF9, subtle: 0xE8DFD2, tab: 0xFBF8F2, hero: 0xEFE5D6, hairline: 0xE2D8CA, borderStrong: 0xCBBFAE, control: 0xFFFDF9, textSecondary: 0x5B5145, textTertiary: 0x62574B, heroBorder: 0xCFC0AC)
+            return Palette(page: 0xF6EFE6, card: 0xFFFCF7, subtle: 0xEBE0D1, tab: 0xFCF8F2, hero: 0xF2E5D2, hairline: 0xE4D7C5, borderStrong: 0xCEBDA6, control: 0xFFFCF7, textSecondary: 0x59493A, textTertiary: 0x685847, heroBorder: 0xD8C5AC)
+        case .pinePaper:
+            return Palette(page: 0xF1F6F3, card: 0xFFFFFF, subtle: 0xE1ECE6, tab: 0xF9FCFA, hero: 0xE6F1EB, hairline: 0xD8E6DD, borderStrong: 0xB8D0C1, control: 0xFFFFFF, textSecondary: 0x46584D, textTertiary: 0x55665C, heroBorder: 0xB4CEC0)
+        case .silverSky:
+            return Palette(page: 0xEFF4FA, card: 0xFFFFFF, subtle: 0xDFEAF7, tab: 0xF8FAFD, hero: 0xE3EFFD, hairline: 0xD5E2F0, borderStrong: 0xBACCE2, control: 0xFFFFFF, textSecondary: 0x485262, textTertiary: 0x576170, heroBorder: 0xB7CBE3)
         case .lilacMist:
-            return Palette(page: 0xF6F3FA, card: 0xFFFFFF, subtle: 0xEAE3F5, tab: 0xFBF9FD, hero: 0xEFE8FA, hairline: 0xE2DAF0, borderStrong: 0xC8BCE0, control: 0xFFFFFF, textSecondary: 0x554D63, textTertiary: 0x5F576D, heroBorder: 0xC6B8DE)
+            return Palette(page: 0xF7F3F8, card: 0xFFFFFF, subtle: 0xEFE4F0, tab: 0xFCFAFD, hero: 0xF4E9F5, hairline: 0xE9DCEB, borderStrong: 0xCFB8D2, control: 0xFFFFFF, textSecondary: 0x54425A, textTertiary: 0x625066, heroBorder: 0xCBB0D0)
         }
     }
 
     var darkPalette: Palette {
         switch self {
-        case .pinePaper:
-            return Palette(page: 0x131715, card: 0x1C221F, subtle: 0x28302C, tab: 0x181D1B, hero: 0x232C27, hairline: 0x2E3833, borderStrong: 0x414E47, control: 0x1C221F, textSecondary: 0xB6C0BA, textTertiary: 0xA6B1AA, heroBorder: 0x4D5E54)
-        case .silverSky:
-            return Palette(page: 0x121418, card: 0x1B1E24, subtle: 0x282C35, tab: 0x171A1F, hero: 0x232933, hairline: 0x2D323C, borderStrong: 0x414856, control: 0x1B1E24, textSecondary: 0xBBC0CA, textTertiary: 0xABB1BC, heroBorder: 0x4A5A70)
         case .warmLatte:
-            return Palette(page: 0x161310, card: 0x201C17, subtle: 0x2E2821, tab: 0x1B1814, hero: 0x2A231B, hairline: 0x352E26, borderStrong: 0x4B4135, control: 0x201C17, textSecondary: 0xC4B9AA, textTertiary: 0xB4A999, heroBorder: 0x5C4F40)
+            return Palette(page: 0x17130F, card: 0x221C16, subtle: 0x312820, tab: 0x1D1813, hero: 0x2C231A, hairline: 0x3A3026, borderStrong: 0x544638, control: 0x221C16, textSecondary: 0xD0C2B0, textTertiary: 0xBFB09C, heroBorder: 0x63523F)
+        case .pinePaper:
+            return Palette(page: 0x111714, card: 0x19211D, subtle: 0x26312B, tab: 0x151B18, hero: 0x202C25, hairline: 0x2C3932, borderStrong: 0x3E5247, control: 0x19211D, textSecondary: 0xB7C5BC, textTertiary: 0xA8B7AE, heroBorder: 0x495F52)
+        case .silverSky:
+            return Palette(page: 0x0F131A, card: 0x171D27, subtle: 0x242D3B, tab: 0x131822, hero: 0x1F2B3D, hairline: 0x2B3647, borderStrong: 0x3E4F66, control: 0x171D27, textSecondary: 0xBEC8D6, textTertiary: 0xAFBACB, heroBorder: 0x46638A)
         case .lilacMist:
-            return Palette(page: 0x15121D, card: 0x1F1A2B, subtle: 0x2C253D, tab: 0x191524, hero: 0x282138, hairline: 0x342C48, borderStrong: 0x52456E, control: 0x1F1A2B, textSecondary: 0xC6BED6, textTertiary: 0xB7AEC9, heroBorder: 0x5B4C7A)
+            return Palette(page: 0x161118, card: 0x211925, subtle: 0x312535, tab: 0x1B141E, hero: 0x2C202F, hairline: 0x3D2E43, borderStrong: 0x5C4565, control: 0x211925, textSecondary: 0xD3C4D8, textTertiary: 0xC2B0C9, heroBorder: 0x684E73)
         }
     }
 
@@ -110,8 +110,8 @@ enum Theme {
     /// 强调色与皮肤存储键（UserDefaults / AppStorage 共用）
     static let accentHexKey = "ui.accentHex"
     static let skinIDKey = "ui.skinID"
-    static let defaultAccentHex = "2F4A40"
-    static let defaultSkin: ThemeSkin = .pinePaper
+    static let defaultAccentHex = "8A4F2C"
+    static let defaultSkin: ThemeSkin = .warmLatte
 
     static var skin: ThemeSkin {
         ThemeSkin.resolved(rawValue: UserDefaults.standard.string(forKey: skinIDKey))
@@ -856,6 +856,17 @@ final class LedgerTabBarState: ObservableObject {
         }
     }
 
+    /// 页面离开时的同步即时移除（不经过 asyncAfter 下一 RunLoop 延迟），供 Hider 的 onDisappear 使用；
+    /// 保留原 `leave` 的调度语义不变以兼容既有状态机单测。栈内还有其它二级页 token 时不提前恢复。
+    func leaveNow(_ tab: LedgerTab, token: UUID) {
+        tokens[tab]?.remove(token)
+        guard (tokens[tab]?.isEmpty ?? true) else { return }
+        pendingShow[tab] = nil
+        if hiddenTabs.contains(tab) {
+            hiddenTabs.remove(tab)
+        }
+    }
+
     /// 当前是否有任意 push 详情页打开（供根层禁切页手势判断）。
     var hasAnyDetailOpen: Bool { !hiddenTabs.isEmpty }
 
@@ -910,7 +921,7 @@ private struct LedgerTabBarHider: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onAppear { state?.enter(owner, token: token) }
-            .onDisappear { state?.leave(owner, token: token) }
+            .onDisappear { state?.leaveNow(owner, token: token) }
     }
 }
 

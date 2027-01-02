@@ -85,24 +85,17 @@ struct VoiceCaptureSheet: View {
             .padding(.top, Theme.Spacing.l)
 
             VStack(alignment: .leading, spacing: 6) {
-                Text("说一句，就记好了")
+                Text("语音记账")
                     .font(Theme.Fonts.pageTitle)
-                Text("比如「午饭 32 块」「昨天打车 26 用招行」「工资到账 15000」。说完停一秒自动结束。")
+                Text("停顿一秒自动结束")
                     .font(Theme.Fonts.footnote)
                     .foregroundStyle(Theme.textSecondary)
-                    .lineSpacing(3)
-            }
-
-            VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-                exampleRow("午饭 32 块")
-                exampleRow("上周三 打车 26 用招行")
-                exampleRow("昨天超市 128 块 5 毛")
             }
 
             HStack(spacing: 8) {
                 Image(systemName: "lock.shield")
                     .foregroundStyle(Theme.accent)
-                Text("只用设备端语音识别，录音不保存、不上传、不联网。")
+                Text("本机离线识别 · 录音不保存")
                     .font(Theme.Fonts.small)
                     .foregroundStyle(Theme.textSecondary)
             }

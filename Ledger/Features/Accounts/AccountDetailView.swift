@@ -91,8 +91,8 @@ struct AccountDetailView: View {
                         Text("余额校准")
                     } footer: {
                         Text(account.type.isLiability
-                             ? "填写银行 App 显示的全部欠款，不是仅本期账单；溢缴款可填负数。系统会生成不计收支的余额调整。"
-                             : "输入银行 App 里看到的实际余额，系统会生成一条「余额调整」把账面拉平，且不计入收支统计。")
+                             ? "填写全部欠款（溢缴填负数），差额记为不计收支的校准。"
+                             : "输入实际余额，差额记为不计收支的校准。")
                     }
                 } else {
                     Section {
@@ -119,15 +119,15 @@ struct AccountDetailView: View {
                                     Text(txn.note?.isEmpty == false ? (txn.note ?? "") : (categories.first { $0.id == txn.categoryId }?.name ?? txn.type.displayName))
                                         .font(.subheadline)
                                         .lineLimit(1)
-                                    Text(DateFormatter.ledgerShort.string(from: txn.occurredAt))
+                                    Text(subtitleText(for: txn))
                                         .font(.caption2)
                                         .foregroundStyle(Theme.textSecondary)
                                 }
                                 Spacer()
-                                Text(Money.format(Money.absMinor(txn.amountMinor)))
+                                Text(amountText(for: txn))
                                     .font(Theme.Fonts.amountM)
                                     .monospacedDigit()
-                                    .foregroundStyle(txn.type == .income ? Theme.income : .primary)
+                                    .foregroundStyle(amountColor(for: txn))
                             }
                         }
                     }
@@ -296,6 +296,47 @@ struct AccountDetailView: View {
     private func signedDelta(_ delta: Int64) -> String {
         let prefix = delta >= 0 ? "+" : "-"
         return prefix + Money.format(Money.absMinor(delta))
+    }
+
+    private func subtitleText(for txn: Txn) -> String {
+        let dateStr = DateFormatter.ledgerShort.string(from: txn.occurredAt)
+        switch txn.type {
+        case .transfer:
+            return txn.counterAccountId == account.id ? "\(dateStr) · 转入" : "\(dateStr) · 转出"
+        case .adjustment:
+            return "\(dateStr) · 校准差额 · 不计收支"
+        default:
+            return dateStr
+        }
+    }
+
+    private func amountText(for txn: Txn) -> String {
+        switch txn.type {
+        case .income:
+            return Money.format(Money.absMinor(txn.amountMinor), showSign: true)
+        case .expense:
+            return Money.format(-Money.absMinor(txn.amountMinor), showSign: true)
+        case .transfer:
+            let mag = Money.absMinor(txn.amountMinor)
+            return txn.counterAccountId == account.id ? Money.format(mag, showSign: true) : Money.format(-mag, showSign: true)
+        case .adjustment:
+            return Money.format(txn.amountMinor, showSign: true)
+        case .loanPayment:
+            return Money.format(Money.absMinor(txn.amountMinor))
+        }
+    }
+
+    private func amountColor(for txn: Txn) -> Color {
+        switch txn.type {
+        case .income:
+            return Theme.income
+        case .transfer:
+            return txn.counterAccountId == account.id ? Theme.income : Color.primary
+        case .adjustment:
+            return Theme.textTertiary
+        case .expense, .loanPayment:
+            return Color.primary
+        }
     }
 
     private func reconcile() {

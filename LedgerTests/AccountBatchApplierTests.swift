@@ -341,7 +341,7 @@ final class AccountBatchApplierTests: XCTestCase {
 
         let someId = UUID()
         let matchedSetupEntry = BatchDraftEntry(setupDraft: assetSetup, matchedAccountId: someId)
-        XCTAssertEqual(matchedSetupEntry.action, .skip)
+        XCTAssertEqual(matchedSetupEntry.action, .calibrateExisting(someId), "拍板：同名同卡已有账户默认更新校准")
 
         let cal = AccountCalibrationDraft(
             setup: debtSetup,
@@ -864,17 +864,17 @@ final class AccountBatchApplierTests: XCTestCase {
         let wxEntry = try XCTUnwrap(setupEntries.first { $0.setup.bankId == "wechat" })
         let cmbEntry = try XCTUnwrap(setupEntries.first { $0.setup.bankId == "cmb" })
         XCTAssertEqual(wxEntry.matchedAccountId, wx.id)
-        XCTAssertEqual(wxEntry.action, .skip, "建账模式匹配到已有账户默认跳过，绝不覆盖已有期初")
+        XCTAssertEqual(wxEntry.action, .calibrateExisting(wx.id), "建账模式匹配到同名同卡已有账户默认更新校准，不覆盖期初")
         XCTAssertEqual(cmbEntry.action, .createNew)
         XCTAssertEqual(cmbEntry.targetSignedBalanceMinor, 320_000)
 
         let setupOutcome = AccountBatchApplier.apply(entries: setupEntries, bookId: book.id, context: context, refreshNotifications: false)
         XCTAssertTrue(setupOutcome.saved)
         XCTAssertEqual(setupOutcome.createdCount, 1)
-        XCTAssertEqual(setupOutcome.adjustedCount, 0)
-        XCTAssertEqual(setupOutcome.skippedCount, 1)
+        XCTAssertEqual(setupOutcome.adjustedCount, 1)
+        XCTAssertEqual(setupOutcome.skippedCount, 0)
         XCTAssertEqual(wx.openingBalanceMinor, 10_000)
-        XCTAssertEqual(wx.cachedBalanceMinor, 10_000)
+        XCTAssertEqual(wx.cachedBalanceMinor, 85_000)
 
         let calEntries = AccountBatchApplier.parseEntries(
             text: "微信零钱余额一千；建行信用卡尾号0000额度五万",

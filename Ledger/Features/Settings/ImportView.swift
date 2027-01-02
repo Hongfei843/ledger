@@ -285,6 +285,7 @@ struct ImportView: View {
                 parseNotice: previewParseNotice,
                 onImportCompleted: { _ in handleImportCompleted() }
             )
+            .hidesLedgerTabBarOnPush()
         }
     }
 
@@ -298,6 +299,7 @@ struct ImportView: View {
                 .padding(.horizontal, Theme.Spacing.xs)
             HStack(spacing: Theme.Spacing.m) {
                 topCapsuleButton(title: "导入记录", icon: "clock.arrow.circlepath") {
+                    batches = ImportBatchStore.load()
                     refreshInbox()
                     showRecordsSheet = true
                 }
@@ -650,6 +652,7 @@ struct ImportView: View {
             refreshInbox()
         }
         lastReceipt = ImportReceipt.load()
+        batches = ImportBatchStore.load()
     }
 
     // MARK: - 按显式来源解析（绝不盲猜塞给 CookieCSVImporter）

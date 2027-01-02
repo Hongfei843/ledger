@@ -193,7 +193,7 @@ final class M3RealDeviceFeedbackTests: XCTestCase {
         XCTAssertTrue(home.contains(".safeAreaPadding(.bottom"), "底部须额外留白防内容被底栏遮挡")
 
         let cellSrc = readProjectSource("Ledger/Features/Entry/EntryLBSections.swift")
-        XCTAssertTrue(cellSrc.contains("CategoryIconView(category: category, size: 30)"), "分类格紧凑化让 6 行 30 个一屏全露")
+        XCTAssertTrue(cellSrc.contains("CategoryIconView(category: category, size: 36)"), "用户 2.2.1 拍板：分类图标放大至 36pt、约 5.4 行可滑、选中仅单层框")
         let entrySrc = readProjectSource("Ledger/Features/Entry/EntrySheet.swift")
         XCTAssertTrue(entrySrc.contains("private var inlineInfoRow: some View"), "时间/备注/商家/报销必须在一行 inlineInfoRow")
     }

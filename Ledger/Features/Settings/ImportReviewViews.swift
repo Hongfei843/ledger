@@ -223,6 +223,7 @@ struct ImportBatchHistoryRow: View {
 /// 导入记录 sheet：批次撤销 + 轻账文件夹读取 + 剪贴板粘贴。
 struct ImportRecordsSheetView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var modelContext
     let batches: [ImportBatch]
     @Binding var batchMessages: [UUID: String]
     let isWorking: Bool
@@ -233,6 +234,12 @@ struct ImportRecordsSheetView: View {
     let onPasteClipboard: () -> Void
 
     @State private var pendingUndoBatch: ImportBatch?
+    @State private var liveBatches: [ImportBatch]?
+    @State private var importedLedgerSummary: (count: Int, totalMinor: Int64)?
+
+    private var shownBatches: [ImportBatch] {
+        liveBatches ?? batches
+    }
 
     var body: some View {
         NavigationStack {
@@ -245,19 +252,27 @@ struct ImportRecordsSheetView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: Theme.Spacing.xl) {
                         VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-                            Text("导入批次（30 天内可整批撤销）")
+                            Text("导入批次（30 天内可撤销）")
                                 .font(Theme.Fonts.small)
                                 .foregroundStyle(Theme.textSecondary)
-                            if batches.isEmpty {
-                                Text("还没有导入批次记录")
-                                    .font(Theme.Fonts.footnote)
-                                    .foregroundStyle(Theme.textTertiary)
-                                    .padding(Theme.Spacing.l)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+                            if shownBatches.isEmpty {
+                                VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+                                    Text("还没有可撤销的导入批次")
+                                        .font(Theme.Fonts.footnote)
+                                        .foregroundStyle(Theme.textSecondary)
+                                    if let summary = importedLedgerSummary, summary.count > 0 {
+                                        Text("账本内已有 \(summary.count) 笔导入流水（合计 \(Money.format(summary.totalMinor))）。早期批次的撤销索引未保留，可在「明细」中管理。")
+                                            .font(Theme.Fonts.small)
+                                            .foregroundStyle(Theme.textSecondary)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                    }
+                                }
+                                .padding(Theme.Spacing.m)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .cardStyle()
                             } else {
                                 VStack(spacing: 0) {
-                                    ForEach(Array(batches.enumerated()), id: \.element.id) { index, batch in
+                                    ForEach(Array(shownBatches.enumerated()), id: \.element.id) { index, batch in
                                         ImportBatchHistoryRow(
                                             batch: batch,
                                             message: batchMessages[batch.id],
@@ -265,7 +280,7 @@ struct ImportRecordsSheetView: View {
                                         ) {
                                             pendingUndoBatch = batch
                                         }
-                                        if index < batches.count - 1 {
+                                        if index < shownBatches.count - 1 {
                                             LedgerHairline()
                                         }
                                     }
@@ -282,7 +297,7 @@ struct ImportRecordsSheetView: View {
                                     .font(Theme.Fonts.small)
                                     .foregroundStyle(Theme.textSecondary)
                                 Spacer()
-                                Button("刷新") { onRefreshInbox() }
+                                Button("刷新") { reloadLocalState(); onRefreshInbox() }
                                     .font(Theme.Fonts.smallStrong)
                                     .foregroundStyle(Theme.accent)
                                     .frame(minHeight: 44)
@@ -365,6 +380,8 @@ struct ImportRecordsSheetView: View {
             }
             .background(Theme.pageBackground)
             .toolbar(.hidden, for: .navigationBar)
+            .onAppear { reloadLocalState() }
+            .onChange(of: batches.count) { _, _ in liveBatches = ImportBatchStore.load() }
             .alert("撤销这批导入？", isPresented: Binding(
                 get: { pendingUndoBatch != nil },
                 set: { if !$0 { pendingUndoBatch = nil } }
@@ -373,6 +390,7 @@ struct ImportRecordsSheetView: View {
                     if let batch = pendingUndoBatch {
                         pendingUndoBatch = nil
                         onUndo(batch)
+                        reloadLocalState()
                     }
                 }
                 Button("取消", role: .cancel) { pendingUndoBatch = nil }
@@ -380,6 +398,17 @@ struct ImportRecordsSheetView: View {
                 Text("将把这一批 \(pendingUndoBatch?.count ?? 0) 条流水移入回收站，30 天内可恢复。")
             }
         }
+    }
+
+    private func reloadLocalState() {
+        let latest = ImportBatchStore.load()
+        liveBatches = latest
+        let all = (try? modelContext.fetch(FetchDescriptor<Txn>())) ?? []
+        let liveImported = all.filter { $0.deletedAt == nil && $0.source == .imported }
+        let total = liveImported.reduce(Int64(0)) { acc, t in
+            (t.type == .expense || t.type == .income) ? acc + t.amountMinor : acc
+        }
+        importedLedgerSummary = (liveImported.count, total)
     }
 }
 

@@ -221,6 +221,7 @@ struct QuickTemplateEditView: View {
                                 selection: $categoryId,
                                 noneTitle: "不指定"
                             )
+                            .hidesLedgerTabBarOnPush()
                         } label: {
                             HStack(spacing: Theme.Spacing.s) {
                                 Text("分类")

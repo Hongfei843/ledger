@@ -142,9 +142,8 @@ struct CategoryManageView: View {
             }
             LedgerSegmentedControl(
                 options: [
-                    LedgerSegmentedOption(value: CategorySortMode.fixed, title: "固定顺序"),
-                    LedgerSegmentedOption(value: CategorySortMode.smartOnOpen, title: "常用前置"),
-                    LedgerSegmentedOption(value: CategorySortMode.custom, title: "手动排序")
+                    LedgerSegmentedOption(value: CategorySortMode.fixed, title: "固定排序"),
+                    LedgerSegmentedOption(value: CategorySortMode.smartOnOpen, title: "智能排序")
                 ],
                 selection: $sortMode,
                 onSelect: handleSortModeSelect
@@ -158,8 +157,8 @@ struct CategoryManageView: View {
     private var sortHintText: String {
         if isSorting { return "点上下按钮调整，自动保存" }
         switch sortMode {
-        case .fixed: return "位置固定，养肌肉记忆"
-        case .smartOnOpen: return "近 90 天常用分类靠前"
+        case .fixed: return "按当前固定顺序显示"
+        case .smartOnOpen: return "常用前置（近 90 天频次）"
         case .custom: return "按你的自定义顺序"
         }
     }
@@ -315,14 +314,14 @@ struct CategoryManageView: View {
             item.sortOrder = order
             item.updatedAt = now
         }
-        CategorySortPreference.setMode(.custom)
+        CategorySortPreference.setMode(.fixed)
         return PersistenceGuard.save(context, "分类手动排序")
     }
 
     private func beginSorting() {
         Haptics.selection()
-        sortMode = .custom
-        CategorySortPreference.setMode(.custom)
+        sortMode = .fixed
+        CategorySortPreference.setMode(.fixed)
         isSorting = true
     }
 
@@ -330,14 +329,11 @@ struct CategoryManageView: View {
         Haptics.selection()
         sortMode = mode
         CategorySortPreference.setMode(mode)
-        isSorting = (mode == .custom)
+        if mode != .fixed { isSorting = false }
     }
 
     private var usageRefreshKey: String {
-        let live = txns.filter { $0.deletedAt == nil }
-        let stamp = live.reduce(0.0) { $0 + $1.updatedAt.timeIntervalSince1970 }
-        let amount = live.reduce(Int64(0)) { $0 + $1.amountMinor }
-        return "\(live.count)-\(stamp)-\(amount)"
+        "\(txns.count)-\(LedgerDataRevision.shared.value)"
     }
 
     private func reloadUsage() {

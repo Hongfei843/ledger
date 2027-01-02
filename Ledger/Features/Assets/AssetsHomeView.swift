@@ -132,7 +132,8 @@ struct AssetsHomeView: View {
                 pageHeader
                     .padding(.horizontal, Theme.Spacing.l)
                     .padding(.top, 0)
-                    .padding(.bottom, Theme.Spacing.xs)
+                    .padding(.bottom, Theme.Spacing.s)
+                LedgerHairline()
 
                 ScrollView {
                     // 首屏三张主卡（净值 / 账户 / 负债）保持完整可见：间距用 m，

@@ -113,12 +113,6 @@ struct CaptureConfirmSheet: View {
         )
     }
 
-    private func defaultRememberRule(for selectedCategoryId: UUID?) -> Bool {
-        guard canOfferRememberRule, let selectedCategoryId else { return false }
-        // 用户改过分类（与草稿原判断不同）且商户关键词有效时默认开；与原判断一致默认关不打扰。
-        return selectedCategoryId != draft.categoryId
-    }
-
     @ViewBuilder
     private var rememberRuleSection: some View {
         if canOfferRememberRule {
@@ -409,10 +403,6 @@ struct CaptureConfirmSheet: View {
             .padding(.top, Theme.Spacing.s)
             .padding(.bottom, 2)
             .background(Theme.pageBackground.opacity(0.96))
-        }
-        .onChange(of: categoryId) { _, newValue in
-            guard !rememberRuleManuallySet else { return }
-            rememberRuleToggle = defaultRememberRule(for: newValue)
         }
         .onChange(of: payee) { _, _ in
             if !canOfferRememberRule { rememberRuleToggle = false }

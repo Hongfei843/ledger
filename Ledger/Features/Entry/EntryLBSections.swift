@@ -267,68 +267,130 @@ struct EntryTransferAccountsSection: View {
     @Binding var selectedAccountId: UUID?
     @Binding var counterAccountId: UUID?
 
+    @State private var pickingFrom = false
+    @State private var pickingTo = false
+
     private var transferTargets: [Account] {
         accounts.filter { $0.id != selectedAccountId }
     }
 
+    private var fromAccount: Account? {
+        accounts.first { $0.id == selectedAccountId }
+    }
+
+    private var toAccount: Account? {
+        accounts.first { $0.id == counterAccountId }
+    }
+
     var body: some View {
         ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-                group(title: "转出账户", list: accounts, selection: $selectedAccountId)
-                group(title: "转入账户", list: transferTargets, selection: $counterAccountId)
+            VStack(spacing: Theme.Spacing.m) {
+                accountCard(title: "转出账户", account: fromAccount) { pickingFrom = true }
+
+                HStack(spacing: Theme.Spacing.m) {
+                    LedgerHairline()
+                    Button {
+                        let oldFrom = selectedAccountId
+                        selectedAccountId = counterAccountId ?? transferTargets.first?.id
+                        counterAccountId = oldFrom ?? transferTargets.first(where: { $0.id != selectedAccountId })?.id
+                        ensureValidPair()
+                        Haptics.selection()
+                    } label: {
+                        Image(systemName: "arrow.up.arrow.down")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(Theme.accent)
+                            .frame(width: 44, height: 44)
+                            .background(Theme.accentSoft, in: Circle())
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("交换转出与转入账户")
+                    LedgerHairline()
+                }
+                .padding(.horizontal, Theme.Spacing.xl)
+
+                accountCard(title: "转入账户", account: toAccount) { pickingTo = true }
             }
             .padding(.horizontal, Theme.Spacing.l)
-            .padding(.vertical, Theme.Spacing.s)
+            .padding(.top, Theme.Spacing.m)
+            .padding(.bottom, Theme.Spacing.l)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .scrollDismissesKeyboard(.interactively)
+        .sheet(isPresented: $pickingFrom) {
+            EntryAccountPickerSheet(accounts: accounts, selectedAccountId: $selectedAccountId)
+        }
+        .sheet(isPresented: $pickingTo) {
+            EntryAccountPickerSheet(accounts: transferTargets, selectedAccountId: $counterAccountId)
+        }
+        .onChange(of: selectedAccountId) { _, _ in ensureValidPair() }
     }
 
-    private func group(title: String, list: [Account], selection: Binding<UUID?>) -> some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-            Text(title)
-                .font(Theme.Fonts.footnoteStrong)
-                .foregroundStyle(Theme.textSecondary)
-            ChipFlowLayout(spacing: Theme.Spacing.s, lineSpacing: Theme.Spacing.xs) {
-                ForEach(list, id: \.id) { account in
-                    chip(account, selection: selection)
-                }
-            }
+    private func ensureValidPair() {
+        if counterAccountId == nil || counterAccountId == selectedAccountId {
+            counterAccountId = transferTargets.first?.id
         }
     }
 
-    private func chip(_ account: Account, selection: Binding<UUID?>) -> some View {
-        let selected = selection.wrappedValue == account.id
-        return Button {
-            selection.wrappedValue = account.id
-            Haptics.selection()
-        } label: {
-            HStack(spacing: 6) {
-                BankMarkView(
-                    bankId: account.bankId,
-                    fallbackEmoji: account.iconEmoji,
-                    fallbackColorHex: account.colorHex,
-                    accountType: account.type,
-                    size: 18
-                )
-                Text(account.displayName)
-                    .font(.system(size: 13, weight: selected ? .semibold : .regular))
-                    .lineLimit(1)
-                if account.type.isLiability {
-                    Text("负债")
-                        .font(Theme.Fonts.micro)
-                        .foregroundStyle(selected ? Color.white.opacity(0.85) : Theme.textSecondary)
+    private func subtitle(for account: Account) -> String {
+        var parts: [String] = [account.type.displayName]
+        if let tail = account.cardTail, !tail.isEmpty { parts.append("尾号 \(tail)") }
+        return parts.joined(separator: " · ")
+    }
+
+    private func accountCard(title: String, account: Account?, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: Theme.Spacing.m) {
+                if let account {
+                    BankMarkView(
+                        bankId: account.bankId,
+                        fallbackEmoji: account.iconEmoji,
+                        fallbackColorHex: account.colorHex,
+                        accountType: account.type,
+                        size: 40
+                    )
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(account.displayName)
+                            .font(Theme.Fonts.rowTitleStrong)
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                        Text(subtitle(for: account))
+                            .font(Theme.Fonts.small)
+                            .foregroundStyle(Theme.textSecondary)
+                            .lineLimit(1)
+                    }
+                } else {
+                    Circle()
+                        .fill(Theme.subtleBackground)
+                        .frame(width: 40, height: 40)
+                    Text("选择账户")
+                        .font(Theme.Fonts.rowTitleStrong)
+                        .foregroundStyle(Theme.textSecondary)
                 }
+                Spacer(minLength: Theme.Spacing.s)
+                if let account {
+                    Text(EntryAccountFormat.balanceCaption(account))
+                        .font(Theme.Fonts.footnoteStrong)
+                        .foregroundStyle(Theme.textSecondary)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                }
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Theme.textTertiary)
             }
-            .padding(.horizontal, 12)
-            .frame(minHeight: 44)
-            .background(selected ? Theme.accentSolid : Theme.cardBackground, in: Capsule())
+            .padding(.horizontal, Theme.Spacing.l)
+            .frame(maxWidth: .infinity, minHeight: 80, alignment: .leading)
+            .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
             .overlay {
-                Capsule().strokeBorder(selected ? Color.clear : Theme.hairline, lineWidth: 0.6)
+                RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+                    .strokeBorder(Theme.hairline, lineWidth: 0.5)
+                    .allowsHitTesting(false)
             }
-            .foregroundStyle(selected ? Color.white : Color.primary)
+            .contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle())
+        .accessibilityLabel(title)
     }
 }
 
@@ -386,12 +448,8 @@ struct EntryCategoryCell: View {
 
     var body: some View {
         Button(action: onSelect) {
-            VStack(spacing: 1) {
-                CategoryIconView(category: category, size: 30)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: CategoryIconView.cornerRadius(for: 30), style: .continuous)
-                            .strokeBorder(isSelected ? Theme.accent : Color.clear, lineWidth: 2)
-                    )
+            VStack(spacing: 4) {
+                CategoryIconView(category: category, size: 36)
                 Text(category.name)
                     .font(isSelected ? Theme.Fonts.smallStrong : Theme.Fonts.small)
                     .dynamicTypeSize(.medium ... .xxxLarge)
@@ -403,15 +461,14 @@ struct EntryCategoryCell: View {
                     .padding(.horizontal, 2)
             }
             .frame(maxWidth: .infinity, alignment: .center)
-            .frame(minHeight: 46, alignment: .center)
-            .padding(.vertical, 1)
+            .frame(minHeight: 62, alignment: .center)
             .background(
                 isSelected ? Theme.accentSoft : Color.clear,
-                in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
             )
             .overlay {
-                RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
-                    .strokeBorder(isSelected ? Theme.accent.opacity(0.45) : Color.clear, lineWidth: isSelected ? 1 : 0)
+                RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+                    .strokeBorder(isSelected ? Theme.accent.opacity(0.5) : Color.clear, lineWidth: isSelected ? 1 : 0)
                     .allowsHitTesting(false)
             }
             .contentShape(Rectangle())

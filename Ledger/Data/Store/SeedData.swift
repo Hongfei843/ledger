@@ -393,6 +393,43 @@ enum SeedData {
         return true
     }
 
+    /// 仅在首次进入初始引导前、或「初始化数据」刚完成种子重建后调用：
+    /// 按种子精确指纹（名称/类型/bankId/图标/sortOrder 全匹配且无流水引用、无尾号、期初 0）软删三个预建占位账户，
+    /// 绝不误删用户自建或引导中勾建的同名账户，也不进物理硬删。`bootstrapIfNeeded` 默认行为不变以兼容既有调用方。
+    static func removeDefaultPlaceholderAccounts(context: ModelContext) {
+        let seedFingerprints: [(name: String, type: AccountType, bankId: String, icon: String, order: Int)] = [
+            ("现金", .cash, "cash", "💵", 0),
+            ("储蓄卡", .debit, "other", "🏦", 1),
+            ("信用卡", .credit, "other", "💳", 2)
+        ]
+        let allTxns = (try? context.fetch(FetchDescriptor<Txn>())) ?? []
+        var usedIds = Set<UUID>()
+        for t in allTxns {
+            usedIds.insert(t.accountId)
+            if let c = t.counterAccountId { usedIds.insert(c) }
+        }
+        let allAccounts = (try? context.fetch(FetchDescriptor<Account>())) ?? []
+        let now = Date()
+        var removed = false
+        for acc in allAccounts where acc.deletedAt == nil {
+            guard let spec = seedFingerprints.first(where: { $0.name == acc.name && $0.type == acc.type }) else { continue }
+            guard acc.bankId == spec.bankId,
+                  acc.iconEmoji == spec.icon,
+                  acc.sortOrder == spec.order,
+                  acc.institution == nil,
+                  !acc.isArchived,
+                  acc.openingBalanceMinor == 0,
+                  !usedIds.contains(acc.id),
+                  (acc.cardTail ?? "").isEmpty else { continue }
+            acc.deletedAt = now
+            acc.updatedAt = now
+            removed = true
+        }
+        if removed {
+            _ = PersistenceGuard.save(context, "移除引导占位账户")
+        }
+    }
+
     /// 保证「当前账本」一定有值：没有就取第一个未删除的账本。
     static func ensureCurrentBook(context: ModelContext) {
         guard BookScope.currentId == nil else { return }

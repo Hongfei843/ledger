@@ -454,6 +454,8 @@ struct ImportBatch: Codable, Equatable, Identifiable {
     var revokedAt: Date? = nil
     /// 旧批次没有快照，撤销时回退到 updatedAt 时间窗口判断。
     var snapshots: [TxnSnapshot]? = nil
+    /// 本批导入时吸收的「早于校准锚点历史流水」校准差额调整记录；Optional 保证旧版本 JSON 正常解码。
+    var calibrationAbsorptions: [CalibrationAbsorptionRecord]? = nil
     var count: Int { txnIds.count }
     var isRevoked: Bool { revokedAt != nil }
 }
@@ -527,10 +529,13 @@ enum ImportBatchStore {
         }
         let ids = Set(batch.txnIds)
         let all = (try? context.fetch(FetchDescriptor<Txn>())) ?? []
-        let snapshotById = Dictionary(uniqueKeysWithValues: (batch.snapshots ?? []).map { ($0.txnId, $0) })
+        let snapshotById = Dictionary(
+            (batch.snapshots ?? []).map { ($0.txnId, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
         // 旧批次没有字段快照，回退到 updatedAt 时间窗口；新批次逐字段比对，只撤未改动的流水。
         let editCutoff = batch.createdAt.addingTimeInterval(2)
-        var count = 0
+        var toRevoke: [Txn] = []
         var skippedEdited = 0
         var revokedAccountIds = Set<UUID>()
         var revokedCounterAccountIds = Set<UUID>()
@@ -542,9 +547,7 @@ enum ImportBatchStore {
                 unchanged = txn.updatedAt <= editCutoff
             }
             if unchanged {
-                txn.deletedAt = now
-                txn.updatedAt = now
-                count += 1
+                toRevoke.append(txn)
                 revokedAccountIds.insert(txn.accountId)
                 if let counterId = txn.counterAccountId {
                     revokedCounterAccountIds.insert(counterId)
@@ -553,7 +556,24 @@ enum ImportBatchStore {
                 skippedEdited += 1
             }
         }
-        if count > 0 {
+        let count = toRevoke.count
+
+        // 必须先补偿校准锚点再软删流水：balanceDelta 对 deletedAt != nil 返回 0，顺序不能颠倒。
+        var anchorChanged = false
+        if let absorptions = batch.calibrationAbsorptions, !absorptions.isEmpty {
+            anchorChanged = CalibrationTimelineGuard.restoreAbsorptions(
+                absorptions,
+                removedBatchTxns: toRevoke,
+                allTxns: all,
+                now: now
+            )
+        }
+        for txn in toRevoke {
+            txn.deletedAt = now
+            txn.updatedAt = now
+        }
+
+        if count > 0 || anchorChanged {
             // 先刷新账户余额与受影响信用卡账单核销，再一次原子保存（原先先 save 后 refreshBalance 会导致余额改动未及时落盘且不刷账单状态）
             let allAccounts = (try? context.fetch(FetchDescriptor<Account>())) ?? accounts
             BalanceService.refreshAll(accounts: allAccounts, transactions: all)

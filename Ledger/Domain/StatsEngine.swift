@@ -582,4 +582,38 @@ enum StatsEngine {
         }
         return buckets
     }
+
+    /// 指定月份序列的现金流微摘要：一次建全库索引与报销集合、一次 O(N) 按月分桶，
+    /// 避免月份胶片对每个月都全量重扫一遍流水（O(月数 × 流水数) 主线程热点）。
+    /// 内部调用与单月 `summary` 完全相同的私有计算函数，口径逐分不差。
+    static func summariesByMonthKey(
+        monthStarts: [Date],
+        txns: [Txn],
+        claims: [Claim],
+        caliber: StatsCaliber = .cashFlow
+    ) -> [String: StatsSummary] {
+        let open = openClaimIds(claims: claims)
+        let claimsById = Dictionary(claims.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let txnsById = indexById(txns)
+        let wantedKeys = Set(monthStarts.map { AppCalendar.monthKey($0) })
+        var byMonthKey: [String: [Txn]] = [:]
+        for txn in txns where txn.deletedAt == nil {
+            let key = AppCalendar.monthKey(txn.occurredAt)
+            guard wantedKeys.contains(key) else { continue }
+            byMonthKey[key, default: []].append(txn)
+        }
+        var out: [String: StatsSummary] = [:]
+        for monthStart in monthStarts {
+            let key = AppCalendar.monthKey(monthStart)
+            out[key] = summary(
+                range: AppCalendar.monthInterval(containing: monthStart),
+                caliber: caliber,
+                scopedTxns: byMonthKey[key] ?? [],
+                txnsById: txnsById,
+                openClaims: open,
+                claimsById: claimsById
+            )
+        }
+        return out
+    }
 }

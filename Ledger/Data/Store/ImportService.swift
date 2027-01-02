@@ -11,6 +11,8 @@ struct ImportSummary {
     var unmatchedCategory: Int = 0
     var accountsCreated: Int = 0
     var unmatchedAccount: Int = 0
+    /// 本批补录因「早于最近余额校准时刻」被吸收进校准锚点差额的记录（供 ImportBatch 记录与撤销恢复）。
+    var calibrationAbsorptions: [CalibrationAbsorptionRecord] = []
 
     var description: String {
         var parts = ["导入 \(inserted) 条"]
@@ -193,6 +195,7 @@ enum ImportService {
             }
         }
         // 已被退掉多少，按流水累计；本次新插入的退款也要算进去，否则同一次导入会重复匹配同一笔。
+        var insertedModels: [Txn] = []
         var refundedByTxn: [UUID: Int64] = [:]
         for txn in live where RefundService.isRefund(txn) {
             if let originalId = txn.refundOfTxnId {
@@ -242,9 +245,14 @@ enum ImportService {
             txn.refundOfTxnId = original?.id
             txn.externalId = key
             context.insert(txn)
+            insertedModels.append(txn)
             knownKeys.insert(key)
             inserted += 1
         }
+
+        // 账单比对补录同样遵守「早于最近校准的历史不冲偏当前余额」原则，与本次保存一起落盘
+        let allForAbsorb = (try? context.fetch(FetchDescriptor<Txn>())) ?? []
+        _ = CalibrationTimelineGuard.absorbPreCalibrationHistory(insertedTxns: insertedModels, allTxns: allForAbsorb)
 
         guard PersistenceGuard.save(context, "导入账单") else {
             throw ImportError.saveFailed("保存失败，已回滚")
@@ -977,6 +985,12 @@ enum ImportService {
             context.rollback()
             throw ImportError.balanceRefreshFailed("读取全量账户或流水失败：\(error.localizedDescription)")
         }
+        // 用户拍板第 18 条：先校准余额、后导入早于校准时刻的历史流水时，把历史净变动吸收进校准锚点差额，
+        // 保持已对齐的当前余额不变；校准时刻之后的新交易照常影响余额。从未校准过的账户不吸收，历史正常累加。
+        summary.calibrationAbsorptions = CalibrationTimelineGuard.absorbPreCalibrationHistory(
+            insertedTxns: insertedTxns,
+            allTxns: allTxns
+        )
         BalanceService.refreshAll(accounts: refreshedAccounts, transactions: allTxns)
         // 导入含还信用卡互转或信用卡消费时，同步重建账单核销（paidAmountMinor/statusRaw 为持久化字段），与启动自检同口径
         for account in refreshedAccounts where account.type.isCreditLike && account.deletedAt == nil {

@@ -7,7 +7,7 @@ import Foundation
 /// 已删除的账户/分类/流水留下悬空引用，用户点完「初始化数据」仍能在导入页看到导入记录。
 ///
 /// 原则：
-/// - 只清明确审计过的业务数据/缓存/去重与忽略状态/临时交接标记/种子与引导标记；
+/// - `shouldClear` 纯函数保持显式清单判定；`applyNonModelCleanup` 在显式清理后追加反向白名单兜底，除偏好/安全/Apple 系统 key 外业务缓存一律清除；
 /// - 清业务数据绝不清外观与安全偏好（见 `preservedPreferenceKeys` 与 `preservedKeyPrefixes`）；
 /// - 不读写其它 suite（`Ledger` 内无 `UserDefaults(suiteName:)` 业务缓存，也无小组件共享 suite），
 ///   所有删除只作用于注入的 `defaults`，纯函数式判定便于单测与重复调用（幂等）。
@@ -63,7 +63,10 @@ enum ResetDataCleaner {
         "stats.lastCaliber",        // StatsView @AppStorage：统计口径偏好（现金流/个人消费/垫付）
         "search.saved",             // SavedSearchStore.key：用户主动保存的搜索条件（非缓存）
         "backup.lastExportAt",      // BackupService.lastBackupKey：上次导出备份时间（已导出备份仍存在）
-        "backup.lastRestoreAt"      // BackupService.lastRestoreKey：上次恢复备份时间
+        "backup.lastRestoreAt",     // BackupService.lastRestoreKey：上次恢复备份时间
+        "entry.categorySortMode",   // CategorySortPreference.defaultsKey：排序交互偏好，不随业务缓存重置
+        "ui.accentFollowsSkin.v1",  // LedgerApp 一次性迁移标记：删掉会导致下次启动覆盖保留的主题色
+        "ui.accentFollowsSkin.v2"   // LedgerApp v2 平滑过渡标记：同上
     ]
 
     /// 动态拼接的非模型业务缓存 key 前缀（例如按账本/账户 UUID 分片的缓存前缀）。
@@ -125,6 +128,17 @@ enum ResetDataCleaner {
             for existingKey in existingKeys where prefixes.contains(where: { existingKey.hasPrefix($0) }) && shouldClear(key: existingKey) {
                 defaults.removeObject(forKey: existingKey)
             }
+        }
+
+        // 反向白名单兜底：除明确保留的外观/安全偏好、security. 前缀与 Apple 系统自身全局 key 外，
+        // 其余所有业务/缓存/UUID 引用 key 一律清除，杜绝后续新增业务 key 未登记导致「初始化后仍有旧记录」。
+        let keepExact = Set(preservedPreferenceKeys)
+        let systemPrefixes = ["Apple", "NS", "UB", "com.apple.", "NSInterface", "NSWindow"]
+        for key in defaults.dictionaryRepresentation().keys {
+            if keepExact.contains(key) { continue }
+            if preservedKeyPrefixes.contains(where: { key.hasPrefix($0) }) { continue }
+            if systemPrefixes.contains(where: { key.hasPrefix($0) }) { continue }
+            defaults.removeObject(forKey: key)
         }
     }
 }

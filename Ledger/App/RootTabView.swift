@@ -159,7 +159,7 @@ struct RootTabView: View {
                 switchToTab(pending)
                 tabRouter.consume()
             }
-        // 自定义 5 槽 Tab 栏常驻占据底部安全区：二级页隐藏只改透明度与位移，安全区不塌缩、返回零跳动。
+        // 自定义 5 槽 Tab 栏常驻挂载：二级页隐藏时高度归零把底部安全区归还页面，恢复时同步无弹簧延迟同帧归位。
         .safeAreaInset(edge: .bottom, spacing: 0) {
             LedgerFloatingTabBar(
                 selection: Binding(
@@ -169,10 +169,9 @@ struct RootTabView: View {
                 onEntry: { presentEntry() }
             )
             .opacity(isTabBarHiddenForCurrentTab ? 0 : 1)
-            .offset(y: isTabBarHiddenForCurrentTab && !reduceMotion ? 10 : 0)
+            .frame(height: isTabBarHiddenForCurrentTab ? 0 : Theme.Layout.tabBarHeight, alignment: .top)
             .allowsHitTesting(!isTabBarHiddenForCurrentTab)
             .accessibilityHidden(isTabBarHiddenForCurrentTab)
-            .animation(Theme.Motion.resolved(.spring(response: 0.28, dampingFraction: 0.9), reduceMotion: reduceMotion), value: isTabBarHiddenForCurrentTab)
         }
         // 底栏隐藏露出 inset 区域时铺页面底色（含 bottom 安全区延伸），深浅色与各皮肤下均不露系统默认异色带。
         .background(Theme.pageBackground.ignoresSafeArea(edges: .bottom))
@@ -398,6 +397,7 @@ struct RootTabView: View {
         // 补记周期交易（房租、订阅等），失败不影响启动
         _ = RecurringService.run(context: context)
         if !onboardingCompleted {
+            SeedData.removeDefaultPlaceholderAccounts(context: context)
             showOnboarding = true
         }
         // 冷启动兜底：从「文件」分享进来时偶尔会先走启动流程、onOpenURL 被吞掉，

@@ -15,15 +15,24 @@ final class VoiceCaptureController: ObservableObject {
     /// 首次使用先展示一次性隐私说明
     @Published var showsConsent = true
 
-    private let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "zh-CN"))
+    /// 懒加载：绝不放在存储属性 init 阶段创建，避免未使用语音的页面打开时初始化 Speech 服务并触发系统网络权限弹窗。
+    private var recognizer: SFSpeechRecognizer?
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
     private let audioEngine = AVAudioEngine()
     private var silenceTask: Task<Void, Never>?
 
     var supportsOnDevice: Bool {
-        guard let recognizer else { return false }
+        // 尚未初始化识别器时乐观返回 true，绝不在渲染按钮时提前触碰 Speech 守护进程；真正按下开始时才校验。
+        guard let recognizer else { return true }
         return recognizer.isAvailable && recognizer.supportsOnDeviceRecognition
+    }
+
+    private func ensureRecognizer() -> SFSpeechRecognizer? {
+        if let recognizer { return recognizer }
+        let created = SFSpeechRecognizer(locale: Locale(identifier: "zh-CN"))
+        recognizer = created
+        return created
     }
 
     /// 用户在说明页点「开始说话」后调用：请求语音识别 + 麦克风权限，再开始录音。
@@ -31,7 +40,7 @@ final class VoiceCaptureController: ObservableObject {
         showsConsent = false
         statusMessage = nil
         needsFallback = false
-        guard let recognizer, recognizer.isAvailable, recognizer.supportsOnDeviceRecognition else {
+        guard let recognizer = ensureRecognizer(), recognizer.isAvailable, recognizer.supportsOnDeviceRecognition else {
             needsFallback = true
             statusMessage = "这台设备暂不支持离线语音识别，请点输入框上的麦克风用键盘听写。"
             return
@@ -60,7 +69,7 @@ final class VoiceCaptureController: ObservableObject {
     }
 
     private func beginRecording() {
-        guard let recognizer else {
+        guard let recognizer = ensureRecognizer() else {
             needsFallback = true
             return
         }
@@ -79,6 +88,7 @@ final class VoiceCaptureController: ObservableObject {
             let input = audioEngine.inputNode
             let format = input.outputFormat(forBus: 0)
             guard format.sampleRate > 0, format.channelCount > 0 else {
+                cleanupAudio()
                 needsFallback = true
                 statusMessage = "这台设备没有可用的麦克风输入，请改用键盘听写。"
                 return

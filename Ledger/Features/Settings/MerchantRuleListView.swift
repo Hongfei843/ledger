@@ -88,11 +88,11 @@ struct MerchantRuleListView: View {
         } message: {
             Text("删除后不再用于以后的新账识别；已经记好的流水不受影响。")
         }
-        .alert("应用到未确认流水？", isPresented: $showApplyConfirm) {
+        .alert("整理以前自动分类的老账？", isPresented: $showApplyConfirm) {
             Button("确定") { applyToUnlockedHistory() }
             Button("取消", role: .cancel) {}
         } message: {
-            Text("将把启用的规则应用到所有未手动确认的历史流水，确定吗？已手动确认分类的流水不会被改动。")
+            Text("按现在的规则重新归类系统当初自动分的旧流水；你手动改过或确认过的账一律不动。")
         }
         .alert("规则提示", isPresented: $showResultAlert) {
             Button("好", role: .cancel) {}
@@ -112,7 +112,6 @@ struct MerchantRuleListView: View {
     private var content: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-                infoCard
                 if liveRules.isEmpty {
                     emptyCard
                 } else {
@@ -124,23 +123,6 @@ struct MerchantRuleListView: View {
             .padding(.top, Theme.Spacing.m)
             .padding(.bottom, Theme.Spacing.xl)
         }
-    }
-
-    private var infoCard: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-            Text("学习规则如何工作")
-                .font(Theme.Fonts.sectionLabel)
-                .foregroundStyle(Theme.textSecondary)
-            Text("优先级：手动确认 > 学习 > 内置词库。")
-                .font(Theme.Fonts.small)
-                .foregroundStyle(.primary)
-            Text("规则只用于以后识别新账，不会偷偷改动已确认的历史流水。记账确认时改分类，可顺手打开「记住规则」沉淀一条手动确认规则。")
-                .font(Theme.Fonts.small)
-                .foregroundStyle(Theme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .cardStyle(padding: Theme.Spacing.m)
     }
 
     private var emptyCard: some View {
@@ -254,14 +236,13 @@ struct MerchantRuleListView: View {
         } label: {
             HStack(spacing: Theme.Spacing.m) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("应用到未确认流水")
+                    Text("整理以前自动分类的老账")
                         .font(Theme.Fonts.rowTitle)
                         .foregroundStyle(Theme.accent)
-                    Text("只重算未手动确认分类的历史流水，已锁定的账不动")
+                    Text("不动你手动改过或确认过的账")
                         .font(Theme.Fonts.micro)
                         .foregroundStyle(Theme.textSecondary)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right")

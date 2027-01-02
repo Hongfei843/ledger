@@ -11,7 +11,8 @@ struct OnboardingView: View {
     @AppStorage("onboarding.completed") private var completed = false
 
     @State private var step = 0
-    @State private var selectedPresets: Set<String> = ["现金", "储蓄卡", "信用卡"]
+    @State private var selectedPresets: Set<String> = []
+    @State private var presetCreatedIds: Set<UUID> = []
     @State private var billDay = 5
     @State private var dueDay = 25
     @State private var showAddAccount = false
@@ -131,7 +132,7 @@ struct OnboardingView: View {
         }
     }
 
-    /// 可选第 3 屏：批量语音/文字建账与校准入口；可直接跳过，也可稍后在「管理账户」里再进。
+    /// 可选第 3 屏：批量建账与校准入口；可直接跳过，也可稍后在「管理账户」里再进。
     private var batchAccountStep: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.l) {
             HStack(spacing: Theme.Spacing.s) {
@@ -145,27 +146,18 @@ struct OnboardingView: View {
                         in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
                     )
             }
-            Text("一次说清多张卡与余额")
+            Text("批量建账与校准")
                 .font(.title3.weight(.semibold))
-            Text("适合同时设置多张银行卡、微信/支付宝钱包或花呗欠款；这一步可跳过，之后也能在「管理账户」里随时批量设置。")
+            Text("支持多行文字粘贴或本机语音，每张卡单独识别尾号与还款日。")
                 .font(Theme.Fonts.small)
                 .foregroundStyle(Theme.textSecondary)
-                .lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
-
-            VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-                batchTipRow("新建记期初不算收入", detail: "说「XX卡余额三万二」直接建账户并写期初，不会虚增一笔工资收入。")
-                batchTipRow("校准只写差额调整", detail: "给已有账户对齐余额时只记差额「余额调整」，不计消费也不计收入。")
-                batchTipRow("欠款记负债、端侧识别", detail: "花呗或信用卡欠款按负余额记录；语音只用设备端识别，录音不上传不保存。")
-            }
-            .padding(Theme.Spacing.l)
-            .cardStyle(radius: Theme.Radius.card)
 
             Button {
                 Haptics.tap()
                 showBatchSheet = true
             } label: {
-                Label("语音 / 文字批量设置账户", systemImage: "waveform.badge.plus")
+                Label("批量建账 / 校准", systemImage: "rectangle.stack.badge.plus")
                     .font(Theme.Fonts.cardTitle)
                     .foregroundStyle(Theme.accent)
                     .frame(maxWidth: .infinity)
@@ -182,12 +174,12 @@ struct OnboardingView: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("onboarding.batchSetup")
 
-            Text(setupAccounts.isEmpty
-                 ? "也可以什么都不点，直接点下方「下一步」跳过此步。"
-                 : "当前已有 \(setupAccounts.count) 个普通账户，下一步可逐个核对余额与信用卡周期。")
-                .font(Theme.Fonts.small)
-                .foregroundStyle(Theme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
+            if !setupAccounts.isEmpty {
+                Text("当前 \(setupAccounts.count) 个普通账户，下一步核对余额与还款日")
+                    .font(Theme.Fonts.small)
+                    .foregroundStyle(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
@@ -466,8 +458,20 @@ struct OnboardingView: View {
     private func createAccounts() {
         guard let bookId = currentBookIdForSetup ?? (books.first(where: { $0.isDefault }) ?? books.first)?.id else { return }
 
-        // 每次按当前勾选补齐：已存在名字不重复建，上一步改勾选后再下一步也能补建新增勾选。
-        var existingNames = Set(accounts.filter { $0.deletedAt == nil && $0.bookId == bookId }.map { $0.name })
+        // 双向同步本引导创建的预设账户：勾选则补建，取消勾选且是本引导刚建（未产生流水）则移除；文字导入的账户绝不动。
+        let activeAccounts = accounts.filter { $0.deletedAt == nil && $0.bookId == bookId }
+        let allTxns = (try? context.fetch(FetchDescriptor<Txn>())) ?? []
+        var existingNames = Set(activeAccounts.map { $0.name })
+        for preset in presets where !selectedPresets.contains(preset.id) {
+            for acc in activeAccounts where presetCreatedIds.contains(acc.id) && acc.name == preset.name {
+                let hasTxns = allTxns.contains { $0.deletedAt == nil && ($0.accountId == acc.id || $0.counterAccountId == acc.id) }
+                if !hasTxns {
+                    context.delete(acc)
+                    presetCreatedIds.remove(acc.id)
+                    existingNames.remove(preset.name)
+                }
+            }
+        }
         var order = accounts.count
 
         for preset in presets where selectedPresets.contains(preset.id) && !existingNames.contains(preset.name) {
@@ -480,6 +484,7 @@ struct OnboardingView: View {
             )
             account.bankId = preset.bankId
             context.insert(account)
+            presetCreatedIds.insert(account.id)
             existingNames.insert(preset.name)
             order += 1
         }

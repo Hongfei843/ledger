@@ -48,6 +48,7 @@ struct AccountHint: Equatable {
             ("花呗", "花呗", .bnpl),
             ("分付", "微信分付", .bnpl),
             ("余额宝", "余额宝", .investment),
+            ("余利宝", "余利宝", .investment),
             ("零钱通", "微信零钱通", .investment),
             ("零钱", "微信零钱", .ewallet),
             ("账户余额", "支付宝余额", .ewallet)

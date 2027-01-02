@@ -425,8 +425,8 @@ struct AccountBatchSetupSheet: View {
                         .font(Theme.Fonts.bodyStrong)
                         .foregroundStyle(.primary)
                     Text(tab == .setup
-                         ? "建账提示：已存在的同名/同卡账户默认跳过防重复，不会静默覆盖已有期初；可在每行菜单手动改为「校准」。"
-                         : "校准提示：默认只校准匹配到的已有账户；只听到信用额度的行不会按 0 校准；未找到账户的行默认跳过。")
+                         ? "同名同尾号账户默认更新校准，未识别到金额的默认跳过。"
+                         : "校准匹配到的已有账户；未提余额或只有额度的行不校准。")
                         .font(Theme.Fonts.small)
                         .foregroundStyle(Theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -644,7 +644,7 @@ struct AccountBatchSetupSheet: View {
                 if !entry.hasExplicitTargetBalance {
                     missingTargetWarning(entry)
                 } else if entry.mode == .accountSetup, entry.matchedAccountId != nil {
-                    Text("已存在同名/同卡账户，默认跳过防重复；可手动改为校准。")
+                    Text("已设为跳过，不改动此账户。")
                         .font(Theme.Fonts.smallStrong)
                         .foregroundStyle(Theme.textSecondary)
                 } else if entry.mode == .accountCalibration, entry.matchedAccountId == nil {
@@ -738,7 +738,7 @@ struct AccountBatchSetupSheet: View {
                 .opacity(canApply ? 1 : 0.45)
                 .accessibilityIdentifier("accountBatch.confirm")
 
-                Text("确认后统一写入账本并刷新余额；重要账本建议先备份。新建记期初不虚增收入，校准只写差额调整。")
+                Text("新建记期初，校准只写差额")
                     .font(Theme.Fonts.micro)
                     .foregroundStyle(Theme.textSecondary)
                     .multilineTextAlignment(.center)

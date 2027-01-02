@@ -50,8 +50,13 @@ struct BatchDraftEntry: Identifiable, Equatable {
         if let action {
             self.action = action
         } else if safeMode == .accountSetup {
-            // 建账模式：未匹配默认新建；已匹配已有账户默认跳过防重复（绝不静默覆盖期初），可手动改为校准。
-            self.action = matchedAccountId == nil ? .createNew : .skip
+            // 用户 2.2.1 拍板第 16 条：同名同卡号匹配到的已有账户默认「更新校准」（只写差额调整，不动期初）；
+            // 但未识别到明确余额时绝不默认校准（防按 0 误清零），保守跳过；未匹配默认新建。
+            if let matchedAccountId, hasExplicitTargetBalance {
+                self.action = .calibrateExisting(matchedAccountId)
+            } else {
+                self.action = matchedAccountId == nil ? .createNew : .skip
+            }
         } else {
             // 校准模式：匹配到已有账户且目标明确才默认校准；其余保守默认跳过。
             if let matchedAccountId, hasExplicitTargetBalance {
@@ -74,7 +79,7 @@ struct BatchDraftEntry: Identifiable, Equatable {
             mode: .accountSetup,
             setup: draft,
             targetSignedBalanceMinor: draft.openingBalanceMinor,
-            hasExplicitTargetBalance: true,
+            hasExplicitTargetBalance: draft.hasExplicitTarget,
             matchedAccountId: matchedAccountId,
             action: action,
             warnings: warnings
@@ -120,6 +125,7 @@ struct BatchDraftEntry: Identifiable, Equatable {
     mutating func applyManualTargetSignedBalance(_ newTarget: Int64) {
         targetSignedBalanceMinor = newTarget
         hasExplicitTargetBalance = true
+        setup.hasExplicitTarget = true
         setup.balanceMinor = Money.absMinor(newTarget)
         setup.isDebtBalance = newTarget < 0
         if mode == .accountCalibration, case .skip = action, let matchedAccountId {
@@ -552,7 +558,7 @@ enum AccountBatchApplier {
                 mode: .accountSetup,
                 setup: draft,
                 targetSignedBalanceMinor: draft.openingBalanceMinor,
-                hasExplicitTargetBalance: true,
+                hasExplicitTargetBalance: draft.hasExplicitTarget,
                 matchedAccountId: match.account?.id,
                 action: nil,
                 warnings: warnings

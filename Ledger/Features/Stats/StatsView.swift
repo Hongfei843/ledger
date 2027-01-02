@@ -158,11 +158,15 @@ struct StatsView: View {
                 pageHeader
                     .padding(.horizontal, Theme.Spacing.l)
                     .padding(.top, Theme.Spacing.xs)
-                    .padding(.bottom, Theme.Spacing.xs)
+                    .padding(.bottom, Theme.Spacing.s)
+
+                controlsTopRow
+                    .padding(.horizontal, Theme.Spacing.l)
+                    .padding(.bottom, Theme.Spacing.s)
+                LedgerHairline()
 
                 ScrollView {
                     VStack(alignment: .leading, spacing: Theme.Spacing.xl) {
-                        controlsTopRow
                         caliberBlock(snap)
                         summaryCard(snap)
                         trendSection(snap)
@@ -178,7 +182,7 @@ struct StatsView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, Theme.Spacing.l)
                     .padding(.top, Theme.Spacing.xs)
-                    .padding(.bottom, Theme.Spacing.xxl)
+                    .padding(.bottom, Theme.Layout.tabBarHeight + 48)
                 }
             }
             .background(Theme.pageBackground.ignoresSafeArea())
@@ -709,12 +713,20 @@ struct StatsView: View {
     private func calendarHeatView(_ snap: Snapshot) -> some View {
         let palette = heatPalette
         let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 7)
+        let sortedNonZero = snap.heatCells.map(\.expenseMinor).filter { $0 > 0 }.sorted()
         return VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-            HStack {
+            HStack(spacing: Theme.Spacing.xs) {
                 Text("\(DateFormatter.ledgerMonthYear.string(from: AppCalendar.startOfMonth(anchorDate))) · 每日支出")
                     .font(Theme.Fonts.small)
                     .foregroundStyle(Theme.textSecondary)
                 Spacer(minLength: 0)
+                HStack(spacing: 3) {
+                    ForEach(1...4, id: \.self) { idx in
+                        RoundedRectangle(cornerRadius: Theme.Radius.xs, style: .continuous)
+                            .fill(Color(hex: palette.fills[idx]))
+                            .frame(width: 12, height: 12)
+                    }
+                }
             }
 
             LazyVGrid(columns: columns, spacing: 6) {
@@ -726,24 +738,19 @@ struct StatsView: View {
                         .frame(height: 20)
                 }
                 ForEach(snap.heatCells) { cell in
-                    heatCellView(cell, maxDayMinor: snap.heatMaxDayMinor, palette: palette)
+                    heatCellView(cell, sortedNonZeroExpenses: sortedNonZero, palette: palette)
                 }
             }
 
             if let day = selectedDay {
                 selectedDayCard(day: day)
-            } else {
-                Text("点日期格子查看当天流水；颜色深浅只表示当天支出多少。")
-                    .font(Theme.Fonts.small)
-                    .foregroundStyle(Theme.textTertiary)
-                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
 
     private func heatCellView(
         _ cell: CalendarHeatmapMath.Cell,
-        maxDayMinor: Int64,
+        sortedNonZeroExpenses: [Int64],
         palette: (fills: [UInt32], textHexes: [UInt32])
     ) -> AnyView {
         guard let day = cell.day else {
@@ -753,7 +760,7 @@ struct StatsView: View {
                     .frame(height: 44)
             )
         }
-        let level = CalendarHeatmapMath.level(expenseMinor: cell.expenseMinor, maxExpenseMinor: maxDayMinor)
+        let level = CalendarHeatmapMath.quantileLevel(expenseMinor: cell.expenseMinor, sortedNonZeroExpenses: sortedNonZeroExpenses)
         let fillHex = palette.fills[min(max(level, 0), palette.fills.count - 1)]
         let textHex = palette.textHexes[min(max(level, 0), palette.textHexes.count - 1)]
         let isSelected = selectedDay.map { AppCalendar.gregorian.isDate($0, inSameDayAs: day) } ?? false
