@@ -273,10 +273,7 @@ struct OnboardingView: View {
         let scopeBook = currentBookIdForSetup
         var seen = Set<UUID>()
         return accounts
-            .filter { acc in
-                acc.deletedAt == nil && !acc.isArchived && !acc.isSystem
-                    && (scopeBook == nil || acc.bookId == scopeBook)
-            }
+            .filter { $0.deletedAt == nil && !$0.isArchived && !$0.isSystem && (scopeBook == nil || $0.bookId == scopeBook) }
             .filter { seen.insert($0.id).inserted }
             .sorted { lhs, rhs in
                 if lhs.sortOrder != rhs.sortOrder { return lhs.sortOrder < rhs.sortOrder }
