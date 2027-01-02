@@ -327,7 +327,10 @@ struct ImportPreviewStepView: View {
         switch filter {
         case .all: return items
         case .fallbackOther: return items.filter { $0.isFallbackOther && !$0.isHardDuplicate && !$0.isTransferLike }
-        case .softDuplicate: return items.filter { $0.isSoftDuplicate }
+        case .softDuplicate:
+            // 成对显示：不仅显示被标软重复的行，也把它同批里「同日同额同方向」的首笔伙伴一起带出来（原逻辑只标后一笔导致孤零零一行）
+            let flaggedKeys = Set(items.filter { $0.isSoftDuplicate && !$0.isHardDuplicate && $0.row.kind != nil }.map { dayAmountSignature($0) })
+            return items.filter { !$0.isHardDuplicate && $0.row.kind != nil && flaggedKeys.contains(dayAmountSignature($0)) }
         case .transfer: return items.filter { $0.isTransferLike }
         }
     }
@@ -341,7 +344,20 @@ struct ImportPreviewStepView: View {
             buckets[day, default: []].append(item)
         }
         // 日期分组按日期降序排列（最新日期在上，与 iCost 一致），仅排序 UI 分组不改原始 items 顺序
-        return order.sorted(by: { $0 > $1 }).map { day in PreviewDayGroup(day: day, items: buckets[day] ?? []) }
+        return order.sorted(by: { $0 > $1 }).map { day in
+            var bucket = buckets[day] ?? []
+            if filter == .softDuplicate {
+                // 同一疑似组内按配对 key 聚簇，同 key 的首笔在前、疑似重复行紧挨其后，成对相邻展示
+                bucket.sort { lhs, rhs in
+                    let ka = dayAmountSignature(lhs)
+                    let kb = dayAmountSignature(rhs)
+                    if ka != kb { return ka < kb }
+                    if lhs.isSoftDuplicate != rhs.isSoftDuplicate { return !lhs.isSoftDuplicate }
+                    return lhs.row.occurredAt < rhs.row.occurredAt
+                }
+            }
+            return PreviewDayGroup(day: day, items: bucket)
+        }
     }
 
     private func isEffectivelySkipped(_ item: ImportPreviewItem) -> Bool {
@@ -633,6 +649,15 @@ struct ImportPreviewStepView: View {
                     .frame(maxWidth: .infinity)
                     .cardStyle()
             }
+            if filter == .softDuplicate {
+                Text("已把配对的双方放在一起对照：「已在账本」或「配对首笔」是之前已有的记录，紧随其后的「疑似重复」是本次新解析的行。确认重复点右侧减号跳过；若是两笔真实消费就都保留。")
+                    .font(Theme.Fonts.small)
+                    .foregroundStyle(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(Theme.Spacing.l)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .cardStyle(padding: 0)
+            }
             ForEach(dayGroups) { group in
                 VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                     HStack(spacing: Theme.Spacing.s) {
@@ -640,10 +665,16 @@ struct ImportPreviewStepView: View {
                             .font(Theme.Fonts.smallStrong)
                             .foregroundStyle(Theme.textSecondary)
                         Spacer(minLength: Theme.Spacing.s)
-                        Text("支出 \(Money.format(dayExpenseMinor(group.items)))")
-                            .font(Theme.Fonts.small)
-                            .foregroundStyle(Theme.textSecondary)
-                            .monospacedDigit()
+                        if filter == .softDuplicate {
+                            Text("\(group.items.filter { $0.isSoftDuplicate }.count) 笔疑似待确认")
+                                .font(Theme.Fonts.small)
+                                .foregroundStyle(Theme.textSecondary)
+                        } else {
+                            Text("支出 \(Money.format(dayExpenseMinor(group.items)))")
+                                .font(Theme.Fonts.small)
+                                .foregroundStyle(Theme.textSecondary)
+                                .monospacedDigit()
+                        }
                         Button {
                             if collapsedDays.contains(group.day) {
                                 collapsedDays.remove(group.day)
@@ -664,6 +695,15 @@ struct ImportPreviewStepView: View {
                     if !collapsedDays.contains(group.day) {
                         VStack(spacing: 0) {
                             ForEach(Array(group.items.enumerated()), id: \.element.id) { index, item in
+                                if filter == .softDuplicate {
+                                    let isHeadOfPair = index == 0 || dayAmountSignature(group.items[index - 1]) != dayAmountSignature(item)
+                                    if isHeadOfPair {
+                                        ForEach(libraryMatches(for: item), id: \.id) { libTxn in
+                                            libraryReferenceRow(libTxn)
+                                            LedgerHairline(leading: isSelecting ? 88 : 60, trailing: Theme.Spacing.l)
+                                        }
+                                    }
+                                }
                                 previewRow(item)
                                 if index < group.items.count - 1 {
                                     LedgerHairline(leading: isSelecting ? 88 : 60, trailing: Theme.Spacing.l)
@@ -702,7 +742,63 @@ struct ImportPreviewStepView: View {
     }
 
     private var selectableFilteredIds: [UUID] {
-        filteredItems.filter { !$0.isHardDuplicate }.map(\.id)
+        // 「仅看疑似重复」下的全选只选中真正被标疑似的行，绝不把只是带出来对照的「配对首笔」一起选中误跳过
+        filteredItems.filter { !$0.isHardDuplicate && (filter != .softDuplicate || $0.isSoftDuplicate) }.map(\.id)
+    }
+
+    private func dayAmountSignature(_ item: ImportPreviewItem) -> String {
+        let day = Int(AppCalendar.gregorian.startOfDay(for: item.row.occurredAt).timeIntervalSince1970)
+        let dir = item.row.kind == .income ? 1 : 0
+        return "\(day)|\(dir)|\(Money.absMinor(item.row.amountMinor))"
+    }
+
+    /// 库内已有且与本行同日同额同方向的有效流水（最多取前 3 笔防刷屏），用于对照「账本里已有那笔」。
+    private func libraryMatches(for item: ImportPreviewItem) -> [Txn] {
+        guard filter == .softDuplicate, let kind = item.row.kind else { return [] }
+        let day = AppCalendar.gregorian.startOfDay(for: item.row.occurredAt)
+        let amount = Money.absMinor(item.row.amountMinor)
+        let matches = allTxns.filter { txn in
+            txn.deletedAt == nil && (txn.type == .expense || txn.type == .income)
+                && txn.bookId == effectiveBookId
+                && ((kind == .income && txn.type == .income) || (kind != .income && txn.type == .expense))
+                && AppCalendar.gregorian.startOfDay(for: txn.occurredAt) == day
+                && Money.absMinor(txn.amountMinor) == amount
+        }
+        return Array(matches.sorted { $0.occurredAt < $1.occurredAt }.prefix(3))
+    }
+
+    private func libraryReferenceRow(_ txn: Txn) -> some View {
+        let cat = txn.categoryId.flatMap { id in displayCategories.first { $0.id == id } }
+        let accName = allAccounts.first { $0.id == txn.accountId }?.name ?? "已有账户"
+        let detailParts = [timeString(txn.occurredAt), txn.note, txn.payee, accName]
+            .compactMap { value -> String? in
+                guard let s = value, !s.isEmpty else { return nil }
+                return s
+            }
+            .joined(separator: " · ")
+        return HStack(spacing: 10) {
+            CategoryIconView(category: cat, size: 36)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(cat?.name ?? (txn.type == .income ? "收入" : "支出"))
+                    .font(Theme.Fonts.rowTitleStrong)
+                    .foregroundStyle(.primary)
+                HStack(spacing: 5) {
+                    Text(detailParts)
+                        .font(Theme.Fonts.small)
+                        .foregroundStyle(Theme.textSecondary)
+                        .lineLimit(1)
+                    tinyBadge("已在账本", color: Theme.textSecondary)
+                }
+            }
+            Spacer(minLength: 4)
+            Text(Money.format(Money.absMinor(txn.amountMinor)))
+                .font(Theme.Fonts.amountM)
+                .monospacedDigit()
+                .foregroundStyle(Theme.textSecondary)
+        }
+        .padding(.horizontal, Theme.Spacing.l)
+        .padding(.vertical, Theme.Spacing.s)
+        .background(Theme.subtleBackground)
     }
 
     // MARK: - 单行
@@ -751,6 +847,8 @@ struct ImportPreviewStepView: View {
                         tinyBadge("已导入", color: Theme.warning)
                     } else if item.isSoftDuplicate {
                         tinyBadge("疑似重复", color: Theme.warning)
+                    } else if filter == .softDuplicate {
+                        tinyBadge("配对首笔", color: Theme.textSecondary)
                     }
                     if item.isTransferLike {
                         tinyBadge("互转", color: Theme.accent)
@@ -779,6 +877,9 @@ struct ImportPreviewStepView: View {
                             .foregroundStyle(Theme.warning)
                             .lineLimit(1).minimumScaleFactor(0.8)
                             .frame(minHeight: 28)
+                    } else if filter == .softDuplicate && !item.isSoftDuplicate {
+                        Text("保留").font(Theme.Fonts.small).foregroundStyle(Theme.textTertiary)
+                            .lineLimit(1).minimumScaleFactor(0.8)
                     } else {
                         // 正常待导入行只放低调的减号小图标钮供单行跳过，避免每行都印「跳过」二字造成全跳过的错觉
                         Button { toggleSkip(item.id) } label: {
@@ -925,6 +1026,10 @@ struct ImportPreviewStepView: View {
 
     private func toggleSelection(_ item: ImportPreviewItem) {
         guard !item.isHardDuplicate else { return }
+        if filter == .softDuplicate, !item.isSoftDuplicate {
+            // 对照用的配对首笔不可被勾选跳过，防止误跳原本想保留的账单
+            return
+        }
         if selectedIds.contains(item.id) {
             selectedIds.remove(item.id)
         } else {
@@ -943,6 +1048,9 @@ struct ImportPreviewStepView: View {
 
     private func toggleSkip(_ id: UUID) {
         guard let idx = items.firstIndex(where: { $0.id == id }), !items[idx].isHardDuplicate else { return }
+        if filter == .softDuplicate, !items[idx].isSoftDuplicate {
+            return // 对照用的配对首笔不可被跳过
+        }
         items[idx].isSkipped.toggle()
     }
 

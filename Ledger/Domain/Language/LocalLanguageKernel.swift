@@ -70,6 +70,10 @@ struct AccountSetupDraft: Equatable {
     /// 欠款/负债/负余额语义：「欠」「欠款」「负债」「待还」「已用额度」「透支」「负」→ true。
     var isDebtBalance: Bool = false
     var warnings: [String] = []
+    /// 识别到的每月还款日（1–31，来自「1月8到期」「还款日8」等，未提及为 nil）；只给还款日时不瞎猜账单日。
+    var dueDay: Int? = nil
+    /// 识别到的每月账单日/出账日（1–31，仅明确提到「账单日/出账日」才填，未提及为 nil）。
+    var billDay: Int? = nil
 
     /// 内部带符号期初余额（分）：资产为正、负债为负。
     /// 因 `balanceMinor` 恒 >= 0 且 <= Int64.max，`-balanceMinor` 不会触发 Int64.min 取负溢出。
@@ -717,6 +721,9 @@ enum LocalLanguageKernel {
         ("华夏银行", "hxb", "华夏"), ("广发银行", "cgb", "广发"), ("广发", "cgb", "广发"),
         ("平安银行", "pab", "平安"),
         ("上海银行", "bosh", "上海"), ("北京银行", "bob", "北京"),
+        ("网商银行", "mybank", "网商"), ("网商", "mybank", "网商"),
+        ("微众银行", "webank", "微众"), ("微众", "webank", "微众"),
+        ("宁波银行", "nbcb", "宁波"),
         ("微信零钱", "wechat", nil), ("微信支付", "wechat", nil), ("微信", "wechat", nil),
         ("支付宝", "alipay", nil), ("零钱通", "lqt", nil), ("余额宝", "yeb", nil),
         ("花呗", "huabei", nil), ("借呗", "jiebei", nil),
@@ -740,6 +747,9 @@ enum LocalLanguageKernel {
         switch bankId {
         case "wechat": return "微信"
         case "alipay": return "支付宝"
+        case "mybank": return "网商"
+        case "webank": return "微众"
+        case "nbcb": return "宁波"
         default: return nil
         }
     }
@@ -748,7 +758,10 @@ enum LocalLanguageKernel {
         let patterns = [
             #"(?:尾号|后四位|末四位|卡尾)\s*:?\s*(\d{4})(?!\d)"#,
             #"(\d{4})\s*(?:尾号|卡尾)"#,
-            #"\*{2,}\s*(\d{4})(?!\d)"#
+            #"\*{2,}\s*(\d{4})(?!\d)"#,
+            // 裸 4 位卡尾：紧跟在银行/卡种词后（如「XX储蓄卡1234余额…」「XX储蓄0088余额…」），
+            // 保留前导零字符串不转 Int；后邻不得是数字、小数点或逗号，绝不把余额金额或长卡号当尾号。
+            #"(?:储蓄卡|借记卡|信用卡|贷记卡|储蓄|银行卡|卡|银行)\s*[（(]?\s*(\d{4})(?![\d.,年])"#
         ]
         for p in patterns {
             if let m = firstRegexMatch(p, in: text), let tail = captureGroup(m, 1, in: text) {
@@ -758,11 +771,44 @@ enum LocalLanguageKernel {
         return nil
     }
 
+    /// 提取每月还款日（1–31）：支持「1月8到期」「8号还款」「还款日 8」「还款日：25」；未提及返回 nil，绝不用账单日冒充。
+    private static func extractDueDay(in text: String) -> Int? {
+        let patterns = [
+            #"(?:\d{1,2}\s*月\s*)?(\d{1,2})\s*(?:日|号)?\s*(?:到期|还款(?!日))"#,
+            #"(?:最后还款日|还款日|到期日|到期)\s*[:：为是]?\s*(?:每月)?\s*(\d{1,2})(?:日|号)?(?!\d)"#
+        ]
+        for p in patterns {
+            if let m = firstRegexMatch(p, in: text),
+               let raw = captureGroup(m, 1, in: text),
+               let day = Int(raw), (1...31).contains(day) {
+                return day
+            }
+        }
+        return nil
+    }
+
+    /// 提取每月账单日（1–31）：仅在明确提到「账单日/出账日」时返回，未提及为 nil（不瞎猜账单日避免错算逾期）。
+    private static func extractBillDay(in text: String) -> Int? {
+        let patterns = [
+            #"(?:账单日|出账日)\s*[:：为是]?\s*(?:每月)?\s*(\d{1,2})\s*(?:日|号)"#,
+            #"每月\s*(\d{1,2})\s*(?:日|号)?\s*出账"#,
+            #"(?:账单日|出账日)\s*[:：为是]\s*(\d{1,2})(?!\d)"#
+        ]
+        for p in patterns {
+            if let m = firstRegexMatch(p, in: text),
+               let raw = captureGroup(m, 1, in: text),
+               let day = Int(raw), (1...31).contains(day) {
+                return day
+            }
+        }
+        return nil
+    }
+
     private static func inferAccountKind(text: String, bankId: String?) -> AccountKindHint {
         if text.contains("现金") { return .cash }
         if containsAny(text, ["花呗", "白条", "月付", "信用付", "借呗"]) { return .bnpl }
         if text.contains("信用卡") || text.contains("贷记卡") { return .credit }
-        if containsAny(text, ["储蓄卡", "借记卡", "工资卡"]) { return .debit }
+        if containsAny(text, ["储蓄卡", "借记卡", "工资卡", "储蓄"]) { return .debit }
         if containsAny(text, ["余额宝", "零钱通", "零钱", "支付宝", "微信", "云闪付", "钱包", "数字人民币"])
             || (bankId != nil && ["alipay", "wechat", "lqt", "yeb", "unionpay", "szrmb"].contains(bankId!)) {
             return .ewallet
@@ -771,7 +817,8 @@ enum LocalLanguageKernel {
         if let bid = bankId, bid != "cash" {
             let bankIds: Set<String> = [
                 "cmb", "icbc", "ccb", "abc", "boc", "bocom", "psbc", "citic", "spdb",
-                "cmbc", "cib", "ceb", "hxb", "cgb", "pab", "bosh", "bob"
+                "cmbc", "cib", "ceb", "hxb", "cgb", "pab", "bosh", "bob",
+                "mybank", "webank", "nbcb"
             ]
             if bankIds.contains(bid) {
                 if containsAny(text, ["欠", "额度", "信用"]) { return .credit }
@@ -816,7 +863,7 @@ enum LocalLanguageKernel {
     private static func isAccountStatement(_ text: String) -> Bool {
         let bank = findBank(in: text)
         let anchor = bank != nil || containsAny(text, [
-            "储蓄卡", "借记卡", "信用卡", "银行卡", "现金", "零钱", "钱包", "账户", "工资卡"
+            "储蓄卡", "借记卡", "信用卡", "银行卡", "银行", "储蓄", "现金", "零钱", "钱包", "账户", "工资卡"
         ])
         let balanceSignal = containsAny(text, ["余额", "欠款", "欠了", "负债", "待还", "额度"])
         if !anchor && !balanceSignal { return false }
@@ -842,7 +889,7 @@ enum LocalLanguageKernel {
             let curBank = findBank(in: u)
             let curIsStandaloneAccount = (curBank != nil && curBank!.id != "cash") || containsAny(u, ["储蓄卡", "信用卡", "借记卡", "现金", "零钱通", "余额宝"])
             let startsContinuation = [
-                "已用", "其中", "待还", "校准", "实际余额", "调成", "改为", "改成", "调整为"
+                "已用", "其中", "待还", "校准", "实际余额", "调成", "改为", "改成", "调整为", "还款日", "账单日", "到期"
             ].contains(where: { trimmed.hasPrefix($0) })
             let followsLimitContinuation = prev.contains("额度")
                 && ["欠", "余额", "实际"].contains(where: { trimmed.hasPrefix($0) })
@@ -887,7 +934,9 @@ enum LocalLanguageKernel {
             accountKindHint: kind,
             balanceMinor: info.magnitudeMinor,
             isDebtBalance: info.isDebt,
-            warnings: warnings
+            warnings: warnings,
+            dueDay: extractDueDay(in: utterance),
+            billDay: extractBillDay(in: utterance)
         )
     }
 
@@ -910,7 +959,9 @@ enum LocalLanguageKernel {
             accountKindHint: kind,
             balanceMinor: info.magnitudeMinor,
             isDebtBalance: info.isDebt,
-            warnings: setupWarnings
+            warnings: setupWarnings,
+            dueDay: extractDueDay(in: utterance),
+            billDay: extractBillDay(in: utterance)
         )
 
         // 当前带符号余额优先级：句中明确「当前余额/原余额/账面余额」> context.currentSignedBalanceMinor > context.currentBalancesMinor 映射

@@ -386,10 +386,10 @@ struct EntryCategoryCell: View {
 
     var body: some View {
         Button(action: onSelect) {
-            VStack(spacing: 4) {
-                CategoryIconView(category: category, size: 36)
+            VStack(spacing: 1) {
+                CategoryIconView(category: category, size: 30)
                     .overlay(
-                        RoundedRectangle(cornerRadius: CategoryIconView.cornerRadius(for: 36), style: .continuous)
+                        RoundedRectangle(cornerRadius: CategoryIconView.cornerRadius(for: 30), style: .continuous)
                             .strokeBorder(isSelected ? Theme.accent : Color.clear, lineWidth: 2)
                     )
                 Text(category.name)
@@ -397,21 +397,21 @@ struct EntryCategoryCell: View {
                     .dynamicTypeSize(.medium ... .xxxLarge)
                     .multilineTextAlignment(.center)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.5)
+                    .minimumScaleFactor(0.55)
                     .foregroundStyle(isSelected ? Theme.accent : Color.primary)
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding(.horizontal, 2)
             }
             .frame(maxWidth: .infinity, alignment: .center)
-            .frame(minHeight: 60, alignment: .center)
-            .padding(.vertical, 2)
+            .frame(minHeight: 46, alignment: .center)
+            .padding(.vertical, 1)
             .background(
-                isSelected ? Theme.accentSoft : Theme.cardBackground,
+                isSelected ? Theme.accentSoft : Color.clear,
                 in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
             )
             .overlay {
                 RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
-                    .strokeBorder(isSelected ? Theme.accent.opacity(0.5) : Theme.hairline, lineWidth: isSelected ? 1 : 0.5)
+                    .strokeBorder(isSelected ? Theme.accent.opacity(0.45) : Color.clear, lineWidth: isSelected ? 1 : 0)
                     .allowsHitTesting(false)
             }
             .contentShape(Rectangle())

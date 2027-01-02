@@ -59,9 +59,15 @@ enum NotificationService {
 
         // 信用卡：还款日前 3 天与当天
         for account in accounts where account.deletedAt == nil && account.type.isCreditLike {
-            guard let billDay = account.billDay, let dueDay = account.dueDay, billDay > 0, dueDay > 0 else { continue }
-            let cycle = CreditCardCycle(billDay: billDay, dueDay: dueDay)
-            guard let due = cycle.dueDate(reference: Date()) else { continue }
+            guard let dueDay = account.dueDay, dueDay > 0 else { continue }
+            let due: Date?
+            if let billDay = account.billDay, billDay > 0 {
+                due = CreditCardCycle(billDay: billDay, dueDay: dueDay).dueDate(reference: Date())
+            } else {
+                // 只设还款日未设账单日也按每月固定还款日提醒，不再静默漏掉提醒
+                due = CreditCardBillService.nextStandaloneDueDate(dueDay: dueDay, reference: Date())
+            }
+            guard let due else { continue }
             let copy = NotificationCopy.card(
                 accountName: account.name,
                 dueText: DateFormatter.ledgerShort.string(from: due),

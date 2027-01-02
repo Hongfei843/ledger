@@ -84,16 +84,12 @@ struct TodayHomeView: View {
         let txns: [Txn]
     }
 
-    private static let recentDayLimit = 4
-    private static let recentTxnLimit = 10
-
     private func makeRecentGroups(_ txns: [Txn]) -> [RecentDayGroup] {
         let calendar = AppCalendar.gregorian
         let sorted = TxnOrdering.newestFirst(txns)
         var groups: [RecentDayGroup] = []
         var day: Date?
         var bucket: [Txn] = []
-        var total = 0
 
         func flush() {
             guard let day, !bucket.isEmpty else { return }
@@ -105,21 +101,19 @@ struct TodayHomeView: View {
             ))
         }
 
+        // 全量展开当月全部流水（不再限制 4 天 / 10 笔），配合 LazyVStack 按需渲染保证流畅
         for txn in sorted {
-            if total >= Self.recentTxnLimit { break }
             let start = calendar.startOfDay(for: txn.occurredAt)
             if day == nil {
                 day = start
             } else if start != day! {
                 flush()
                 bucket = []
-                if groups.count >= Self.recentDayLimit { break }
                 day = start
             }
             bucket.append(txn)
-            total += 1
         }
-        if groups.count < Self.recentDayLimit { flush() }
+        flush()
         return groups
     }
 
@@ -262,7 +256,11 @@ struct TodayHomeView: View {
         let dash = (cachedDash?.monthAnchor == normalizedSelectedMonth ? cachedDash : nil) ?? makeDashboard()
         return NavigationStack(path: $path) {
             VStack(spacing: 0) {
-                topBar(greeting: greetingSubtitle(todayCount: dash.todayList.count))
+                topBar(
+                    monthAnchor: dash.monthAnchor,
+                    todayCount: dash.todayList.count,
+                    monthTxnCount: dash.monthTxnCount
+                )
                     .padding(.horizontal, Theme.Spacing.l)
                     .padding(.top, Theme.Spacing.xs)
                     .padding(.bottom, Theme.Spacing.xs)
@@ -291,14 +289,14 @@ struct TodayHomeView: View {
                             pendingSection(dash.cards)
                         }
                         todaySection(dash)
-                        historyLinks(trashedCount: dash.trashedCount)
                     }
                     .padding(.horizontal, Theme.Spacing.l)
                     .padding(.top, Theme.Spacing.m)
-                    .padding(.bottom, Theme.Spacing.xxl)
+                    .padding(.bottom, Theme.Spacing.l)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .scrollIndicators(.hidden)
+                .safeAreaPadding(.bottom, 56)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.pageBackground.ignoresSafeArea())
@@ -322,10 +320,18 @@ struct TodayHomeView: View {
 
     // MARK: - 顶部栏
 
-    private func topBar(greeting: String) -> some View {
-        LedgerPageHeader(
-            DateFormatter.ledgerTodayHeading.string(from: Date()),
-            subtitle: greeting
+    private func topBar(monthAnchor: Date, todayCount: Int, monthTxnCount: Int) -> some View {
+        // 顶部大标题与下方月份胶囊口径统一：看本月显示今天日期与问候；切到历史月份直接显示所选月份（不再上面 1月2日、下面 2026年12月 打架）
+        let isCurrentMonth = AppCalendar.gregorian.isDate(monthAnchor, equalTo: Date(), toGranularity: .month)
+        let heading = isCurrentMonth
+            ? DateFormatter.ledgerTodayHeading.string(from: Date())
+            : DateFormatter.ledgerMonthYear.string(from: monthAnchor)
+        let subtitle = isCurrentMonth
+            ? greetingSubtitle(todayCount: todayCount)
+            : "历史月份 · 共 \(monthTxnCount) 笔记录"
+        return LedgerPageHeader(
+            heading,
+            subtitle: subtitle
         ) {
             Menu {
                 Button {
@@ -487,7 +493,7 @@ struct TodayHomeView: View {
     private func todaySection(_ dash: DashboardSnapshot) -> some View {
         let groups = dash.recentGroups
         let isCurrentMonth = AppCalendar.gregorian.isDate(dash.monthAnchor, equalTo: Date(), toGranularity: .month)
-        let sectionTitle = isCurrentMonth ? "最近流水" : "\(AppCalendar.gregorian.component(.month, from: dash.monthAnchor)) 月流水"
+        let sectionTitle = isCurrentMonth ? "本月明细" : "\(AppCalendar.gregorian.component(.month, from: dash.monthAnchor)) 月明细"
         return VStack(alignment: .leading, spacing: Theme.Spacing.s) {
             HStack(alignment: .firstTextBaseline) {
                 Text(sectionTitle)
@@ -533,7 +539,7 @@ struct TodayHomeView: View {
                 .padding(Theme.Spacing.l)
                 .cardStyle()
             } else {
-                VStack(alignment: .leading, spacing: 0) {
+                LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(groups.enumerated()), id: \.element.id) { groupIndex, group in
                         dayHeader(group)
                         ForEach(Array(group.txns.enumerated()), id: \.element.id) { index, txn in
@@ -582,13 +588,29 @@ struct TodayHomeView: View {
     private func txnRow(_ txn: Txn, categoriesById: [UUID: Category]) -> some View {
         let category = txn.categoryId.flatMap { categoriesById[$0] }
         let isIncome = txn.type == .income
+        let isAdjustment = txn.type == .adjustment
         let subtitleParts = [txn.payee, txn.note].compactMap { $0 }.filter { !$0.isEmpty }
+        let amountPrefix = isAdjustment ? (txn.amountMinor >= 0 ? "+" : "−") : (isIncome ? "+" : "−")
         return HStack(spacing: Theme.Spacing.m) {
-            CategoryIconView(category: category, size: 38)
+            if isAdjustment {
+                Image(systemName: "arrow.triangle.2.circlepath")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(Theme.textSecondary)
+                    .frame(width: 38, height: 38)
+                    .background(Theme.subtleBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+            } else {
+                CategoryIconView(category: category, size: 38)
+            }
             VStack(alignment: .leading, spacing: 2) {
-                Text(category?.name ?? (isIncome ? "收入" : "未分类"))
+                Text(isAdjustment ? "余额校准" : (category?.name ?? (isIncome ? "收入" : "未分类")))
                     .font(Theme.Fonts.rowTitle)
-                if !subtitleParts.isEmpty {
+                    .foregroundStyle(isAdjustment ? Theme.textSecondary : Color.primary)
+                if isAdjustment {
+                    Text("不计收支 · 账户余额调整")
+                        .font(Theme.Fonts.small)
+                        .foregroundStyle(Theme.textTertiary)
+                        .lineLimit(1)
+                } else if !subtitleParts.isEmpty {
                     Text(subtitleParts.joined(separator: " · "))
                         .font(Theme.Fonts.small)
                         .foregroundStyle(Theme.textSecondary)
@@ -596,68 +618,12 @@ struct TodayHomeView: View {
                 }
             }
             Spacer(minLength: 0)
-            Text((isIncome ? "+" : "−") + Money.format(txn.amountMinor))
+            Text(amountPrefix + Money.format(Money.absMinor(txn.amountMinor)))
                 .font(Theme.Fonts.amountM)
                 .monospacedDigit()
-                .foregroundStyle(isIncome ? Theme.income : Color.primary)
+                .foregroundStyle(isAdjustment ? Theme.textSecondary : (isIncome ? Theme.income : Color.primary))
         }
         .frame(minHeight: 56)
-    }
-
-    // MARK: - 全部流水 / 回收站
-
-    private func historyLinks(trashedCount: Int) -> some View {
-        VStack(spacing: 0) {
-            Button {
-                path.append(.transactions)
-            } label: {
-                historyRow(
-                    symbol: "list.bullet",
-                    title: "全部流水",
-                    trailingText: nil
-                )
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("today.allTransactions")
-
-            LedgerHairline(leading: 46)
-
-            Button {
-                path.append(.trash)
-            } label: {
-                historyRow(
-                    symbol: "trash",
-                    title: "回收站",
-                    trailingText: trashedCount > 0 ? "\(trashedCount) 笔待清理" : nil
-                )
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(.horizontal, Theme.Spacing.l)
-        .cardStyle()
-    }
-
-    private func historyRow(symbol: String, title: String, trailingText: String?) -> some View {
-        HStack(spacing: Theme.Spacing.m) {
-            Image(systemName: symbol)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(Theme.textSecondary)
-                .frame(width: 22)
-            Text(title)
-                .font(Theme.Fonts.rowTitle)
-                .foregroundStyle(.primary)
-            Spacer(minLength: Theme.Spacing.s)
-            if let trailingText {
-                Text(trailingText)
-                    .font(Theme.Fonts.small)
-                    .foregroundStyle(Theme.textTertiary)
-            }
-            Image(systemName: "chevron.right")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(Theme.textTertiary)
-        }
-        .frame(minHeight: 52)
-        .contentShape(Rectangle())
     }
 
     // MARK: - 子页面

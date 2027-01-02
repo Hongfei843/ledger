@@ -7,6 +7,17 @@ struct LedgerApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     private let container: ModelContainer? = ModelContainerFactory.make()
 
+    init() {
+        // 主题色统一跟随外观皮肤：升级时一次性把旧版独立选过的强调色残留（如奶咖底配粉/黄按钮）对齐到当前皮肤默认强调色。
+        // 之后切皮肤由 selectSkin 同步写 accentHex；DesignSystem 对比度测试直接写 UserDefaults 的测试路径不受影响。
+        let defaults = UserDefaults.standard
+        let flagKey = "ui.accentFollowsSkin.v1"
+        if !defaults.bool(forKey: flagKey) {
+            defaults.set(Theme.skin.defaultAccentHex, forKey: Theme.accentHexKey)
+            defaults.set(true, forKey: flagKey)
+        }
+    }
+
     var body: some Scene {
         WindowGroup {
             if let container {

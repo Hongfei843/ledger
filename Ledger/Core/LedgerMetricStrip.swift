@@ -17,6 +17,10 @@ struct LedgerMetricItem {
 struct LedgerMetricStrip: View {
     let items: [LedgerMetricItem]
 
+    // 显式订阅皮肤与强调色：Theme 颜色用 UIColor 动态闭包读 UserDefaults，不订阅时换肤后横条会停留在旧皮肤色直到切页/切月才刷新
+    @AppStorage(Theme.skinIDKey) private var skinIDRaw: String = Theme.defaultSkin.rawValue
+    @AppStorage(Theme.accentHexKey) private var accentHexRaw: String = Theme.defaultAccentHex
+
     init(items: [LedgerMetricItem]) {
         self.items = items
     }
@@ -29,7 +33,9 @@ struct LedgerMetricStrip: View {
     }
 
     var body: some View {
-        HStack(spacing: Theme.Spacing.m) {
+        let _ = skinIDRaw
+        let _ = accentHexRaw
+        return HStack(spacing: Theme.Spacing.m) {
             ForEach(Array(items.enumerated()), id: \.offset) { index, item in
                 if index > 0 {
                     LedgerHairline(axis: .vertical, length: 28)
@@ -53,7 +59,7 @@ struct LedgerMetricStrip: View {
         .padding(.horizontal, Theme.Spacing.m)
         .padding(.vertical, Theme.Spacing.s)
         .background(
-            Theme.subtleBackground,
+            Theme.accentSoft,
             in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
         )
         .overlay {

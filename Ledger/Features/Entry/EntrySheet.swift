@@ -297,13 +297,11 @@ struct EntrySheet: View {
                         EntryDetectedPaymentBanner(detected: detected, onAdd: { showAddDetectedAccount = true })
                     }
 
-                    amountCard
-
                     middleRegion
 
-                    if !filteredAccounts.isEmpty && selectedType != .transfer {
-                        functionRow
-                    }
+                    inlineInfoRow
+
+                    amountCard
 
                     bottomBar
                 }
@@ -325,25 +323,31 @@ struct EntrySheet: View {
     private var entryHeader: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 6) {
-                cancelButton
+                HStack {
+                    cancelButton
+                }
+                .frame(width: 88, alignment: .leading)
                 typeSegmentedControl
-                Spacer(minLength: 2)
-                ocrButton
-                moreMenu
+                HStack(spacing: 0) {
+                    ocrButton
+                    moreMenu
+                }
+                .frame(width: 88, alignment: .trailing)
             }
             .padding(.horizontal, Theme.Spacing.l)
 
-            VStack(spacing: 2) {
+            VStack(spacing: 4) {
                 HStack(spacing: 6) {
                     cancelButton
-                    typeSegmentedControl
-                    Spacer(minLength: 2)
+                    Spacer(minLength: 0)
+                    ocrButton
                     moreMenu
                 }
                 .padding(.horizontal, Theme.Spacing.l)
                 HStack {
-                    Spacer()
-                    ocrButton
+                    Spacer(minLength: 0)
+                    typeSegmentedControl
+                    Spacer(minLength: 0)
                 }
                 .padding(.horizontal, Theme.Spacing.l)
             }
@@ -487,32 +491,27 @@ struct EntrySheet: View {
 
     // MARK: - 2. L-B 主卡（金额 + 账户同卡并排，下一行小时间胶囊 + 备注）
 
+    /// 金额卡与账户卡左右并列的两张独立卡片（不再嵌套），紧贴键盘上方方便边按边看金额。
     private var amountCard: some View {
-        VStack(spacing: 0) {
-            HStack(alignment: .center, spacing: Theme.Spacing.s) {
-                amountLeadingBlock
-                accountSummaryButton
-            }
-            .padding(.horizontal, Theme.Spacing.m)
-            .padding(.vertical, 6)
-
-            LedgerHairline(leading: Theme.Spacing.m, trailing: Theme.Spacing.m)
-
-            HStack(spacing: Theme.Spacing.s) {
-                timeCapsuleButton
-                noteUnderlineInput
-            }
-            .padding(.horizontal, Theme.Spacing.m)
-            .frame(minHeight: 44)
-        }
-        .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
-                .strokeBorder(Theme.hairline, lineWidth: 0.5)
-                .allowsHitTesting(false)
+        HStack(alignment: .center, spacing: Theme.Spacing.s) {
+            amountOnlyCard
+            accountSummaryButton
         }
         .padding(.horizontal, Theme.Spacing.l)
-        .padding(.top, 6)
+        .padding(.vertical, 2)
+    }
+
+    private var amountOnlyCard: some View {
+        amountLeadingBlock
+            .padding(.horizontal, Theme.Spacing.m)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, minHeight: 62, maxHeight: 62, alignment: .leading)
+            .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+                    .strokeBorder(Theme.hairline, lineWidth: 0.5)
+                    .allowsHitTesting(false)
+            }
     }
 
     private var amountLeadingBlock: some View {
@@ -620,8 +619,13 @@ struct EntrySheet: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.horizontal, Theme.Spacing.s)
-            .frame(width: 136, height: 50)
-            .background(Theme.subtleBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+            .frame(width: 140, height: 62)
+            .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+                    .strokeBorder(Theme.hairline, lineWidth: 0.5)
+                    .allowsHitTesting(false)
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle())
@@ -643,9 +647,14 @@ struct EntrySheet: View {
             }
             .foregroundStyle(Theme.accent)
             .dynamicTypeSize(.medium ... .xxLarge)
-            .padding(.horizontal, 10)
-            .frame(height: 28)
-            .background(Theme.subtleBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+            .padding(.horizontal, 8)
+            .frame(height: 32)
+            .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                    .strokeBorder(Theme.hairline, lineWidth: 0.5)
+                    .allowsHitTesting(false)
+            }
             .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
@@ -654,20 +663,26 @@ struct EntrySheet: View {
     }
 
     private var noteUnderlineInput: some View {
-        TextField("备注（选填）", text: $note)
+        TextField("备注", text: $note)
             .font(Theme.Fonts.callout)
             .dynamicTypeSize(.medium ... .xxLarge)
             .foregroundStyle(.primary)
             .focused($focusedField, equals: .note)
             .submitLabel(.done)
             .onSubmit { focusedField = nil }
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .background(alignment: .bottom) {
-                Rectangle()
-                    .fill(focusedField == .note ? Theme.accent : Theme.hairline)
-                    .frame(height: focusedField == .note ? 1 : 0.5)
+            .padding(.horizontal, 8)
+            .frame(minHeight: 32)
+            .background(
+                Theme.cardBackground,
+                in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                    .strokeBorder(focusedField == .note ? Theme.accent : Theme.hairline, lineWidth: focusedField == .note ? 1 : 0.5)
                     .allowsHitTesting(false)
             }
+            .frame(minHeight: 44)
+            .accessibilityLabel("备注")
     }
 
     private var shortDateTitle: String {
@@ -754,7 +769,7 @@ struct EntrySheet: View {
             categorySettingsMenu
         }
         .padding(.horizontal, Theme.Spacing.l)
-        .frame(minHeight: 44)
+        .frame(minHeight: 40)
     }
 
     private var categorySettingsMenu: some View {
@@ -795,7 +810,7 @@ struct EntrySheet: View {
     }
 
     /// 分类网格唯一行/列间距：与 K-5 键盘横向间距同为 6pt，左右边距同为 16pt，实现 5 列像素级竖向对齐。
-    private static let categoryGridSpacing: CGFloat = 6
+    private static let categoryGridSpacing: CGFloat = 5
 
     private var categoryColumns: [GridItem] {
         Array(repeating: GridItem(.flexible(), spacing: Self.categoryGridSpacing), count: CategoryGridMetrics.compactColumns)
@@ -826,15 +841,22 @@ struct EntrySheet: View {
             .padding(.bottom, Theme.Spacing.xs)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .scrollBounceBehavior(.basedOnSize)
         .scrollDismissesKeyboard(.interactively)
     }
 
-    // MARK: - 4. 分类与键盘之间的紧凑功能行（商家输入 + 报销 chip + 编辑改类时的规则学习开关）
+    // MARK: - 4. 时间 / 备注 / 商家 / 报销 一行紧凑功能胶囊（始终一行，不折行）
 
-    private var functionRow: some View {
-        ViewThatFits(in: .horizontal) {
+    private var inlineInfoRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: Theme.Spacing.s) {
-                payeeUnderlineInput
+                timeCapsuleButton
+                noteUnderlineInput
+                    .frame(minWidth: 68, idealWidth: 92, maxWidth: 150)
+                if selectedType != .transfer {
+                    payeeUnderlineInput
+                        .frame(minWidth: 68, idealWidth: 92, maxWidth: 150)
+                }
                 if selectedType == .expense {
                     reimburseButton
                 }
@@ -842,41 +864,32 @@ struct EntrySheet: View {
                     rememberRuleChip
                 }
             }
-
-            VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-                payeeUnderlineInput
-                    .frame(maxWidth: .infinity)
-                HStack(spacing: Theme.Spacing.s) {
-                    if selectedType == .expense {
-                        reimburseButton
-                    }
-                    if canOfferRememberRule {
-                        rememberRuleChip
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Theme.Spacing.l)
         }
-        .padding(.horizontal, Theme.Spacing.l)
+        .scrollBounceBehavior(.basedOnSize)
         .frame(minHeight: 44)
     }
 
     private var payeeUnderlineInput: some View {
-        TextField("商家 / 对方", text: $payee)
+        TextField("商家", text: $payee)
             .font(Theme.Fonts.callout)
             .dynamicTypeSize(.medium ... .xxLarge)
             .foregroundStyle(.primary)
             .focused($focusedField, equals: .payee)
             .submitLabel(.done)
             .onSubmit { focusedField = nil }
-            .frame(minWidth: 72, maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .padding(.horizontal, 2)
-            .background(alignment: .bottom) {
-                Rectangle()
-                    .fill(focusedField == .payee ? Theme.accent : Theme.hairline)
-                    .frame(height: focusedField == .payee ? 1 : 0.5)
+            .padding(.horizontal, 8)
+            .frame(minHeight: 32)
+            .background(
+                Theme.cardBackground,
+                in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                    .strokeBorder(focusedField == .payee ? Theme.accent : Theme.hairline, lineWidth: focusedField == .payee ? 1 : 0.5)
                     .allowsHitTesting(false)
             }
+            .frame(minHeight: 44)
             .accessibilityLabel("商家 / 对方")
     }
 

@@ -1,9 +1,10 @@
 import SwiftUI
 
-/// 记一笔 2.0 K-5 键盘：5 列 × 4 行共 20 键，`+` `−` `×` `÷` 全部独立成键。
-/// - 键帽视觉高 44pt（触控热区同为 44pt），间距与 5 列分类网格同为 6pt，左右边距同为 16pt；
-/// - 末行 `.` `0` 各一列，`=` 跨第 3–5 列（`.gridCellColumns(3)`）；
-/// - 纸面键帽细描边零底唇，`=` 实色主题色白字主键，运算符用主题色。
+/// 记一笔键盘 2.2.1 重排（按用户真机反馈）：5 列 × 4 行纸面键帽。
+/// - 左侧 3 列放数字与小数点（`1-9` + 底行 `.` `0` `C`）；
+/// - 第 4 列 `+` `−` `×` `÷` 从上到下竖着排一列；
+/// - 第 5 列顶格退格 `⌫`，下方 `=` 为竖向 3×1 大主键（高 = 3 个键高 + 2 个间距，底部与左侧第 4 行像素级对齐）。
+/// 采用 HStack 包 5 个 VStack 列布局，不使用 Grid 跨行占位机制，彻底避免跨行列错位。
 struct EntryK5Keypad: View {
     var activeOperator: CalcOp? = nil
     let onDigit: (String) -> Void
@@ -14,37 +15,50 @@ struct EntryK5Keypad: View {
     let onEquals: () -> Void
 
     static let keySpacing: CGFloat = 6
-    static let keyHeight: CGFloat = 44
+    static let keyHeight: CGFloat = 46
+    static let equalsHeight: CGFloat = keyHeight * 3 + keySpacing * 2
 
     var body: some View {
-        Grid(horizontalSpacing: Self.keySpacing, verticalSpacing: Self.keySpacing) {
-            GridRow {
+        HStack(alignment: .top, spacing: Self.keySpacing) {
+            VStack(spacing: Self.keySpacing) {
                 digitKey("1")
+                digitKey("4")
+                digitKey("7")
+                decimalKey
+            }
+            .frame(maxWidth: .infinity)
+
+            VStack(spacing: Self.keySpacing) {
                 digitKey("2")
+                digitKey("5")
+                digitKey("8")
+                digitKey("0")
+            }
+            .frame(maxWidth: .infinity)
+
+            VStack(spacing: Self.keySpacing) {
                 digitKey("3")
+                digitKey("6")
+                digitKey("9")
+                clearKey
+            }
+            .frame(maxWidth: .infinity)
+
+            // 第 4 列：加减乘除竖排一列
+            VStack(spacing: Self.keySpacing) {
                 operatorKey(CalcOp.plus)
                 operatorKey(CalcOp.minus)
-            }
-            GridRow {
-                digitKey("4")
-                digitKey("5")
-                digitKey("6")
                 operatorKey(CalcOp.multiply)
                 operatorKey(CalcOp.divide)
             }
-            GridRow {
-                digitKey("7")
-                digitKey("8")
-                digitKey("9")
-                clearKey
+            .frame(maxWidth: .infinity)
+
+            // 第 5 列：顶部退格，下方 3×1 竖大等号
+            VStack(spacing: Self.keySpacing) {
                 backspaceKey
-            }
-            GridRow {
-                decimalKey
-                digitKey("0")
                 equalsKey
-                    .gridCellColumns(3)
             }
+            .frame(maxWidth: .infinity)
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .contain)
@@ -146,10 +160,10 @@ struct EntryK5Keypad: View {
             onEquals()
         } label: {
             Text("=")
-                .font(.system(size: 22, weight: .semibold))
+                .font(.system(size: 26, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
-                .frame(height: Self.keyHeight)
+                .frame(height: Self.keyHeight * 3 + Self.keySpacing * 2)
                 .background(Theme.accentSolid, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
         }
         .buttonStyle(PressableStyle())

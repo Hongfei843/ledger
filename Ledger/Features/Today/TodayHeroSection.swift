@@ -19,6 +19,8 @@ struct TodayHeroSection: View {
     var swipeArbiter: TabSwipeArbiter? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(Theme.skinIDKey) private var skinIDRaw: String = Theme.defaultSkin.rawValue
+    @AppStorage(Theme.accentHexKey) private var accentHexRaw: String = Theme.defaultAccentHex
 
     @State private var reelOpen = false
     @State private var pullHeight: CGFloat = 0
@@ -53,7 +55,9 @@ struct TodayHeroSection: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let _ = skinIDRaw
+        let _ = accentHexRaw
+        return VStack(alignment: .leading, spacing: 0) {
             eyebrowRow
 
             // 不用 if 移除视图：直接对 Animatable 的 frame(height:) 做高度折叠，展开与收起都顺滑不跳变。

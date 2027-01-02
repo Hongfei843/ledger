@@ -507,6 +507,16 @@ struct AccountBatchSetupSheet: View {
                                 .font(Theme.Fonts.small)
                                 .foregroundStyle(Theme.textSecondary)
                         }
+                        if let due = entry.setup.dueDay {
+                            Text("还款日 \(due) 日")
+                                .font(Theme.Fonts.smallStrong)
+                                .foregroundStyle(Theme.accent)
+                        }
+                        if let bill = entry.setup.billDay {
+                            Text("账单日 \(bill) 日")
+                                .font(Theme.Fonts.small)
+                                .foregroundStyle(Theme.textSecondary)
+                        }
                     }
                 }
                 Spacer(minLength: 0)
@@ -946,6 +956,10 @@ struct AccountBatchSetupSheet: View {
         )
         isApplying = false
         if outcome.saved {
+            // 成功后清空待执行意图，防止用户不点「完成」关闭弹窗而重复点击「确认执行」造成重复建卡
+            for idx in entries.indices where entries[idx].action != .skip {
+                entries[idx].action = .skip
+            }
             Haptics.success()
             resultOutcome = outcome
             showResultAlert = true

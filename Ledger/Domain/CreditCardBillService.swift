@@ -20,6 +20,37 @@ enum CreditCardBillService {
         return CreditCardCycle(billDay: billDay, dueDay: dueDay)
     }
 
+    /// 仅设置还款日（未设账单日）时的「下一次还款日」：
+    /// 本月还款日 >= 今天（按 startOfDay 比）取本月，否则取下月，自动处理 31 号短月钳制。
+    static func nextStandaloneDueDate(
+        dueDay: Int,
+        reference: Date,
+        calendar: Calendar = AppCalendar.gregorian
+    ) -> Date? {
+        guard (1...31).contains(dueDay) else { return nil }
+        let today = calendar.startOfDay(for: reference)
+        let comps = calendar.dateComponents([.year, .month], from: today)
+        if let monthDay = clampedDayDate(year: comps.year, month: comps.month, day: dueDay, calendar: calendar),
+           monthDay >= today {
+            return monthDay
+        }
+        let nextMonth = calendar.date(byAdding: .month, value: 1, to: today) ?? today
+        let nc = calendar.dateComponents([.year, .month], from: nextMonth)
+        return clampedDayDate(year: nc.year, month: nc.month, day: dueDay, calendar: calendar)
+    }
+
+    private static func clampedDayDate(year: Int?, month: Int?, day: Int, calendar: Calendar) -> Date? {
+        guard let year, let month else { return nil }
+        var comps = DateComponents()
+        comps.year = year
+        comps.month = month
+        comps.day = 1
+        guard let first = calendar.date(from: comps) else { return nil }
+        let range = calendar.range(of: .day, in: .month, for: first)
+        comps.day = min(day, range?.count ?? day)
+        return calendar.date(from: comps)
+    }
+
     /// 按最近一个完整账单周期的消费估算本期应还（退款冲减，最低 0）
     static func estimatedBillMinor(
         account: Account,

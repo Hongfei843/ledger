@@ -256,6 +256,20 @@ struct AccountDetailView: View {
                 if let statement = info.registered, statement.outstandingMinor > 0 {
                     Button("记还款") { repayingStatement = statement }
                 }
+            } else if let dueDay = account.dueDay,
+                      let nextDue = CreditCardBillService.nextStandaloneDueDate(dueDay: dueDay, reference: Date()) {
+                Text("未设账单日：按每月 \(dueDay) 日还款提醒（在账单设置补充账单日后显示完整账单周期）")
+                    .font(.caption2)
+                    .foregroundStyle(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                LabeledContent("最后还款日", value: DateFormatter.ledgerShort.string(from: nextDue))
+                let days = AppCalendar.gregorian.dateComponents(
+                    [.day],
+                    from: AppCalendar.startOfDay(Date()),
+                    to: AppCalendar.startOfDay(nextDue)
+                ).day ?? 0
+                LabeledContent("剩余天数", value: days >= 0 ? "\(days) 天" : "已逾期 \(-days) 天")
+                    .foregroundStyle(days < 0 ? Theme.danger : .primary)
             } else {
                 Text("设置账单日与还款日后显示")
                     .font(.caption2)

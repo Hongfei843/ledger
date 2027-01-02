@@ -347,12 +347,12 @@ final class EntryLBM2Tests: XCTestCase {
         let keypad = readSource("Ledger/Features/Entry/EntryK5Keypad.swift")
         XCTAssertFalse(keypad.isEmpty)
         for needle in [
-            "Grid(horizontalSpacing:",
+            "HStack(alignment: .top, spacing: Self.keySpacing)",
             "CalcOp.plus",
             "CalcOp.minus",
             "CalcOp.multiply",
             "CalcOp.divide",
-            ".gridCellColumns(3)",
+            "Self.keyHeight * 3 + Self.keySpacing * 2",
             ".keycapStyle()",
             ".accessibilityLabel"
         ] {
@@ -370,6 +370,23 @@ final class EntryLBM2Tests: XCTestCase {
         XCTAssertTrue(planSource.contains("import Foundation"))
         XCTAssertFalse(planSource.contains("import SwiftUI"))
         XCTAssertFalse(planSource.contains("import SwiftData"))
+    }
+
+    func testK5KeypadVerticalOperatorColumnAndEntryLayoutOrderContracts() throws {
+        let keypad = readSource("Ledger/Features/Entry/EntryK5Keypad.swift")
+        let plusR = try XCTUnwrap(keypad.range(of: "operatorKey(CalcOp.plus)"))
+        let minusR = try XCTUnwrap(keypad.range(of: "operatorKey(CalcOp.minus)"))
+        let mulR = try XCTUnwrap(keypad.range(of: "operatorKey(CalcOp.multiply)"))
+        let divR = try XCTUnwrap(keypad.range(of: "operatorKey(CalcOp.divide)"))
+        XCTAssertTrue(plusR.lowerBound < minusR.lowerBound && minusR.lowerBound < mulR.lowerBound && mulR.lowerBound < divR.lowerBound, "加减乘除须从上到下竖排一列")
+        XCTAssertEqual(EntryK5Keypad.equalsHeight, EntryK5Keypad.keyHeight * 3 + EntryK5Keypad.keySpacing * 2, "等号竖跨 3 行高度精确匹配 3 键 + 2 间距")
+
+        let sheet = readSource("Ledger/Features/Entry/EntrySheet.swift")
+        let catR = try XCTUnwrap(sheet.range(of: "middleRegion\n"))
+        let infoR = try XCTUnwrap(sheet.range(of: "inlineInfoRow\n"))
+        let amtR = try XCTUnwrap(sheet.range(of: "amountCard\n"))
+        let barR = try XCTUnwrap(sheet.range(of: "bottomBar\n"))
+        XCTAssertTrue(catR.lowerBound < infoR.lowerBound && infoR.lowerBound < amtR.lowerBound && amtR.lowerBound < barR.lowerBound, "分类区 → 一行 chips → 金额与账户并列卡 → 键盘 顺序契约")
     }
 
     func testNewAndModifiedSourcesRespectDesignGuardrails() {

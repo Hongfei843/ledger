@@ -171,6 +171,8 @@ struct BatchWriteStep: Equatable {
     var categoryId: UUID?
     var occurredAt: Date
     var reason: String?
+    var dueDay: Int? = nil
+    var billDay: Int? = nil
 
     init(
         kind: Kind,
@@ -193,7 +195,9 @@ struct BatchWriteStep: Equatable {
         note: String = "",
         categoryId: UUID? = nil,
         occurredAt: Date = Date(),
-        reason: String? = nil
+        reason: String? = nil,
+        dueDay: Int? = nil,
+        billDay: Int? = nil
     ) {
         self.kind = kind
         self.entryId = entryId
@@ -216,6 +220,8 @@ struct BatchWriteStep: Equatable {
         self.categoryId = categoryId
         self.occurredAt = occurredAt
         self.reason = reason
+        self.dueDay = dueDay
+        self.billDay = billDay
     }
 }
 
@@ -300,7 +306,10 @@ enum AccountBatchApplier {
         "cgb": ["广发"],
         "pab": ["平安"],
         "wechat": ["微信零钱"],
-        "alipay": ["支付宝余额"]
+        "alipay": ["支付宝余额"],
+        "mybank": ["网商", "网商银行"],
+        "webank": ["微众", "微众银行"],
+        "nbcb": ["宁波", "宁波银行"]
     ]
 
     private static let genericNames: Set<String> = [
@@ -741,7 +750,9 @@ enum AccountBatchApplier {
                     sortOrder: nextSortOrder,
                     includeInNetWorth: true,
                     targetSignedBalanceMinor: entry.targetSignedBalanceMinor,
-                    occurredAt: occurredAt
+                    occurredAt: occurredAt,
+                    dueDay: entry.setup.dueDay,
+                    billDay: entry.setup.billDay
                 ))
                 nextSortOrder += 1
 
@@ -790,7 +801,9 @@ enum AccountBatchApplier {
                         targetSignedBalanceMinor: entry.targetSignedBalanceMinor,
                         note: calibrationNote,
                         occurredAt: occurredAt,
-                        reason: "当前余额已与目标一致，无需调整"
+                        reason: "当前余额已与目标一致，无需调整",
+                        dueDay: entry.setup.dueDay,
+                        billDay: entry.setup.billDay
                     ))
                     continue
                 }
@@ -806,11 +819,47 @@ enum AccountBatchApplier {
                     adjustmentAmountMinor: delta,
                     note: calibrationNote,
                     categoryId: nil,
-                    occurredAt: occurredAt
+                    occurredAt: occurredAt,
+                    dueDay: entry.setup.dueDay,
+                    billDay: entry.setup.billDay
                 ))
             }
         }
         return steps
+    }
+
+    /// 写库前幂等兜底：判断当前库是否已存在等价的同名/同卡账户，防止用户重复点击执行或对旧草稿重复执行建出双胞胎账户。
+    static func hasEquivalentExistingAccount(
+        setup: AccountSetupDraft,
+        in accounts: [Account],
+        bookId: UUID
+    ) -> Bool {
+        let pool = accounts.filter { isEligibleExistingAccount($0, bookId: bookId) }
+        let tail = (setup.cardTail ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedType = resolvedAccountType(hint: setup.accountKindHint, bankId: setup.bankId)
+        if !tail.isEmpty {
+            return pool.contains { acc in
+                let accTail = (acc.cardTail ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                return accTail == tail && !hasBankConflict(acc.bankId, setup.bankId)
+            }
+        }
+        if isSpecificBank(setup.bankId), let bid = setup.bankId {
+            // 无尾号时改严格全名匹配（不因含同一品牌词就把用户想另建的第二张同行卡跳掉），仍保留银行冲突排除
+            let targetName = normalizedName(setup.suggestedName)
+            guard !targetName.isEmpty else { return false }
+            return pool.contains { acc in
+                !hasBankConflict(acc.bankId, bid)
+                    && acc.type == resolvedType
+                    && normalizedName(acc.name) == targetName
+            }
+        }
+        let targetName = normalizedName(setup.suggestedName)
+        guard !targetName.isEmpty else { return false }
+        return pool.contains { acc in
+            !hasBankConflict(acc.bankId, setup.bankId)
+                && normalizedName(acc.name) == targetName
+                && acc.type == resolvedType
+        }
     }
 
     // MARK: ModelContext 执行（PersistenceGuard 纪律）
@@ -839,8 +888,21 @@ enum AccountBatchApplier {
         }
 
         // 2. 纯函数计划（顺序考虑同批内前序调整对后续差额的影响）。
+        // 写库前重查实时账户做幂等过滤：只拦「未匹配已有账户（matchedAccountId == nil）的旧 .createNew 草稿」跨次重击建重复卡；
+        // 用户手动显式把已匹配行改为 .createNew（「另建一个」）时尊重用户意图不拦，也绝不碰校准项（兼容同批 [entry, entry] 校准测试）。
+        let effectiveEntries: [BatchDraftEntry] = entries.map { entry in
+            var copy = entry
+            if case .createNew = entry.action,
+               entry.matchedAccountId == nil,
+               hasEquivalentExistingAccount(setup: entry.setup, in: allAccounts, bookId: bookId) {
+                copy.action = .skip
+            }
+            return copy
+        }
+        let existingById = Dictionary(allAccounts.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+
         let steps = planAll(
-            entries: entries,
+            entries: effectiveEntries,
             accounts: allAccounts,
             transactions: allTxns,
             bookId: bookId,
@@ -867,6 +929,8 @@ enum AccountBatchApplier {
                 account.cardTail = step.cardTail
                 account.institution = step.institution
                 account.includeInNetWorth = step.includeInNetWorth
+                if let due = step.dueDay { account.dueDay = due }
+                if let bill = step.billDay { account.billDay = bill }
                 account.createdAt = step.occurredAt
                 account.updatedAt = step.occurredAt
                 context.insert(account)
@@ -895,9 +959,19 @@ enum AccountBatchApplier {
                 insertedTxns.append(txn)
                 outcome.adjustedCount += 1
                 outcome.adjustmentTxnIds.append(txn.id)
+                if let target = existingById[accountId] {
+                    if let due = step.dueDay { target.dueDay = due }
+                    if let bill = step.billDay { target.billDay = bill }
+                    target.updatedAt = step.occurredAt
+                }
 
             case .unchanged:
                 outcome.unchangedCount += 1
+                if let accountId = step.accountId, let target = existingById[accountId] {
+                    if let due = step.dueDay { target.dueDay = due }
+                    if let bill = step.billDay { target.billDay = bill }
+                    target.updatedAt = step.occurredAt
+                }
 
             case .skip:
                 outcome.skippedCount += 1

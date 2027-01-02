@@ -127,7 +127,7 @@ struct SettingsView: View {
     // MARK: - 多配色皮肤
 
     /// 2.0 多配色皮肤切换：皮肤换整套表面/描边/字体气质 token（不改布局骨架），并带入该皮肤推荐强调色；
-    /// 下方「主题色」色点仍可在任意皮肤内微调强调色。
+    /// 强调色统一跟随皮肤，不再单独提供「主题色」色点，避免奶咖皮肤配粉色/金黄按钮的混搭割裂。
     private var skinSection: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s) {
             Text("外观皮肤")
@@ -333,21 +333,6 @@ struct SettingsView: View {
 
                 LedgerHairline(leading: Theme.Spacing.l)
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("主题色")
-                        .font(Theme.Fonts.rowTitle)
-                    // 8 个色点排成一行（每格等宽 44pt 热区），不再折成两行
-                    HStack(spacing: 0) {
-                        ForEach(Theme.presets) { preset in
-                            themeDot(preset)
-                        }
-                    }
-                }
-                .padding(.vertical, Theme.Spacing.s)
-                .padding(.horizontal, Theme.Spacing.l)
-
-                LedgerHairline(leading: Theme.Spacing.l)
-
                 toggleRow("还款提醒", isOn: $remindersEnabled)
                     .onChange(of: remindersEnabled) { _, enabled in
                         Task {
@@ -493,43 +478,4 @@ struct SettingsView: View {
         .padding(.horizontal, Theme.Spacing.l)
     }
 
-    private func themeDot(_ preset: Theme.Preset) -> some View {
-        let hex = String(format: "%06X", preset.hex)
-        let selected = accentHex.uppercased() == hex
-        return Button {
-            withAnimation(Theme.Motion.resolved(Theme.Motion.springStandard, reduceMotion: reduceMotion)) {
-                accentHex = hex
-            }
-            Haptics.selection()
-        } label: {
-            ZStack {
-                Circle()
-                    .fill(Color(hex: preset.hex))
-                    .frame(width: 26, height: 26)
-                // 选中态在彩色点外再画一圈可见外环（原实现白勾画在浅色柠檬点上几乎看不见）
-                Circle()
-                    .strokeBorder(selected ? Theme.accent : Color.clear, lineWidth: 2)
-                    .frame(width: 32, height: 32)
-                if selected {
-                    Circle()
-                        .fill(Color(hex: preset.hex))
-                        .frame(width: 24, height: 24)
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(contrastCheckmarkColor(on: preset.hex))
-                }
-            }
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(preset.name)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
-    private func contrastCheckmarkColor(on hex: UInt32) -> Color {
-        let ui = UIColor(hex: hex)
-        let white = UIColor.white
-        return ui.contrastRatio(against: white) >= 3.5 ? .white : Color(hex: 0x222624)
-    }
 }

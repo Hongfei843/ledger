@@ -17,6 +17,9 @@ struct OnboardingView: View {
     @State private var showAddAccount = false
     @State private var showBatchSheet = false
     @State private var balanceInputs: [UUID: String] = [:]
+    @State private var creditDueDays: [UUID: Int] = [:]
+    @State private var creditBillDays: [UUID: Int] = [:]
+    @State private var creditBillTouched: Set<UUID> = []
 
     private struct Preset: Identifiable {
         let id: String
@@ -36,7 +39,7 @@ struct OnboardingView: View {
     ]
 
     private var creditAccounts: [Account] {
-        accounts.filter { $0.deletedAt == nil && $0.type.isCreditLike }
+        setupAccounts.filter { $0.type.isCreditLike }
     }
 
     var body: some View {
@@ -225,6 +228,15 @@ struct OnboardingView: View {
                         )
                         TextField("账户名", text: nameBinding(account))
                             .textFieldStyle(.roundedBorder)
+                        if let tail = account.cardTail, !tail.isEmpty {
+                            Text("尾号 \(tail)")
+                                .font(Theme.Fonts.smallStrong)
+                                .foregroundStyle(Theme.accent)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 5)
+                                .background(Theme.accentSoft, in: Capsule())
+                                .fixedSize()
+                        }
                     }
                     HStack {
                         Text(account.type.isLiability ? "当前欠款" : "期初余额")
@@ -249,10 +261,28 @@ struct OnboardingView: View {
         .onAppear(perform: initializeBalanceInputs)
     }
 
+    private var currentBookIdForSetup: UUID? {
+        BookScope.currentId
+            ?? books.first(where: { $0.deletedAt == nil && $0.isDefault })?.id
+            ?? books.first(where: { $0.deletedAt == nil })?.id
+    }
+
     private var setupAccounts: [Account] {
-        accounts
-            .filter { $0.deletedAt == nil && !$0.isArchived && !$0.isSystem }
-            .sorted { $0.sortOrder < $1.sortOrder }
+        // 按 id 去重 + 限定当前账本 + (sortOrder, createdAt, name) 稳定排序：
+        // 根治 @Query 瞬态重复元素导致 ForEach 渲染两张同内容卡片、以及 sortOrder 并列时列表乱序跳动。
+        let scopeBook = currentBookIdForSetup
+        var seen = Set<UUID>()
+        return accounts
+            .filter { acc in
+                acc.deletedAt == nil && !acc.isArchived && !acc.isSystem
+                    && (scopeBook == nil || acc.bookId == scopeBook)
+            }
+            .filter { seen.insert($0.id).inserted }
+            .sorted { lhs, rhs in
+                if lhs.sortOrder != rhs.sortOrder { return lhs.sortOrder < rhs.sortOrder }
+                if lhs.createdAt != rhs.createdAt { return lhs.createdAt < rhs.createdAt }
+                return lhs.name < rhs.name
+            }
     }
 
     private func nameBinding(_ account: Account) -> Binding<String> {
@@ -316,9 +346,24 @@ struct OnboardingView: View {
                 .foregroundStyle(Theme.textSecondary)
 
             if !creditAccounts.isEmpty {
-                VStack(spacing: Theme.Spacing.s) {
-                    Stepper("账单日：每月 \(billDay) 日", value: $billDay, in: 1...28)
-                    Stepper("还款日：每月 \(dueDay) 日", value: $dueDay, in: 1...28)
+                VStack(spacing: Theme.Spacing.m) {
+                    ForEach(creditAccounts, id: \.id) { account in
+                        VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                            Text(account.displayName)
+                                .font(Theme.Fonts.smallStrong)
+                                .foregroundStyle(.primary)
+                            Stepper("还款日：每月 \(dueDayValue(account)) 日", value: dueDayBinding(account), in: 1...31)
+                            Stepper("账单日：每月 \(billDayValue(account)) 日（可选）", value: billDayBinding(account), in: 1...31)
+                            if account.billDay == nil && !creditBillTouched.contains(account.id) {
+                                Text("未设账单日也能用：只按上方还款日提醒，不会瞎猜出账日；点一下「账单日」加减即启用账单周期。")
+                                    .font(Theme.Fonts.micro)
+                                    .foregroundStyle(Theme.textSecondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        .padding(Theme.Spacing.s)
+                        .background(Theme.subtleBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+                    }
                 }
                 .padding(Theme.Spacing.m)
                 .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
@@ -326,6 +371,31 @@ struct OnboardingView: View {
             }
         }
         .padding(.top, Theme.Spacing.s)
+    }
+
+    private func dueDayValue(_ account: Account) -> Int {
+        creditDueDays[account.id] ?? account.dueDay ?? dueDay
+    }
+
+    private func dueDayBinding(_ account: Account) -> Binding<Int> {
+        Binding(
+            get: { dueDayValue(account) },
+            set: { value in creditDueDays[account.id] = value }
+        )
+    }
+
+    private func billDayValue(_ account: Account) -> Int {
+        creditBillDays[account.id] ?? account.billDay ?? billDay
+    }
+
+    private func billDayBinding(_ account: Account) -> Binding<Int> {
+        Binding(
+            get: { billDayValue(account) },
+            set: { value in
+                creditBillDays[account.id] = value
+                creditBillTouched.insert(account.id)
+            }
+        )
     }
 
     private func bullet(_ index: String, _ text: String) -> some View {
@@ -397,7 +467,7 @@ struct OnboardingView: View {
     }
 
     private func createAccounts() {
-        guard let bookId = (books.first(where: { $0.isDefault }) ?? books.first)?.id else { return }
+        guard let bookId = currentBookIdForSetup ?? (books.first(where: { $0.isDefault }) ?? books.first)?.id else { return }
 
         // 每次按当前勾选补齐：已存在名字不重复建，上一步改勾选后再下一步也能补建新增勾选。
         var existingNames = Set(accounts.filter { $0.deletedAt == nil && $0.bookId == bookId }.map { $0.name })
@@ -422,8 +492,13 @@ struct OnboardingView: View {
     private func finishOnboarding() {
         persistBalances()
         for account in creditAccounts {
-            account.billDay = billDay
-            account.dueDay = dueDay
+            // 每张信用卡写各自的周期；账单日未设置且用户没碰过时不强塞默认 5，防账单日/还款日接近导致错算逾期
+            if account.billDay != nil || creditBillTouched.contains(account.id) {
+                account.billDay = billDayValue(account)
+            }
+            if account.dueDay != nil || creditDueDays[account.id] != nil {
+                account.dueDay = dueDayValue(account)
+            }
             account.updatedAt = Date()
         }
         PersistenceGuard.save(context, "初始化引导数据")
