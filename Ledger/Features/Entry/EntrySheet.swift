@@ -760,7 +760,7 @@ struct EntrySheet: View {
                     .padding(.horizontal, 10)
                     .frame(height: 28)
                     .background(Theme.accentSoft, in: Capsule())
-                    .frame(minHeight: 44)
+                    .frame(minHeight: 38)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -837,8 +837,8 @@ struct EntrySheet: View {
                 }
             }
             .padding(.horizontal, Theme.Spacing.l)
-            .padding(.top, 2)
-            .padding(.bottom, Theme.Spacing.xs)
+            .padding(.top, 0)
+            .padding(.bottom, 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .scrollBounceBehavior(.basedOnSize)
@@ -1029,8 +1029,8 @@ struct EntrySheet: View {
             }
             .padding(.horizontal, Theme.Spacing.l)
         }
-        .padding(.top, 4)
-        .padding(.bottom, Theme.Spacing.s)
+        .padding(.top, 2)
+        .padding(.bottom, 4)
         .background(Theme.pageBackground.ignoresSafeArea(edges: .bottom))
     }
 

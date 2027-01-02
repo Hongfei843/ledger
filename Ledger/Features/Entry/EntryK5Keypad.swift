@@ -15,7 +15,7 @@ struct EntryK5Keypad: View {
     let onEquals: () -> Void
 
     static let keySpacing: CGFloat = 6
-    static let keyHeight: CGFloat = 46
+    static let keyHeight: CGFloat = 44
     static let equalsHeight: CGFloat = keyHeight * 3 + keySpacing * 2
 
     var body: some View {
