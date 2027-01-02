@@ -113,7 +113,7 @@ struct AppIconPickerSection: View {
         }
     }
 
-    /// `build-ipa.sh` 会把每套图标的 60x60@3x（180×180）同时以 `<prefix>@3x.png` 和 `<prefix>60x60@3x.png` 拷入 App 根目录。
+    /// `build-ipa.sh` 会把每套图标的 60pt 3 倍图（180×180）以 `<prefix>@倍率` 的传统文件名拷入 App 根目录。
     static func bundledIconImage(prefix: String) -> UIImage? {
         for base in ["\(prefix)@3x", "\(prefix)60x60@3x", "\(prefix)@2x"] {
             if let path = Bundle.main.path(forResource: base, ofType: "png"),
