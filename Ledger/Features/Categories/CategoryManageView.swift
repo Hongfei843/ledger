@@ -145,7 +145,10 @@ struct CategoryManageView: View {
                     LedgerSegmentedOption(value: CategorySortMode.fixed, title: "固定排序"),
                     LedgerSegmentedOption(value: CategorySortMode.smartOnOpen, title: "智能排序")
                 ],
-                selection: $sortMode,
+                selection: Binding(
+                    get: { sortMode == .smartOnOpen ? CategorySortMode.smartOnOpen : CategorySortMode.fixed },
+                    set: { handleSortModeSelect($0) }
+                ),
                 onSelect: handleSortModeSelect
             )
         }
@@ -157,9 +160,8 @@ struct CategoryManageView: View {
     private var sortHintText: String {
         if isSorting { return "点上下按钮调整，自动保存" }
         switch sortMode {
-        case .fixed: return "按当前固定顺序显示"
+        case .fixed, .custom: return "按当前固定顺序显示"
         case .smartOnOpen: return "常用前置（近 90 天频次）"
-        case .custom: return "按你的自定义顺序"
         }
     }
 
@@ -314,14 +316,13 @@ struct CategoryManageView: View {
             item.sortOrder = order
             item.updatedAt = now
         }
-        CategorySortPreference.setMode(.fixed)
+        CategorySortPreference.setMode(.custom)
         return PersistenceGuard.save(context, "分类手动排序")
     }
 
     private func beginSorting() {
         Haptics.selection()
-        sortMode = .fixed
-        CategorySortPreference.setMode(.fixed)
+        sortMode = .custom
         isSorting = true
     }
 
